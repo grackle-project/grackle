@@ -59,6 +59,30 @@ struct PhotoRateStorage {
   double comp_xray;
   // X-ray compton heating temperature (K)
   double temp_xray;
+
+  /// @brief default constructor
+  PhotoRateStorage()
+      : k24{0.},
+        k25{0.},
+        k26{0.},
+        k27{0.},
+        k28{0.},
+        k29{0.},
+        k30{0.},
+        k31{0.},
+        kphCI_bg{0.},
+        kphOI_bg{0.},
+        kdissCO_bg{0.},
+        kdissOH_bg{0.},
+        kdissH2O_bg{0.},
+        piHI{0.},
+        piHeI{0.},
+        piHeII{0.},
+        crsHI{0.},
+        crsHeI{0.},
+        crsHeII{0.},
+        comp_xray{0.},
+        temp_xray{0.} {}
 };
 
 }  // namespace GRIMPL_NAMESPACE_DECL
