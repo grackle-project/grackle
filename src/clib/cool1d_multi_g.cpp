@@ -805,15 +805,16 @@ void cool1d_multi_g(
       // Rahmati et. al. 2013 (MNRAS, 430, 2427-2445)
       // to shield HI, while leaving HeI and HeII optically thin
 
+      double k24_bg = my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k24];
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
-          if (my_uvb_rates.k24 < tiny8) {
+          if (k24_bg < tiny8) {
             fSShHI = 1.;
           } else {
             nSSh = 6.73e-3 *
                    std::pow((my_uvb_rates.crsHI / 2.49e-18), (-2. / 3.)) *
                    std::pow((tgas[i] / 1.0e4), (0.17)) *
-                   std::pow((my_uvb_rates.k24 / tbase1 / 1.0e-12), (2. / 3.));
+                   std::pow((k24_bg / tbase1 / 1.0e-12), (2. / 3.));
             nratio = (HI(i, idx_range.j, idx_range.k) +
                       HII(i, idx_range.j, idx_range.k)) *
                      dom / nSSh;
@@ -838,16 +839,18 @@ void cool1d_multi_g(
       // Rahmati et. al. 2013 (MNRAS, 430, 2427-2445)
       // approximate self shielding in HeI and HeII
 
+      double k24_bg = my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k24];
+      double k26_bg = my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k26];
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
           // HI self shielding ratio
-          if (my_uvb_rates.k24 < tiny8) {
+          if (k24_bg < tiny8) {
             fSShHI = 1.;
           } else {
             nSSh = 6.73e-3 *
                    std::pow((my_uvb_rates.crsHI / 2.49e-18), (-2. / 3.)) *
                    std::pow((tgas[i] / 1.0e4), (0.17)) *
-                   std::pow((my_uvb_rates.k24 / tbase1 / 1.0e-12), (2. / 3.));
+                   std::pow((k24_bg / tbase1 / 1.0e-12), (2. / 3.));
             nratio = (HI(i, idx_range.j, idx_range.k) +
                       HII(i, idx_range.j, idx_range.k)) *
                      dom / nSSh;
@@ -856,14 +859,13 @@ void cool1d_multi_g(
           }
 
           // HeI self shielding ratio
-          if (my_uvb_rates.k26 < tiny8) {
+          if (k26_bg < tiny8) {
             fSShHeI = 1.;
           } else {
-            nssh_he =
-                6.73e-3 *
-                std::pow((my_uvb_rates.crsHeI / 2.49e-18), (-2. / 3.)) *
-                std::pow((tgas[i] / 1.0e4), (0.17)) *
-                std::pow((my_uvb_rates.k26 / tbase1 / 1.0e-12), (2. / 3.));
+            nssh_he = 6.73e-3 *
+                      std::pow((my_uvb_rates.crsHeI / 2.49e-18), (-2. / 3.)) *
+                      std::pow((tgas[i] / 1.0e4), (0.17)) *
+                      std::pow((k26_bg / tbase1 / 1.0e-12), (2. / 3.));
             nratio_he = 0.25 *
                         (HeI(i, idx_range.j, idx_range.k) +
                          HeII(i, idx_range.j, idx_range.k) +
@@ -891,16 +893,18 @@ void cool1d_multi_g(
       // Rahmati et. al. 2013 (MNRAS, 430, 2427-2445)
       // in HI and HeI, but ignoring HeII heating entirely
 
+      double k24_bg = my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k24];
+      double k26_bg = my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k26];
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
           // HI self shielding ratio
-          if (my_uvb_rates.k24 < tiny8) {
+          if (k24_bg < tiny8) {
             fSShHI = 1.;
           } else {
             nSSh = 6.73e-3 *
                    std::pow((my_uvb_rates.crsHI / 2.49e-18), (-2. / 3.)) *
                    std::pow((tgas[i] / 1.0e4), (0.17)) *
-                   std::pow((my_uvb_rates.k24 / tbase1 / 1.0e-12), (2. / 3.));
+                   std::pow((k24_bg / tbase1 / 1.0e-12), (2. / 3.));
             nratio = (HI(i, idx_range.j, idx_range.k) +
                       HII(i, idx_range.j, idx_range.k)) *
                      dom / nSSh;
@@ -909,14 +913,13 @@ void cool1d_multi_g(
           }
 
           // HeI self shielding ratio
-          if (my_uvb_rates.k26 < tiny8) {
+          if (k26_bg < tiny8) {
             fSShHeI = 1.;
           } else {
-            nssh_he =
-                6.73e-3 *
-                std::pow((my_uvb_rates.crsHeI / 2.49e-18), (-2. / 3.)) *
-                std::pow((tgas[i] / 1.0e4), (0.17)) *
-                std::pow((my_uvb_rates.k26 / tbase1 / 1.0e-12), (2. / 3.));
+            nssh_he = 6.73e-3 *
+                      std::pow((my_uvb_rates.crsHeI / 2.49e-18), (-2. / 3.)) *
+                      std::pow((tgas[i] / 1.0e4), (0.17)) *
+                      std::pow((k26_bg / tbase1 / 1.0e-12), (2. / 3.));
             nratio_he = 0.25 *
                         (HeI(i, idx_range.j, idx_range.k) +
                          HeII(i, idx_range.j, idx_range.k) +

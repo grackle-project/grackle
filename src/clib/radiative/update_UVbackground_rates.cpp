@@ -73,22 +73,24 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
   double redshift_grad = std::log((1+Redshift) / (1+zvec[index-1]));
   // printf("index = %d, %.3f <= %.3f <= %.3f\n",index,zvec[index-1],Redshift,zvec[index]);
 
+  double* out_photo_rxn_rates = my_uvb_rates->photo_rxn_rates;
+
   // *** k24 ***
   slope = std::log(my_rates->UVbackground_table.k24[index] /
               my_rates->UVbackground_table.k24[index-1]) / zvec_grad;
-  my_uvb_rates->k24 = std::exp(redshift_grad * slope +
+  out_photo_rxn_rates[PhotoRxnLUT::k24] = std::exp(redshift_grad * slope +
 			  std::log(my_rates->UVbackground_table.k24[index-1]));
 
   // *** k25 ***
   slope = std::log(my_rates->UVbackground_table.k25[index] /
               my_rates->UVbackground_table.k25[index-1]) / zvec_grad;
-  my_uvb_rates->k25 = std::exp(redshift_grad * slope +
+  out_photo_rxn_rates[PhotoRxnLUT::k25] = std::exp(redshift_grad * slope +
 			  std::log(my_rates->UVbackground_table.k25[index-1]));
 
   // *** k26 ***
   slope = std::log(my_rates->UVbackground_table.k26[index] /
               my_rates->UVbackground_table.k26[index-1]) / zvec_grad;
-  my_uvb_rates->k26 = std::exp(redshift_grad * slope +
+  out_photo_rxn_rates[PhotoRxnLUT::k26] = std::exp(redshift_grad * slope +
 			  std::log(my_rates->UVbackground_table.k26[index-1]));
 
   if (my_chemistry->primordial_chemistry > 1) {
@@ -96,31 +98,31 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
     // *** k27 ***
     slope = std::log(my_rates->UVbackground_table.k27[index] /
                 my_rates->UVbackground_table.k27[index-1]) / zvec_grad;
-    my_uvb_rates->k27 = std::exp(redshift_grad * slope +
+    out_photo_rxn_rates[PhotoRxnLUT::k27] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.k27[index-1]));
 
     // *** k28 ***
     slope = std::log(my_rates->UVbackground_table.k28[index] /
                 my_rates->UVbackground_table.k28[index-1]) / zvec_grad;
-    my_uvb_rates->k28 = std::exp(redshift_grad * slope +
+    out_photo_rxn_rates[PhotoRxnLUT::k28] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.k28[index-1]));
 
     // *** k29 ***
     slope = std::log(my_rates->UVbackground_table.k29[index] /
                 my_rates->UVbackground_table.k29[index-1]) / zvec_grad;
-    my_uvb_rates->k29 = std::exp(redshift_grad * slope +
+    out_photo_rxn_rates[PhotoRxnLUT::k29] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.k29[index-1]));
 
     // *** k30 ***
     slope = std::log(my_rates->UVbackground_table.k30[index] /
                 my_rates->UVbackground_table.k30[index-1]) / zvec_grad;
-    my_uvb_rates->k30 = std::exp(redshift_grad * slope +
+    out_photo_rxn_rates[PhotoRxnLUT::k30] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.k30[index-1]));
 
     // *** k31 ***
     slope = std::log(my_rates->UVbackground_table.k31[index] /
                 my_rates->UVbackground_table.k31[index-1]) / zvec_grad;
-    my_uvb_rates->k31 = std::exp(redshift_grad * slope +
+    out_photo_rxn_rates[PhotoRxnLUT::k31] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.k31[index-1]));
 
   }
@@ -136,10 +138,10 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
         (my_rates->UVbackground_table.kphCI[index] > 0.)) {
       slope = std::log(my_rates->UVbackground_table.kphCI[index] /
                   my_rates->UVbackground_table.kphCI[index-1]) / zvec_grad;
-      my_uvb_rates->kphCI_bg = std::exp(redshift_grad * slope +
+      out_photo_rxn_rates[PhotoRxnLUT::kphCI] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.kphCI[index-1]));
     } else {
-      my_uvb_rates->kphCI_bg = 0.;
+      out_photo_rxn_rates[PhotoRxnLUT::kphCI] = 0.;
     }
 
     // *** kphOI ***
@@ -147,10 +149,10 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
         (my_rates->UVbackground_table.kphOI[index] > 0.)) {
       slope = std::log(my_rates->UVbackground_table.kphOI[index] /
                   my_rates->UVbackground_table.kphOI[index-1]) / zvec_grad;
-      my_uvb_rates->kphOI_bg = std::exp(redshift_grad * slope +
+      out_photo_rxn_rates[PhotoRxnLUT::kphOI] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.kphOI[index-1]));
     } else {
-      my_uvb_rates->kphOI_bg = 0.;
+      out_photo_rxn_rates[PhotoRxnLUT::kphOI] = 0.;
     }
 
     // *** kdissCO ***
@@ -158,10 +160,10 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
         (my_rates->UVbackground_table.kdissCO[index] > 0.)) {
       slope = std::log(my_rates->UVbackground_table.kdissCO[index] /
                   my_rates->UVbackground_table.kdissCO[index-1]) / zvec_grad;
-      my_uvb_rates->kdissCO_bg = std::exp(redshift_grad * slope +
+      out_photo_rxn_rates[PhotoRxnLUT::kdissCO] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.kdissCO[index-1]));
     } else {
-      my_uvb_rates->kdissCO_bg = 0.;
+      out_photo_rxn_rates[PhotoRxnLUT::kdissCO] = 0.;
     }
 
     // *** kdissOH ***
@@ -169,10 +171,10 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
         (my_rates->UVbackground_table.kdissOH[index] > 0.)) {
       slope = std::log(my_rates->UVbackground_table.kdissOH[index] /
                   my_rates->UVbackground_table.kdissOH[index-1]) / zvec_grad;
-      my_uvb_rates->kdissOH_bg = std::exp(redshift_grad * slope +
+      out_photo_rxn_rates[PhotoRxnLUT::kdissOH] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.kdissOH[index-1]));
     } else {
-      my_uvb_rates->kdissOH_bg = 0.;
+      out_photo_rxn_rates[PhotoRxnLUT::kdissOH] = 0.;
     }
 
     // *** kdissH2O ***
@@ -180,10 +182,10 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
         (my_rates->UVbackground_table.kdissH2O[index] > 0.)) {
       slope = std::log(my_rates->UVbackground_table.kdissH2O[index] /
                   my_rates->UVbackground_table.kdissH2O[index-1]) / zvec_grad;
-      my_uvb_rates->kdissH2O_bg = std::exp(redshift_grad * slope +
+      out_photo_rxn_rates[PhotoRxnLUT::kdissH2O] = std::exp(redshift_grad * slope +
 			    std::log(my_rates->UVbackground_table.kdissH2O[index-1]));
     } else {
-      my_uvb_rates->kdissH2O_bg = 0.;
+      out_photo_rxn_rates[PhotoRxnLUT::kdissH2O] = 0.;
     }
 
   }
@@ -239,24 +241,24 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
      1/ev2erg here, because the heating rates are stored as eV/s. */
   double CoolingUnits = internalu.coolunit / constants::ev2erg;
 
-  my_uvb_rates->k24 *= my_units->time_units;
-  my_uvb_rates->k25 *= my_units->time_units;
-  my_uvb_rates->k26 *= my_units->time_units;
+  out_photo_rxn_rates[PhotoRxnLUT::k24] *= my_units->time_units;
+  out_photo_rxn_rates[PhotoRxnLUT::k25] *= my_units->time_units;
+  out_photo_rxn_rates[PhotoRxnLUT::k26] *= my_units->time_units;
   
   if (my_chemistry->primordial_chemistry > 1) {
-    my_uvb_rates->k27 *= my_units->time_units;
-    my_uvb_rates->k28 *= my_units->time_units;
-    my_uvb_rates->k29 *= my_units->time_units;
-    my_uvb_rates->k30 *= my_units->time_units;
-    my_uvb_rates->k31 *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::k27] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::k28] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::k29] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::k30] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::k31] *= my_units->time_units;
   }
 
   if (my_chemistry->metal_chemistry > 0) {
-    my_uvb_rates->kphCI_bg *= my_units->time_units;
-    my_uvb_rates->kphOI_bg *= my_units->time_units;
-    my_uvb_rates->kdissCO_bg *= my_units->time_units;
-    my_uvb_rates->kdissOH_bg *= my_units->time_units;
-    my_uvb_rates->kdissH2O_bg *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::kphCI] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::kphOI] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::kdissCO] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::kdissOH] *= my_units->time_units;
+    out_photo_rxn_rates[PhotoRxnLUT::kdissH2O] *= my_units->time_units;
   }
     
   my_uvb_rates->piHI /= CoolingUnits;
@@ -264,23 +266,23 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
   my_uvb_rates->piHeI /= CoolingUnits;
 
   // Now apply the Ramp factor
-  my_uvb_rates->k24 *= Ramp;
-  my_uvb_rates->k25 *= Ramp;
-  my_uvb_rates->k26 *= Ramp;
+  out_photo_rxn_rates[PhotoRxnLUT::k24] *= Ramp;
+  out_photo_rxn_rates[PhotoRxnLUT::k25] *= Ramp;
+  out_photo_rxn_rates[PhotoRxnLUT::k26] *= Ramp;
   if (my_chemistry->primordial_chemistry > 1) {
-    my_uvb_rates->k27 *= Ramp;
-    my_uvb_rates->k28 *= Ramp;
-    my_uvb_rates->k29 *= Ramp;
-    my_uvb_rates->k30 *= Ramp;
-    my_uvb_rates->k31 *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::k27] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::k28] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::k29] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::k30] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::k31] *= Ramp;
   }
 
   if (my_chemistry->metal_chemistry > 0) {
-    my_uvb_rates->kphCI_bg *= Ramp;
-    my_uvb_rates->kphOI_bg *= Ramp;
-    my_uvb_rates->kdissCO_bg *= Ramp;
-    my_uvb_rates->kdissOH_bg *= Ramp;
-    my_uvb_rates->kdissH2O_bg *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::kphCI] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::kphOI] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::kdissCO] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::kdissOH] *= Ramp;
+    out_photo_rxn_rates[PhotoRxnLUT::kdissH2O] *= Ramp;
   }
   my_uvb_rates->piHI *= Ramp;
   my_uvb_rates->piHeII *= Ramp;
@@ -293,7 +295,7 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
      0.0). */
 
   if (my_chemistry->LWbackground_intensity > 0.0) 
-    my_uvb_rates->k31 = 1.38e-12 * my_chemistry->LWbackground_intensity *
+    out_photo_rxn_rates[PhotoRxnLUT::k31] = 1.38e-12 * my_chemistry->LWbackground_intensity *
       my_units->time_units;
   
   /* LWbackground_sawtooth_suppression is supposed to account for the
@@ -306,7 +308,7 @@ int update_UVbackground_rates(const chemistry_data *my_chemistry,
   if (my_chemistry->LWbackground_sawtooth_suppression) {
     double LymanSawtoothSuppressionFactor = 0.1 + 0.9 * Ramp;
   
-    my_uvb_rates->k31 *= LymanSawtoothSuppressionFactor;
+    out_photo_rxn_rates[PhotoRxnLUT::k31] *= LymanSawtoothSuppressionFactor;
   }
 
   /* Compton X-ray heating */
