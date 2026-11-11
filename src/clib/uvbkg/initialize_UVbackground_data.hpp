@@ -14,6 +14,9 @@
 #define UVBKG_INITIALIZE_UVBACKGROUND_DATA_HPP
 
 #include "grackle.h"
+#include "ratequery.hpp"
+#include "support/error.hpp"
+#include "support/expected.hpp"
 #include "support/config.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -24,6 +27,10 @@ int initialize_UVbackground_data(chemistry_data* my_chemistry,
 
 /// deallocate memory associated with UVBtable struct
 void free_UVBtable(UVBtable* table);
+
+/// @brief add UVBackground-related recipes to ratequery-registry
+Expected<void, Error> add_UVbkg_recipies_to_RegBuilder(
+    ratequery::RegBuilder& builder, const chemistry_data& my_chemistry);
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 

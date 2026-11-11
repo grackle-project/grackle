@@ -22,82 +22,11 @@
 
 #include <algorithm>
 
-// In comparison to the dynamic API for accessing elements of chemistry_data,
-// we have explicitly opted NOT to make use of offsetof to access arbitrary
-// values within a struct.
-// -> while `offsetof` may lead to somewhat simpler code, the validity of using
-//    it with pointer-arithmetic to access members of structs is murky at best.
-//    - Things become murky when you consider that the C standard models an
-//      abstract machine and doesn't place the strongest (or clearest)
-//      constraints on a compiler when you start arbitrarily messing with
-//      memory
-//    - C's object model (and maybe also pointer provenance) is relevant
-// -> An extended discussion can be found in this stackoverflow answer and in
-//    the comments about the answer (https://stackoverflow.com/a/69936600).
-//    - the most compelling point is that it would be useless for the standard
-//      to define the `offsetof` if these semantics didn't work
-// -> In any case, I'm much more skeptical that valid C++ code can make use of
-//    offsetof in this fashion (the object model is stricter and C++ provides a
-//    other machinery to accomplish similar things). Since we want to support
-//    compilation with a C++ compiler, this is the most important point
-//    offsetof in this fashion
-//
-
 namespace GRIMPL_NAMESPACE_DECL::ratequery {
 // we have reserved the right to change this value at any time
 enum {
   UNDEFINED_RATE_ID_ = std::numeric_limits<grunstable_rateid_type>::max()
 };
-
-// Create machinery to lookup Other Miscellaneous Rates
-// ----------------------------------------------------
-// -> ideally this should get relocated to a more sensible location (but not
-//    sure where that is...)
-
-static Entry get_PhotoRxn_Entry(chemistry_data_storage* my_rates, int i) {
-  if (my_rates == nullptr) {  // <- shouldn't come up
-    return mk_invalid_Entry();
-  }
-  switch (i) {
-    case PhotoRxnLUT::k24:
-      return new_Entry(&my_rates->k24, "k24");
-    case PhotoRxnLUT::k25:
-      return new_Entry(&my_rates->k25, "k25");
-    case PhotoRxnLUT::k26:
-      return new_Entry(&my_rates->k26, "k26");
-    case PhotoRxnLUT::k27:
-      return new_Entry(&my_rates->k27, "k27");
-    case PhotoRxnLUT::k28:
-      return new_Entry(&my_rates->k28, "k28");
-    case PhotoRxnLUT::k29:
-      return new_Entry(&my_rates->k29, "k29");
-    case PhotoRxnLUT::k30:
-      return new_Entry(&my_rates->k30, "k30");
-    case PhotoRxnLUT::k31:
-      return new_Entry(&my_rates->k31, "k31");
-    case PhotoRxnLUT::kphCI:
-      return new_Entry(&my_rates->kphCI_bg, "kphCI_bg");
-    case PhotoRxnLUT::kphOI:
-      return new_Entry(&my_rates->kphOI_bg, "kphOI_bg");
-    case PhotoRxnLUT::kdissCO:
-      return new_Entry(&my_rates->kdissCO_bg, "kdissCO_bg");
-    case PhotoRxnLUT::kdissOH:
-      return new_Entry(&my_rates->kdissOH_bg, "kdissOH_bg");
-    case PhotoRxnLUT::kdissH2O:
-      return new_Entry(&my_rates->kdissH2O_bg, "kdissH2O_bg");
-    default: {
-      return mk_invalid_Entry();
-    }
-  }
-}
-
-int add_misc_recipies_to_RegBuilder(RegBuilder* ptr,
-                                    const chemistry_data* my_chemistry) {
-  if (my_chemistry->primordial_chemistry != 0) {
-    return ptr->recipe_scalar(PhotoRxnLUT::NUM_ENTRIES, &get_PhotoRxn_Entry);
-  }
-  return GR_SUCCESS;
-}
 
 /// calls delete or delete[] on the specified pointer (depending on the value
 /// of is_scalar).
