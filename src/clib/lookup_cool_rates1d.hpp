@@ -346,7 +346,7 @@ inline void calculate_photo_rate_buffer(
 inline void setup_photo_rate_buffers(IndexRange idx_range,
                                      const gr_mask_type* itmask,
                                      const gr_mask_type* itmask_metal,
-                                     chemistry_data* my_chemistry,
+                                     const chemistry_data* my_chemistry,
                                      const PhotoRateStorage& my_uvb_rates,
                                      grackle_field_data* my_fields,
                                      double* const* kph_buf) {
@@ -421,7 +421,7 @@ inline void setup_photo_rate_buffers(IndexRange idx_range,
 inline void model_H2I_dissociation_shielding(
     double* const* kph_buf, IndexRange idx_range, const double* tgas1d,
     const double* mmw, double dom, double dx_cgs, double c_ljeans,
-    const gr_mask_type* itmask, chemistry_data* my_chemistry,
+    const gr_mask_type* itmask, const chemistry_data* my_chemistry,
     grackle_field_data* my_fields, const PhotoRateStorage& my_uvb_rates,
     InternalGrUnits internalu) {
   if (my_chemistry->primordial_chemistry <= 1) {
@@ -551,7 +551,7 @@ struct ShieldFactorCalculator {
 /// construct a ShieldFactorCalculator instance
 inline ShieldFactorCalculator setup_shield_factor_calculator(
     const double* tgas1d, IndexRange idx_range, double dom,
-    chemistry_data* my_chemistry, grackle_field_data* my_fields,
+    const chemistry_data* my_chemistry, grackle_field_data* my_fields,
     const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu) {
   ShieldFactorCalculator calc;
   calc.tgas1d = tgas1d;
@@ -839,12 +839,75 @@ inline void apply_misc_shield_factors(
   }
 }
 
+/// @brief lookup shielding-adjusted photo-reaction rates
+///
+/// In the simplest configuration, these rates are same everywhere. Things get
+/// messier when Grackle is configured to approximate self-shielding or use
+/// custom external radiation fields.
+///
+/// @param[in] idx_range Specifies the current index-range
+/// @param[in] tgas1d specifies the gas temperatures for the @p idx_range
+/// @param[in] mmw specifies the mean molecular weight for the @p idx_range
+/// @param[in] dom a standard quantity used throughout the codebase
+/// @param[in] dx_cgs The width of a cell in comoving cm (I think). Used in
+///     certain self-shielding calculations.
+/// @param[in] c_ljeans Coefficient used for computing the Jeans length
+/// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
+///     for this calculation.
+/// @param[in] itmask_metal Specifies the iteration-mask of the @p idx_range for
+///     performing metal and dust calculations.
+/// @param[in] my_chemistry holds a number of configuration parameters.
+/// @param[in] my_fields Specifies the field data.
+/// @param[in] my_uvb_rates Holds precomputed photorates that depend on the UV
+///     background. These rates do not include the effects of self-shielding.
+/// @param[in] internalu Specifies Grackle's internal unit-system
+/// @param[out] rxn_rate_buf output buffers to be filled with computed reaction
+///    rates for @p idx_range
+inline void lookup_photo_rxn_rates(
+    const IndexRange& idx_range, const double* tgas1d, const double* mmw,
+    double dom, double dx_cgs, double c_ljeans, const gr_mask_type* itmask,
+    const gr_mask_type* itmask_metal, const chemistry_data& my_chemistry,
+    grackle_field_data* my_fields, const PhotoRateStorage& my_uvb_rates,
+    const InternalGrUnits& internalu, FullRxnRateBuf& rxn_rate_buf) {
+  double* const* kph_buf = FullRxnRateBuf_kph_bufs(&rxn_rate_buf);
+
+  // Setup buffers for all photo reaction rates (except H2I photo-dissociation
+  // for now)
+  setup_photo_rate_buffers(idx_range, itmask, itmask_metal, &my_chemistry,
+                           my_uvb_rates, my_fields, kph_buf);
+
+  // model the effects of H2 self-shielding
+  if (my_chemistry.primordial_chemistry > 1) {
+    model_H2I_dissociation_shielding(kph_buf, idx_range, tgas1d, mmw, dom,
+                                     dx_cgs, c_ljeans, itmask, &my_chemistry,
+                                     my_fields, my_uvb_rates, internalu);
+  }
+
+  // apply some miscellaneous self-shielding adjustments
+  if (my_chemistry.self_shielding_method > 0) {
+    ShieldFactorCalculator calculator =
+        setup_shield_factor_calculator(tgas1d, idx_range, dom, &my_chemistry,
+                                       my_fields, my_uvb_rates, internalu);
+    apply_misc_shield_factors(kph_buf, idx_range, itmask,
+                              my_chemistry.self_shielding_method, my_uvb_rates,
+                              &calculator);
+  }
+
+#ifdef SECONDARY_IONIZATION_NOT_YET_IMPLEMENTED
+  // If using a high-energy radiation field, then account for
+  //   effects of secondary electrons (Shull * Steenberg 1985)
+  //   (see calc_rate.src)
+  secondary_ionization_adjustments(idx_range, itmask, my_fields, my_uvb_rates,
+                                   internalu, rxn_rate_buf.radiative);
+#endif
+}
+
 /// This routine uses the gas temperature to calculate rate at each location
 /// in the specified index range.
 ///
 /// In more detail, this function:
 /// - computes collisional reaction rates
-/// - shielding-adjusted photo-rates (related to the UV background)
+/// - shielding-adjusted photo-reaction rates
 /// - a few heating/cooling rates
 ///
 /// All dust-related reaction rates are computed in a separate function
@@ -871,9 +934,6 @@ inline void apply_misc_shield_factors(
 /// @param[in] my_uvb_rates Holds precomputed photorates that depend on the UV
 ///     background. These rates do not include the effects of self-shielding.
 /// @param[in] internalu Specifies Grackle's internal unit-system
-/// @param[in] grain_temperatures individual grain species temperatures. This
-///     is only used in certain configurations (i.e. when we aren't using the
-///     tdust argument)
 /// @param[in] logTlininterp_buf Hold values for each location in @p idx_range
 ///     that are used to linearly interpolate tables with respect to the natural
 ///     log of @p tgas1d.
@@ -903,32 +963,9 @@ inline void lookup_cool_rates1d(
 
   // Deal with the photo reaction rates
   // ----------------------------------
-  // In the simplest configuration, these rates are same everywhere. Things get
-  // messier if Grackle is configured to approximate self-shielding or use
-  // custom external radiation fields.
-  double* const* kph_buf = FullRxnRateBuf_kph_bufs(&rxn_rate_buf);
-
-  // Setup buffers for all photo reaction rates (except H2I photo-dissociation
-  // for now)
-  setup_photo_rate_buffers(idx_range, itmask, itmask_metal, my_chemistry,
-                           my_uvb_rates, my_fields, kph_buf);
-
-  // model the effects of H2 self-shielding
-  if (my_chemistry->primordial_chemistry > 1) {
-    model_H2I_dissociation_shielding(kph_buf, idx_range, tgas1d, mmw, dom,
-                                     dx_cgs, c_ljeans, itmask, my_chemistry,
-                                     my_fields, my_uvb_rates, internalu);
-  }
-
-  // apply some miscellaneous self-shielding adjustments
-  if (my_chemistry->self_shielding_method > 0) {
-    ShieldFactorCalculator calculator =
-        setup_shield_factor_calculator(tgas1d, idx_range, dom, my_chemistry,
-                                       my_fields, my_uvb_rates, internalu);
-    apply_misc_shield_factors(kph_buf, idx_range, itmask,
-                              my_chemistry->self_shielding_method, my_uvb_rates,
-                              &calculator);
-  }
+  lookup_photo_rxn_rates(idx_range, tgas1d, mmw, dom, dx_cgs, c_ljeans, itmask,
+                         itmask_metal, *my_chemistry, my_fields, my_uvb_rates,
+                         internalu, rxn_rate_buf);
 
   // interpolate terms used to compute H2 formation heating terms.
   // (this is honestly a little out of place in this function)
@@ -936,14 +973,6 @@ inline void lookup_cool_rates1d(
     interpolate_h2_heating_terms_(chemheatrates_buf, idx_range, my_rates,
                                   itmask, logTlininterp_buf);
   }
-
-#ifdef SECONDARY_IONIZATION_NOT_YET_IMPLEMENTED
-  // If using a high-energy radiation field, then account for
-  //   effects of secondary electrons (Shull * Steenberg 1985)
-  //   (see calc_rate.src)
-  secondary_ionization_adjustments(idx_range, itmask, my_fields, my_uvb_rates,
-                                   internalu, rxn_rate_buf.radiative);
-#endif
 }
 
 }  // namespace grackle::impl
