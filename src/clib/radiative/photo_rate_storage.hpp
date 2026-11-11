@@ -13,6 +13,7 @@
 #ifndef RADIATIVE_PHOTO_RATE_STORAGE_HPP
 #define RADIATIVE_PHOTO_RATE_STORAGE_HPP
 
+#include "grackle.h"
 #include "support/config.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -83,6 +84,31 @@ struct PhotoRateStorage {
         crsHeII{0.},
         comp_xray{0.},
         temp_xray{0.} {}
+
+  /// @brief Updates `this` to use values from @ref my_rates
+  void update_with_rates_from_storage(const chemistry_data_storage& my_rates) {
+    k24 = my_rates.k24;
+    k25 = my_rates.k25;
+    k26 = my_rates.k26;
+    k27 = my_rates.k27;
+    k28 = my_rates.k28;
+    k29 = my_rates.k29;
+    k30 = my_rates.k30;
+    k31 = my_rates.k31;
+    kphCI_bg = my_rates.kphCI_bg;
+    kphOI_bg = my_rates.kphOI_bg;
+    kdissCO_bg = my_rates.kdissCO_bg;
+    kdissOH_bg = my_rates.kdissOH_bg;
+    kdissH2O_bg = my_rates.kdissH2O_bg;
+    piHI = my_rates.piHI;
+    piHeI = my_rates.piHeI;
+    piHeII = my_rates.piHeII;
+    crsHI = my_rates.crsHI;
+    crsHeI = my_rates.crsHeI;
+    crsHeII = my_rates.crsHeII;
+    comp_xray = my_rates.comp_xray;
+    temp_xray = my_rates.temp_xray;
+  }
 };
 
 }  // namespace GRIMPL_NAMESPACE_DECL
