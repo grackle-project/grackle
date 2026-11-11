@@ -31,6 +31,7 @@
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
 #include "support/status_reporting.hpp"
+#include "uvbkg/photo_rate_storage.hpp"
 #include "time_deriv_0d.hpp"
 #include "utils-cpp.hpp"
 
@@ -368,7 +369,7 @@ inline void step_rate_newton_raphson(
     const int* imp_eng, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<gr_float> sp_densities,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu,
     grackle::impl::GrainSpeciesCollection grain_temperatures,
     grackle::impl::LnTLinInterpBuf logTlininterp_buf,
     grackle::impl::CoolHeatScratchBuf coolingheating_buf,

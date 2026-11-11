@@ -28,6 +28,7 @@
 #include "lookup_cool_rates1d.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
+#include "uvbkg/photo_rate_storage.hpp"
 
 // we choose to adopt a longer, more descriptive namespace here so that the
 // handful of functions defined in this file can have shorter names (in the
@@ -47,7 +48,7 @@ struct FrozenSimpleArgs {
   gr_mask_type anydust;
   chemistry_data* my_chemistry;
   chemistry_data_storage* my_rates;
-  photo_rate_storage my_uvb_rates;
+  PhotoRateStorage my_uvb_rates;
   InternalGrUnits internalu;
 };
 
@@ -396,7 +397,7 @@ inline void derivatives(
 
   chemistry_data* my_chemistry = pack.fwd_args.my_chemistry;
   chemistry_data_storage* my_rates = pack.fwd_args.my_rates;
-  photo_rate_storage my_uvb_rates = pack.fwd_args.my_uvb_rates;
+  PhotoRateStorage my_uvb_rates = pack.fwd_args.my_uvb_rates;
   InternalGrUnits internalu = pack.fwd_args.internalu;
 
   pack.other_scratch_buf.itmask[0] = MASK_TRUE;

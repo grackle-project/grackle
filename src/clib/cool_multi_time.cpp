@@ -29,13 +29,14 @@
 #include "scale_fields.hpp"
 #include "support/config.hpp"
 #include "utils-cpp.hpp"
+#include "uvbkg/photo_rate_storage.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
 void cool_multi_time(
   gr_float* cooltime_data_, InternalGrUnits internalu,
   chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-  grackle_field_data* my_fields, photo_rate_storage my_uvb_rates
+  grackle_field_data* my_fields, const PhotoRateStorage& my_uvb_rates
 )
 {
   const IndexHelper idx_helper = build_index_helper_(my_fields);

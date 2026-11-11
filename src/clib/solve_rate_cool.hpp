@@ -19,6 +19,7 @@
 #include "grackle.h"           // gr_float
 #include "internal_units.hpp"  // InternalGrUnits
 #include "support/config.hpp"
+#include "uvbkg/photo_rate_storage.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
@@ -39,7 +40,7 @@ int solve_rate_cool(double dt, InternalGrUnits internalu,
                     chemistry_data* my_chemistry,
                     chemistry_data_storage* my_rates,
                     grackle_field_data* my_fields,
-                    photo_rate_storage* my_uvb_rates);
+                    const PhotoRateStorage* my_uvb_rates);
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 

@@ -23,6 +23,7 @@
 #include "internal_types.hpp"
 #include "math/misc.hpp"
 #include "opaque_storage.hpp"
+#include "uvbkg/photo_rate_storage.hpp"
 
 namespace grackle::impl {
 
@@ -48,7 +49,7 @@ namespace grackle::impl {
 void secondary_ionization_adjustments(IndexRange idx_range,
                                       const gr_mask_type* itmask,
                                       grackle_field_data* my_fields,
-                                      photo_rate_storage my_uvb_rates,
+                                      const PhotoRateStorage& my_uvb_rates,
                                       InternalGrUnits internalu,
                                       double* const* kph_buf) {
   // construct views of HI_density & HII_density fields
@@ -348,7 +349,7 @@ inline void setup_photo_rate_buffers(IndexRange idx_range,
                                      const gr_mask_type* itmask,
                                      const gr_mask_type* itmask_metal,
                                      chemistry_data* my_chemistry,
-                                     photo_rate_storage my_uvb_rates,
+                                     const PhotoRateStorage& my_uvb_rates,
                                      grackle_field_data* my_fields,
                                      double* const* kph_buf) {
   calculate_photo_rate_buffer(idx_range, itmask, my_fields,
@@ -421,7 +422,7 @@ inline void model_H2I_dissociation_shielding(
     double* const* kph_buf, IndexRange idx_range, const double* tgas1d,
     const double* mmw, double dom, double dx_cgs, double c_ljeans,
     const gr_mask_type* itmask, chemistry_data* my_chemistry,
-    grackle_field_data* my_fields, photo_rate_storage my_uvb_rates,
+    grackle_field_data* my_fields, const PhotoRateStorage& my_uvb_rates,
     InternalGrUnits internalu) {
   if (my_chemistry->primordial_chemistry <= 1) {
     return;
@@ -551,7 +552,7 @@ struct ShieldFactorCalculator {
 inline ShieldFactorCalculator setup_shield_factor_calculator(
     const double* tgas1d, IndexRange idx_range, double dom,
     chemistry_data* my_chemistry, grackle_field_data* my_fields,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu) {
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu) {
   ShieldFactorCalculator calc;
   calc.tgas1d = tgas1d;
   calc.k24_div_tbase1 = my_uvb_rates.k24 / internalu.tbase1;
@@ -662,7 +663,7 @@ inline ShieldFactor calc_shield_factor(const ShieldFactorCalculator* calc,
 /// function matches the value that was used to construct `calculator`
 inline void apply_misc_shield_factors(
     double* const* kph_buf, IndexRange idx_range, const gr_mask_type* itmask,
-    int self_shielding_method, photo_rate_storage my_uvb_rates,
+    int self_shielding_method, const PhotoRateStorage& my_uvb_rates,
     const ShieldFactorCalculator* calculator) {
   if (self_shielding_method == 1) {
     // approximate self shielding using Eq. 13 and 14 from
@@ -881,7 +882,7 @@ inline void lookup_cool_rates1d(
     const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> species_densities,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu,
     grackle::impl::LnTLinInterpBuf logTlininterp_buf,
     FullRxnRateBuf rxn_rate_buf,
     grackle::impl::ChemHeatingRates chemheatrates_buf) {

@@ -174,6 +174,7 @@ add_library(Grackle_Grackle
   tabulated/initialize_cloudy_data.cpp tabulated/initialize_cloudy_data.hpp
   time_deriv_0d.hpp
   utils-cpp.cpp utils-cpp.hpp
+  uvbkg/photo_rate_storage.hpp
   visitor/common.hpp
   visitor/copy.hpp
   visitor/memory.hpp

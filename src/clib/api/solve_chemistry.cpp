@@ -17,6 +17,7 @@
 #include "radiative/update_UVbackground_rates.hpp"
 #include "self_shielding_err_check.hpp"
 #include "solve_rate_cool.hpp"
+#include "uvbkg/photo_rate_storage.hpp"
 
 extern "C" int local_solve_chemistry(chemistry_data *my_chemistry,
                                      chemistry_data_storage *my_rates,
@@ -31,7 +32,7 @@ extern "C" int local_solve_chemistry(chemistry_data *my_chemistry,
     return GR_SUCCESS;
 
   /* Update UV background rates. */
-  photo_rate_storage my_uvb_rates;
+  GRIMPL_NS::PhotoRateStorage my_uvb_rates;
 
   my_uvb_rates.k24 = my_uvb_rates.k25 = my_uvb_rates.k26 =
     my_uvb_rates.k27 = my_uvb_rates.k28 = my_uvb_rates.k29 =

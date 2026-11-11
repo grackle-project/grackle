@@ -174,18 +174,16 @@ static void add_contrib(double* edot, FortranView<const gr_float***> d,
 
 }  // namespace spcooltab_detail
 
-void cool1d_multi_g(double* edot, double* alpha_continuum, const double* tgas,
-                    const double* mmw, const double* metallicity,
-                    const double* rhoH, const double* nelec_times_mH,
-                    const gr_mask_type* itmask,
-                    const gr_mask_type* itmask_metal,
-                    chemistry_data* my_chemistry,
-                    chemistry_data_storage* my_rates,
-                    grackle_field_data* my_fields,
-                    SpeciesMultiView<const gr_float> sp_densities,
-                    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
-                    IndexRange idx_range, LnTLinInterpBuf logTlininterp_buf,
-                    CoolHeatScratchBuf coolingheating_buf) {
+void cool1d_multi_g(
+    double* edot, double* alpha_continuum, const double* tgas,
+    const double* mmw, const double* metallicity, const double* rhoH,
+    const double* nelec_times_mH, const gr_mask_type* itmask,
+    const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
+    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+    SpeciesMultiView<const gr_float> sp_densities,
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu,
+    IndexRange idx_range, LnTLinInterpBuf logTlininterp_buf,
+    CoolHeatScratchBuf coolingheating_buf) {
   FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);

@@ -20,7 +20,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 
 int update_UVbackground_rates(const chemistry_data *my_chemistry,
                               const chemistry_data_storage *my_rates,
-                              photo_rate_storage *my_uvb_rates,
+                              PhotoRateStorage *my_uvb_rates,
                               const code_units *my_units)
 {
   /* Return if there is no radiation (rates should be all zero). */
