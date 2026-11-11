@@ -24,7 +24,6 @@
 #include "dust/grain_species_info.hpp"
 #include "init_misc_species_cool_rates.hpp"  // free_misc_species_cool_rates
 #include "initialize_rates.hpp"
-#include "initialize_UVbackground_data.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "internal_types.hpp" // drop_CollisionalRxnRateCollection
 #include "opaque_storage.hpp" // gr_opaque_storage
@@ -34,6 +33,7 @@
 #include "support/expected.hpp"
 #include "support/status_reporting.hpp"
 #include "tabulated/initialize_cloudy_data.hpp"
+#include "uvbkg/initialize_UVbackground_data.hpp"
 
 #ifdef _OPENMP
 #include <omp.h>

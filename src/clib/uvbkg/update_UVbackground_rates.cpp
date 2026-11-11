@@ -11,15 +11,17 @@
 / software.
 ************************************************************************/
 
-#include "update_UVbackground_rates.hpp"
+#include "./update_UVbackground_rates.hpp"
 #include <cmath>
 #include "grackle.h"
 #include "internal_units.hpp"
 
-int grackle::impl::update_UVbackground_rates(const chemistry_data *my_chemistry,
-                                             const chemistry_data_storage *my_rates,
-                                             photo_rate_storage *my_uvb_rates,
-                                             const code_units *my_units)
+namespace GRIMPL_NAMESPACE_DECL {
+
+int update_UVbackground_rates(const chemistry_data *my_chemistry,
+                              const chemistry_data_storage *my_rates,
+                              photo_rate_storage *my_uvb_rates,
+                              const code_units *my_units)
 {
   /* Return if there is no radiation (rates should be all zero). */
 
@@ -339,3 +341,5 @@ int grackle::impl::update_UVbackground_rates(const chemistry_data *my_chemistry,
 
   return GR_SUCCESS;
 }
+
+}  // namespace GRIMPL_NAMESPACE_DECL

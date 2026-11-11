@@ -124,7 +124,6 @@ add_library(Grackle_Grackle
   init_misc_species_cool_rates.cpp init_misc_species_cool_rates.hpp
   initialize_chemistry_data.cpp
   initialize_rates.cpp initialize_rates.hpp
-  initialize_UVbackground_data.cpp initialize_UVbackground_data.hpp
   inject_model/grain_metal_inject_pathways.hpp
   inject_model/load_data.cpp inject_model/load_data.hpp
   inject_model/misc.hpp
@@ -170,8 +169,9 @@ add_library(Grackle_Grackle
   tabulated/cool1d_cloudy_old_tables.cpp tabulated/cool1d_cloudy_old_tables.hpp
   tabulated/initialize_cloudy_data.cpp tabulated/initialize_cloudy_data.hpp
   time_deriv_0d.hpp
-  update_UVbackground_rates.cpp update_UVbackground_rates.hpp
   utils-cpp.cpp utils-cpp.hpp
+  uvbkg/initialize_UVbackground_data.cpp uvbkg/initialize_UVbackground_data.hpp
+  uvbkg/update_UVbackground_rates.cpp uvbkg/update_UVbackground_rates.hpp
   visitor/common.hpp
   visitor/copy.hpp
   visitor/memory.hpp

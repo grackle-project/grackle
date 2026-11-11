@@ -18,12 +18,10 @@
 #include "grackle_macros.h"  // FLOAT_UNDEFINED
 #include "support/h5io.hpp"
 
-#include "initialize_UVbackground_data.hpp"
-
-namespace { // stuff inside an anonymous namespace is only used in this file
+#include "./initialize_UVbackground_data.hpp"
 
 /// Initializes an empty #UVBtable struct with zeros and nullptrs.
-void initialize_empty_UVBtable_struct(UVBtable *table)
+static void initialize_empty_UVBtable_struct(UVBtable *table)
 {
   table->Nz     = 0LL;
   table->z      = nullptr;
@@ -48,11 +46,11 @@ void initialize_empty_UVBtable_struct(UVBtable *table)
   table->crsHeI = nullptr;
 }
 
-} // anonymous namespace
+namespace GRIMPL_NAMESPACE_DECL {
 
 // Initialize UV Background data
-int grackle::impl::initialize_UVbackground_data(chemistry_data *my_chemistry,
-                                                chemistry_data_storage *my_rates)
+int initialize_UVbackground_data(chemistry_data *my_chemistry,
+                                 chemistry_data_storage *my_rates)
 {
   initialize_empty_UVBtable_struct(&my_rates->UVbackground_table);
 
@@ -137,7 +135,7 @@ int grackle::impl::initialize_UVbackground_data(chemistry_data *my_chemistry,
 
   // Now read everything.
 
-  using ::grackle::impl::h5io::read_dataset;
+  using h5io::read_dataset;
 
   // *** Redshift ***
   if(! read_dataset(file_id, "/UVBRates/z",
@@ -371,7 +369,7 @@ int grackle::impl::initialize_UVbackground_data(chemistry_data *my_chemistry,
   return GR_SUCCESS;
 }
 
-void grackle::impl::free_UVBtable(UVBtable *table)
+void free_UVBtable(UVBtable *table)
 {
   // define a function that loosely approximates GRACKLE_FREE
   auto cleanup_fn = [](double*& ptr) {
@@ -402,3 +400,5 @@ void grackle::impl::free_UVBtable(UVBtable *table)
   cleanup_fn(table->crsHeII);
   cleanup_fn(table->crsHeI);
 }
+
+}  // namespace GRIMPL_NAMESPACE_DECL

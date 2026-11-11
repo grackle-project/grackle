@@ -26,7 +26,6 @@ src/clib/fortran_func_decls.h
 src/clib/fortran_func_wrappers.hpp
 src/clib/grackle_macros.h
 src/clib/init_misc_species_cool_rates.cpp
-src/clib/initialize_UVbackground_data.cpp
 src/clib/initialize_chemistry_data.cpp
 src/clib/initialize_dust_yields.cpp
 src/clib/initialize_rates.cpp
@@ -41,7 +40,8 @@ src/clib/step_rate_gauss_seidel.hpp
 src/clib/step_rate_newton_raphson.hpp
 src/clib/tabulated/initialize_cloudy_data.cpp
 src/clib/time_deriv_0d.hpp
-src/clib/update_UVbackground_rates.cpp
+src/clib/uvbkg/initialize_UVbackground_data.cpp
+src/clib/uvbkg/update_UVbackground_rates.cpp
 src/clib/utils-cpp.cpp
 src/clib/utils-cpp.hpp
 src/example/c_example.c

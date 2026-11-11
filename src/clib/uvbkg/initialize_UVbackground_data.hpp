@@ -10,12 +10,13 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef INITIALIZE_UVBACKGROUND_DATA_H
-#define INITIALIZE_UVBACKGROUND_DATA_H
+#ifndef UVBKG_INITIALIZE_UVBACKGROUND_DATA_HPP
+#define UVBKG_INITIALIZE_UVBACKGROUND_DATA_HPP
 
 #include "grackle.h"
+#include "support/config.hpp"
 
-namespace grackle::impl {
+namespace GRIMPL_NAMESPACE_DECL {
 
 /// Initialize UV Background data
 int initialize_UVbackground_data(chemistry_data* my_chemistry,
@@ -24,6 +25,6 @@ int initialize_UVbackground_data(chemistry_data* my_chemistry,
 /// deallocate memory associated with UVBtable struct
 void free_UVBtable(UVBtable* table);
 
-}  // namespace grackle::impl
+}  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif /* INITIALIZE_UVBACKGROUND_DATA_H */
+#endif  // UVBKG_INITIALIZE_UVBACKGROUND_DATA_HPP

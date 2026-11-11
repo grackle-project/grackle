@@ -16,7 +16,7 @@
 #include "internal_units.hpp"
 #include "self_shielding_err_check.hpp"
 #include "solve_rate_cool.hpp"
-#include "update_UVbackground_rates.hpp"
+#include "uvbkg/update_UVbackground_rates.hpp"
 
 extern "C" int local_solve_chemistry(chemistry_data *my_chemistry,
                                      chemistry_data_storage *my_rates,

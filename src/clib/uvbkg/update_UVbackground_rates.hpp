@@ -6,16 +6,17 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Forward declare the update_UVbackground_rates function
+/// Forward declare the @ref GRIMPL_NS::update_UVbackground_rates function
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef UPDATE_UVBACKGROUND_RATES_HPP
-#define UPDATE_UVBACKGROUND_RATES_HPP
+#ifndef UVBKG_UPDATE_UVBACKGROUND_RATES_HPP
+#define UVBKG_UPDATE_UVBACKGROUND_RATES_HPP
 
 #include "grackle.h"
+#include "support/config.hpp"
 
-namespace grackle::impl {
+namespace GRIMPL_NAMESPACE_DECL {
 
 /// Update UV background rates to current redshift
 int update_UVbackground_rates(const chemistry_data* my_chemistry,
@@ -23,6 +24,6 @@ int update_UVbackground_rates(const chemistry_data* my_chemistry,
                               photo_rate_storage* my_uvb_rates,
                               const code_units* my_units);
 
-}  // namespace grackle::impl
+}  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif  // UPDATE_UVBACKGROUND_RATES_HPP
+#endif  // UVBKG_UPDATE_UVBACKGROUND_RATES_HPP

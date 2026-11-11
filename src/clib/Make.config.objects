@@ -42,7 +42,6 @@ OBJS_CONFIG_LIB = \
         tabulated/initialize_cloudy_data.lo \
         init_misc_species_cool_rates.lo \
         initialize_rates.lo \
-        initialize_UVbackground_data.lo \
         inject_model/load_data.lo \
         inject_model/raw_data.lo \
         lnT_prep.lo \
@@ -57,9 +56,10 @@ OBJS_CONFIG_LIB = \
         support/error.lo \
         support/formatf.lo \
         support/status_reporting.lo \
-        update_UVbackground_rates.lo \
         rate_functions.lo \
         ratequery.lo \
         support/h5io.lo \
         utils-cpp.lo \
+        uvbkg/initialize_UVbackground_data.lo \
+        uvbkg/update_UVbackground_rates.lo \
         internal_types.lo
