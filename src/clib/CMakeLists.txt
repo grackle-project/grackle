@@ -146,6 +146,7 @@ add_library(Grackle_Grackle
   radiative/initialize_UVbackground_data.hpp
   radiative/lookup_rxn_rates.hpp
   radiative/photo_rate_storage.hpp
+  radiative/rxn_rate_recipes.cpp radiative/rxn_rate_recipes.hpp
   radiative/update_UVbackground_rates.cpp
   radiative/update_UVbackground_rates.hpp
   ratequery.cpp ratequery.hpp
