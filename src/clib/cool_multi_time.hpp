@@ -18,8 +18,8 @@
 
 #include "grackle.h"  // gr_float
 #include "internal_units.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "support/config.hpp"
-#include "uvbkg/photo_rate_storage.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 

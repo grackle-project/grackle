@@ -23,7 +23,7 @@
 #include "internal_types.hpp"
 #include "math/misc.hpp"
 #include "opaque_storage.hpp"
-#include "uvbkg/photo_rate_storage.hpp"
+#include "radiative/photo_rate_storage.hpp"
 
 namespace grackle::impl {
 

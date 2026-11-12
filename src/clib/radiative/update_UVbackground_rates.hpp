@@ -15,7 +15,7 @@
 
 #include "grackle.h"
 #include "support/config.hpp"
-#include "uvbkg/photo_rate_storage.hpp"
+#include "radiative/photo_rate_storage.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 

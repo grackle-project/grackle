@@ -25,10 +25,10 @@
 #include "lnT_prep.hpp"
 #include "mask.hpp"
 #include "rate_timestep_g.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "lookup_cool_rates1d.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
-#include "uvbkg/photo_rate_storage.hpp"
 
 // we choose to adopt a longer, more descriptive namespace here so that the
 // handful of functions defined in this file can have shorter names (in the

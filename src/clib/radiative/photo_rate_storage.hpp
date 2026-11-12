@@ -6,12 +6,12 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// declares/defines the @ref photo_rate_storage type
+/// declares/defines the @ref GRIMPL_NS::PhotoRateStorage type
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef UVBKG_PHOTO_RATE_STORAGE_HPP
-#define UVBKG_PHOTO_RATE_STORAGE_HPP
+#ifndef RADIATIVE_PHOTO_RATE_STORAGE_HPP
+#define RADIATIVE_PHOTO_RATE_STORAGE_HPP
 
 #include "support/config.hpp"
 
@@ -63,4 +63,4 @@ struct PhotoRateStorage {
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif  // UVBKG_PHOTO_RATE_STORAGE_HPP
+#endif  // RADIATIVE_PHOTO_RATE_STORAGE_HPP

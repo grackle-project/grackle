@@ -26,10 +26,10 @@
 #include "lnT_prep.hpp"
 #include "mask.hpp"
 #include "opaque_storage.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "scale_fields.hpp"
 #include "support/config.hpp"
 #include "utils-cpp.hpp"
-#include "uvbkg/photo_rate_storage.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 

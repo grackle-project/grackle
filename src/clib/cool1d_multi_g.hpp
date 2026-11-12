@@ -16,14 +16,14 @@
 #ifndef COOL1D_MULTI_G_HPP
 #define COOL1D_MULTI_G_HPP
 
-#include "grackle.h"                     // gr_float
-#include "field_adaptor.hpp"             // SpeciesMultiView
-#include "fortran_func_decls.h"          // gr_mask_int
-#include "internal_units.hpp"            // InternalGrUnits
-#include "internal_types.hpp"            // GrainSpeciesCollection
-#include "lnT_prep.hpp"                  // LnTLinInterpBuf
-#include "support/index_helper.hpp"      // IndexRange
-#include "uvbkg/photo_rate_storage.hpp"  // PhotoRateStorage
+#include "grackle.h"                         // gr_float
+#include "field_adaptor.hpp"                 // SpeciesMultiView
+#include "fortran_func_decls.h"              // gr_mask_int
+#include "internal_units.hpp"                // InternalGrUnits
+#include "internal_types.hpp"                // GrainSpeciesCollection
+#include "lnT_prep.hpp"                      // LnTLinInterpBuf
+#include "radiative/photo_rate_storage.hpp"  // PhotoRateStorage
+#include "support/index_helper.hpp"          // IndexRange
 
 namespace grackle::impl {
 

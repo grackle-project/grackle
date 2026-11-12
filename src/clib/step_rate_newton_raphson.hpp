@@ -27,11 +27,11 @@
 #include "internal_units.hpp"
 #include "math/integrate.hpp"
 #include "opaque_storage.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "support/View.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
 #include "support/status_reporting.hpp"
-#include "uvbkg/photo_rate_storage.hpp"
 #include "time_deriv_0d.hpp"
 #include "utils-cpp.hpp"
 
