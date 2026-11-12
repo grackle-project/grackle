@@ -283,9 +283,10 @@ inline void lookup_cool_rates1d(
 
   // Deal with the photo reaction rates
   // ----------------------------------
-  radiative::lookup_rxn_rates(idx_range, tgas1d, mmw, dom, dx_cgs, c_ljeans,
-                              itmask, itmask_metal, *my_chemistry, my_fields,
-                              my_uvb_rates, internalu, rxn_rate_buf);
+  radiative::lookup_rxn_rates(
+      idx_range, tgas1d, mmw, dom, dx_cgs, c_ljeans, itmask, itmask_metal,
+      *my_chemistry, my_fields, my_uvb_rates,
+      my_rates->opaque_storage->kph_recipes, internalu, rxn_rate_buf);
 
   // interpolate terms used to compute H2 formation heating terms.
   // (this is honestly a little out of place in this function)

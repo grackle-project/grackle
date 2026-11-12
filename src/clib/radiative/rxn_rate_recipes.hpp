@@ -150,7 +150,7 @@ public:
                                 const gr_mask_type* itmask_metal,
                                 const PhotoRateStorage& uvb_rates,
                                 const grackle_field_data& my_fields,
-                                double* const* kph_buf) {
+                                double* const* kph_buf) const {
     const int* layout_left_extents = my_fields.grid_dimension;
     int f_offset = layoutleft_3D_index_to_1D_(layout_left_extents, 0,
                                               idx_range.j, idx_range.k);

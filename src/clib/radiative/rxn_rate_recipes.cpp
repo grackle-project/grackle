@@ -187,6 +187,10 @@ Expected<RxnRateRecipes, Error> prepare_recipes(chemistry_data& my_chemistry) {
 
   RxnRateRecipes out;
   for (const Pack& pack : packs) {
+    // lookup the value of the parameter associated with the current reaction
+    // (e.g. "use_HI_ionization")
+    // -> this function call will overwrite the value in my_chemistry if it
+    //    wasn't set externally
     Expected<int, Error> tmp =
         configure_photo_rate_parameter(&my_chemistry, pack);
     if (!tmp.has_value()) {
@@ -194,6 +198,11 @@ Expected<RxnRateRecipes, Error> prepare_recipes(chemistry_data& my_chemistry) {
     }
     int param_val = tmp.value();
 
+    // The value of param_val controls the behavior in the following way:
+    // 0: rate is set to 0
+    // 1: rate is set to value from uvb table
+    // 2: rate is taken from a field pointer
+    // 3: rate is the sum of table and field pointer values
     bool use_bkg = (param_val == 1) || (param_val == 3);
     int external_field_id = (param_val < 2) ? -1 : pack.external_field_id;
 
