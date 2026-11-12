@@ -142,6 +142,10 @@ add_library(Grackle_Grackle
   math/misc.hpp
   opaque_storage.cpp opaque_storage.hpp
   phys_constants.hpp
+  radiative/initialize_UVbackground_data.cpp
+  radiative/initialize_UVbackground_data.hpp
+  radiative/update_UVbackground_rates.cpp
+  radiative/update_UVbackground_rates.hpp
   ratequery.cpp ratequery.hpp
   rate_functions.cpp
   rate_timestep_g.cpp rate_timestep_g.hpp
@@ -170,8 +174,6 @@ add_library(Grackle_Grackle
   tabulated/initialize_cloudy_data.cpp tabulated/initialize_cloudy_data.hpp
   time_deriv_0d.hpp
   utils-cpp.cpp utils-cpp.hpp
-  uvbkg/initialize_UVbackground_data.cpp uvbkg/initialize_UVbackground_data.hpp
-  uvbkg/update_UVbackground_rates.cpp uvbkg/update_UVbackground_rates.hpp
   visitor/common.hpp
   visitor/copy.hpp
   visitor/memory.hpp

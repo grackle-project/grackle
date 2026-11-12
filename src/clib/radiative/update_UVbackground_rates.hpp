@@ -10,8 +10,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef UVBKG_UPDATE_UVBACKGROUND_RATES_HPP
-#define UVBKG_UPDATE_UVBACKGROUND_RATES_HPP
+#ifndef RADIATIVE_UPDATE_UVBACKGROUND_RATES_HPP
+#define RADIATIVE_UPDATE_UVBACKGROUND_RATES_HPP
 
 #include "grackle.h"
 #include "support/config.hpp"
@@ -26,4 +26,4 @@ int update_UVbackground_rates(const chemistry_data* my_chemistry,
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif  // UVBKG_UPDATE_UVBACKGROUND_RATES_HPP
+#endif  // RADIATIVE_UPDATE_UVBACKGROUND_RATES_HPP

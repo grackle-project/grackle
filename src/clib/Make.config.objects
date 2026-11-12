@@ -51,6 +51,8 @@ OBJS_CONFIG_LIB = \
         scale_fields.lo \
         math/gaussj.lo \
         math/solve_eqn.lo \
+        radiative/initialize_UVbackground_data.lo \
+        radiative/update_UVbackground_rates.lo \
         solve_rate_cool.lo \
         step_rate_gauss_seidel.lo \
         support/error.lo \
@@ -60,6 +62,4 @@ OBJS_CONFIG_LIB = \
         ratequery.lo \
         support/h5io.lo \
         utils-cpp.lo \
-        uvbkg/initialize_UVbackground_data.lo \
-        uvbkg/update_UVbackground_rates.lo \
         internal_types.lo

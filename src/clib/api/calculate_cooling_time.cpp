@@ -15,8 +15,8 @@
 #include "grackle.h"
 #include "cool_multi_time.hpp"
 #include "internal_units.hpp"
+#include "radiative/update_UVbackground_rates.hpp"
 #include "self_shielding_err_check.hpp"
-#include "uvbkg/update_UVbackground_rates.hpp"
 
 extern "C" int local_calculate_cooling_time(chemistry_data *my_chemistry,
                                             chemistry_data_storage *my_rates,

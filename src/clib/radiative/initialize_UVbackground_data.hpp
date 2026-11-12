@@ -10,8 +10,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef UVBKG_INITIALIZE_UVBACKGROUND_DATA_HPP
-#define UVBKG_INITIALIZE_UVBACKGROUND_DATA_HPP
+#ifndef RADIATIVE_INITIALIZE_UVBACKGROUND_DATA_HPP
+#define RADIATIVE_INITIALIZE_UVBACKGROUND_DATA_HPP
 
 #include "grackle.h"
 #include "ratequery.hpp"
@@ -34,4 +34,4 @@ Expected<void, Error> add_UVbkg_recipies_to_RegBuilder(
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif  // UVBKG_INITIALIZE_UVBACKGROUND_DATA_HPP
+#endif  // RADIATIVE_INITIALIZE_UVBACKGROUND_DATA_HPP
