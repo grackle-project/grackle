@@ -205,8 +205,15 @@ cdef class chemistry_data:
     def _inj_path_field_names(self) -> list[str]:
         """Return the expected inject path field names for current configuration
         """
-        return _query_field_names(&self.rates,  GR_FIELD_CAT_INJ_PATHWAY,
+        return _query_field_names(&self.rates, GR_FIELD_CAT_INJ_PATHWAY,
                                   "inject path fields")
+
+    def _external_rad_rxn_rate_field_names(self) -> list[str]:
+        """Return the expected radiation reaction rate field names for
+        current configuration
+        """
+        return _query_field_names(&self.rates, GR_FIELD_CAT_EXT_RAD_RXNRATE,
+                                  "external radiation reaction rate fields")
 
     def _experimental_nuclide_gas_inj_path_yields(
         self

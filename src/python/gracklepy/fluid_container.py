@@ -289,34 +289,7 @@ def _required_radiation_transfer_fields(my_chemistry):
     return my_fields
 
 def _required_photo_rate_fields(my_chemistry):
-    my_fields = []
-    if my_chemistry.use_HI_ionization > 1:
-        my_fields.append("HI_ionization_rate")
-    if my_chemistry.use_HeII_ionization > 1:
-        my_fields.append("HeII_ionization_rate")
-    if my_chemistry.use_HeI_ionization > 1:
-        my_fields.append("HeI_ionization_rate")
-    if my_chemistry.use_HM_detachment > 1:
-        my_fields.append("HM_detachment_rate")
-    if my_chemistry.use_H2II_dissociation > 1:
-        my_fields.append("H2II_dissociation_rate")
-    if my_chemistry.use_H2I_ionization > 1:
-        my_fields.append("H2I_ionization_rate")
-    if my_chemistry.use_H2II_dissociative_ionization > 1:
-        my_fields.append("H2II_dissociative_ionization_rate")
-    if my_chemistry.use_H2I_dissociation > 1:
-        my_fields.append("H2I_dissociation_rate")
-    if my_chemistry.use_CI_ionization > 1:
-        my_fields.append("CI_ionization_rate")
-    if my_chemistry.use_OI_ionization > 1:
-        my_fields.append("OI_ionization_rate")
-    if my_chemistry.use_COI_dissociation > 1:
-        my_fields.append("COI_dissociation_rate")
-    if my_chemistry.use_OHI_dissociation > 1:
-        my_fields.append("OHI_dissociation_rate")
-    if my_chemistry.use_H2OI_dissociation > 1:
-        my_fields.append("H2OI_dissociation_rate")
-    return my_fields
+    return my_chemistry._external_rad_rxn_rate_field_names()
 
 def _required_extra_fields(my_chemistry):
     my_fields = _base_extra_fields.copy()
