@@ -16,13 +16,15 @@
 #include "field_adaptor.hpp"
 #include "fortran_func_decls.h"  // gr_mask_type <- todo: fixme
 #include "grackle.h"
-#include "radiative//photo_rate_storage.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "support/config.hpp"
 #include "support/error.hpp"
 #include "support/expected.hpp"
+#include "support/FrozenKeyIdxBiMap.hpp"
 #include "support/index_helper.hpp"
 
 #include <vector>
+#include <utility>  // std::pair
 
 namespace GRIMPL_NAMESPACE_DECL {
 namespace radiative {
@@ -130,8 +132,8 @@ class RxnRateRecipes {
   std::vector<RxnRateRecipeEntry> entries_;
 
   // this external friend function is primary approach for preparing recipes
-  friend Expected<RxnRateRecipes, Error> prepare_recipes(
-      chemistry_data& my_chemistry);
+  friend Expected<std::pair<RxnRateRecipes, FrozenKeyIdxBiMap>, Error>
+  prepare_recipes(chemistry_data& my_chemistry);
 
 public:
   /// This routine fills buffers of rates for all photo reactions in the
@@ -183,7 +185,8 @@ public:
   }
 };
 
-/// @brief prepare a @ref RxnRateRecipes object
+/// @brief prepare a @ref RxnRateRecipes object and a mapping of the names of
+///     all used external fields
 ///
 /// This function will also mutate the reaction-specific photo-rate parameters
 /// in @ref chemistry_data if they weren't explicitly set
@@ -192,7 +195,8 @@ public:
 /// I'm not personally a huge fan of mutating the photo-rate parameters, but
 /// this is consistent with the way that @ref chemistry_data has historically
 /// been handled
-Expected<RxnRateRecipes, Error> prepare_recipes(chemistry_data& my_chemistry);
+Expected<std::pair<RxnRateRecipes, FrozenKeyIdxBiMap>, Error> prepare_recipes(
+    chemistry_data& my_chemistry);
 
 }  // namespace radiative
 }  // namespace GRIMPL_NAMESPACE_DECL

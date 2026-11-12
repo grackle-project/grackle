@@ -48,5 +48,6 @@
 //    at any time 
 #endif
 #define GR_FIELD_CAT_INJ_PATHWAY 0
+#define GR_FIELD_CAT_EXT_RAD_RXNRATE 1
 
 #endif

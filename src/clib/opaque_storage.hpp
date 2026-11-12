@@ -181,6 +181,9 @@ struct gr_opaque_storage {
   /// @ref grackle_field_data::inject_pathway_metal_density (in any)
   GRIMPL_NS::FrozenKeyIdxBiMap field_query_inject_pathway_names;
 
+  /// Tracks the names of the expected external radiation fields
+  GRIMPL_NS::FrozenKeyIdxBiMap field_query_external_rad_names;
+
   // define basic constructor/assignement/destructor methods
   // -------------------------------------------------------
 
