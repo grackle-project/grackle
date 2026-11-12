@@ -19,6 +19,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>  // std::swap
+#include <vector>
 
 #include "./config.hpp"
 #include "./error.hpp"
@@ -259,6 +260,22 @@ public:  // interface methods
   static Expected<FrozenKeyIdxBiMap, Error> create(const char* const keys[],
                                                    int key_count,
                                                    BiMapMode mode);
+
+  // this is an overload because this situation comes up with enough
+  // consistency that it's really annoying
+  //
+  // the current implementation could be improved to avoid the heap allocations
+  // (and to generalize for an arbitrary bidirectional iterator of string-like
+  // objects), but this approximates what we've been manually doing
+  static Expected<FrozenKeyIdxBiMap, Error> create(
+      const std::vector<std::string>& keys) {
+    std::vector<const char*> tmp;
+    for (const std::string& k : keys) {
+      tmp.push_back(k.c_str());
+    }
+    return FrozenKeyIdxBiMap::create(tmp.data(), tmp.size(),
+                                     BiMapMode::COPIES_KEYDATA);
+  }
 
   /// @brief Default Constructor
   ///
