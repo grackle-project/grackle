@@ -207,6 +207,18 @@ Expected<std::pair<RxnRateRecipes, FrozenKeyIdxBiMap>, Error> prepare_recipes(
       },
   };
 
+  // check that GRIMPL_MAX_EXT_RAD_RXN_RATES isn't too small
+  // -> we could convert this to compile-time check (via static assert), if
+  //    we converted packs to a constexpr variable
+  // -> to accomplish this, we would need to rethink how the usable_recipe
+  //    check is performed
+  int max_num_radiation_fields = (sizeof(packs) / sizeof(Pack));
+  GR_INTERNAL_REQUIRE(
+      max_num_radiation_fields <= GRIMPL_MAX_EXT_RAD_RXN_RATES,
+      "GRIMPL_MAX_EXT_RAD_RXN_RATES macro is currently too small. It must be "
+      "at least %d",
+      max_num_radiation_fields);
+
   std::vector<std::string> external_field_names;
 
   std::pair<RxnRateRecipes, FrozenKeyIdxBiMap> out;

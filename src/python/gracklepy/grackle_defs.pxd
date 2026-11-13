@@ -176,6 +176,15 @@ cdef extern from "grackle.h":
       gr_float *specific_heating_rate;
       gr_float *temperature_floor;
       gr_float *RT_heating_rate;
+
+      # the array-length should be kept synchronized with the value of the
+      # GRIMPL_MAX_EXT_RAD_RXN_RATES macro
+      # -> cython prevents us from directly using GRIMPL_MAX_EXT_RAD_RXN_RATES
+      # -> unfortunately cython doesn't complain if the values differ
+      # -> I suspect the specified length may not actually matter, but that
+      #    is NOT confirmed by the documentation
+      gr_float *radiative_rxn_rates[13];
+
       gr_float *HI_ionization_rate;
       gr_float *HeII_ionization_rate;
       gr_float *HeI_ionization_rate;

@@ -165,6 +165,9 @@ typedef struct
   // primordial_chemistry = 1
   gr_float *RT_heating_rate;
 
+  // specifies radiative reaction rates
+  gr_float* radiative_rxn_rates[GRIMPL_MAX_EXT_RAD_RXN_RATES];
+
   // use_HI_ionization > 1
   gr_float *HI_ionization_rate;
   // use_HeII_ionization > 1

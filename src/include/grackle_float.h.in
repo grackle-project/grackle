@@ -25,16 +25,21 @@
 #define @GRACKLE_FLOAT_MACRO@
 
 #ifdef __cplusplus
-// GRIMPL_MAX_INJ_PATHWAYS is used to specify the maximum number of injection
-// pathways that Grackle can currently model at a given time
+// below, we define macros that specify the max number of fields belonging to
+// a given category of fields
 // -> we choose to define this macro within this header so that it's exposed
 //    to both C and Fortran headers
 // -> the existence of this macro is an implementation detail, it can/will
 //    be removed at any time (without warning)
 // -> if you update the value of this macro, make sure you update hardcoded
 //    value(s) used in grackle_defs.pxd
+//
+// The macros are for:
+// - GRIMPL_MAX_INJ_PATHWAYS: for injection pathways
+// - GRIMPL_MAX_EXT_RAD_RXN_RATES: for external radiative reaction rates
 #endif
 #define GRIMPL_MAX_INJ_PATHWAYS 12
+#define GRIMPL_MAX_EXT_RAD_RXN_RATES 13
 
 
 
