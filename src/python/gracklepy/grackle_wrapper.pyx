@@ -675,6 +675,18 @@ cdef gr_float* get_field(object fc, object name) except? NULL:
     cdef gr_float[::1] view = arr
     return <gr_float *> &view[0]
 
+cdef void setup_field_subarray(gr_float **dst, gr_float[:, ::1] src):
+    """
+    Helper function to fill an array of pointers with rows of a 2D memoryview
+
+    This is intended to set up members of the field_data struct that specify
+    an array of pointers
+    """
+    cdef Py_ssize_t n_pathways = src.shape[0]
+    cdef Py_ssize_t i
+    for i in range(n_pathways):
+        dst[i] = &src[i, 0]
+
 cdef c_field_data setup_field_data(object fc, int[::1] buf,
                                    bint include_velocity) except *:
     """
@@ -790,12 +802,10 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
 
     # copy over pointers to all (if any) injection pathway metal density fields
     # -> the data already has the order expected by the Grackle solver
-    cdef gr_float[:, ::1] inj_path_fields = fc._inj_path_density_arrays
-    assert inj_path_fields.shape[1] == fc.n_vals  # sanity check
-    cdef Py_ssize_t n_pathways = inj_path_fields.shape[0]
-    cdef Py_ssize_t i
-    for i in range(n_pathways):
-        my_fields.inject_pathway_metal_density[i] = &inj_path_fields[i, 0]
+    setup_field_subarray(
+        dst=my_fields.inject_pathway_metal_density,
+        src=fc._inj_path_density_arrays
+    )
 
     my_fields.volumetric_heating_rate = get_field(fc, "volumetric_heating_rate")
     my_fields.specific_heating_rate = get_field(fc, "specific_heating_rate")

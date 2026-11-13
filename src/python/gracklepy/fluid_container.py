@@ -376,16 +376,26 @@ class FluidContainer(dict):
         else:
             self.n_vals = int(n_vals)
 
-        # first, allocate any injection pathway density fields so we can efficiently
-        # iterate over the fields' pointers in the order expected by the Grackle solver
-        # -> this works properly even when there are 0 injection pathways
-        inj_pathway_density_fields = self.inject_pathway_density_yield_fields
-        _shape = (len(inj_pathway_density_fields), self.n_vals)
-        self._inj_path_density_arrays = np.zeros(shape=_shape, dtype=self.dtype)
-        for i, field in enumerate(inj_pathway_density_fields):
-            self[field] = self._inj_path_density_arrays[i, :]
+        # first we'll allocate packs of fields that the grackle solver expects
+        # to be specified in a particular order
+        # -> the choice to allocate these fields in contiguous 2d numpy arrays
+        #    is purely done out of convenience (this is *NOT* a requirement of
+        #    the core grackle solver)
+        # -> care is taken so that this works even if there are 0 fields in a
+        #    field_pack
+        pairs = [
+            ("_inj_path_density_arrays",
+             self.inject_pathway_density_yield_fields),
+            ("_rad_rxn_rates", _required_photo_rate_fields(chemistry_data))
+        ]
+        for attr_name, fields_in_pack in pairs:
+            _shape = (len(fields_in_pack), self.n_vals)
+            arr = np.zeros(shape=_shape, dtype=self.dtype)
+            for i, field_name in enumerate(fields_in_pack):
+                self[field_name] = arr[i, :]
+            setattr(self, attr_name, arr)
 
-        # allocate all other fields
+        # now, we allocate all other fields
         for field in self.input_fields + _required_calculated_fields(chemistry_data):
             if field in self:
                 continue
