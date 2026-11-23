@@ -151,9 +151,10 @@ void calc_tdust_1d(double* tdust, const double* tgas, const double* nh,
   // the local dust-to-gas ratio, which in this work is 0.934e-2.
   const double kgr1 = 4.0e-4 / 0.00934;
 
-  const double bi_tol = 1.e-3;
   const int itmax = 50;
   const int bi_itmax = 30;
+  const solve_eqn::RootParams bisect_params{
+      .max_iter = bi_itmax, .rtol = 1.e-3, .atol = 0.0};
 
   const solve_eqn::FDiffNewtonParams newton_params{.maxiter = itmax,
                                                    .perturb_init = 1.e-3,
@@ -242,7 +243,7 @@ void calc_tdust_1d(double* tdust, const double* tgas, const double* nh,
     int iter =
         unchecked_bisect(fn, tdustnow.data(), bi_t_high.data(),
                          solvemask.data(), idx_range.i_start, idx_range.i_stop,
-                         bi_tol, bi_itmax, max_initial_guess)
+                         bisect_params, max_initial_guess)
             .iterations;
 
     // If iteration count exceeded with bisection, end of the line.

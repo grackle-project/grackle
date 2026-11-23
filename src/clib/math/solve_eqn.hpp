@@ -81,6 +81,13 @@ struct EqnSolveRslt {
   int iterations;
 };
 
+/// @brief describes generic parameters for root finding
+struct RootParams {
+  int max_iter;
+  double rtol;
+  double atol;
+};
+
 // this could definitely be better generalized
 /// @brief Find root of a function within an interval at a number of locations
 ///
@@ -128,7 +135,7 @@ struct EqnSolveRslt {
 template <typename Fn>
 static EqnSolveRslt unchecked_bisect(
     const Fn& fn, double* x_a, double* x_b, SolveStatus* solvemask, int i_start,
-    int i_stop, double rtol, int max_iter,
+    int i_stop, const RootParams& params,
     double max_initial_guess = std::numeric_limits<double>::max()) {
   int n_unconverged = 0;
   for (int i = i_start; i < i_stop; i++) {
@@ -136,13 +143,13 @@ static EqnSolveRslt unchecked_bisect(
   }
 
   // implicitly assumption that
-  //   - fn(x_a[i], i).f_val > 0
-  //   - fn(x_b[i], i).f_val < 0
+  //   - fn(x_a[i], i) > 0
+  //   - fn(x_b[i], i) < 0
   // TODO: we should probably check this assumption (especially for
   //       multi-species dust grains)
 
   int iter;
-  for (iter = 0; n_unconverged > 0 && iter < max_iter; iter++) {
+  for (iter = 0; n_unconverged > 0 && iter < params.max_iter; iter++) {
     for (int i = i_start; i < i_stop; i++) {
       if (solvemask[i] == SolveStatus::UNCONVERGED) {
         double x_mid = 0.5 * (x_a[i] + x_b[i]);
@@ -163,7 +170,8 @@ static EqnSolveRslt unchecked_bisect(
         x_a[i] = update_a ? x_mid : x_a[i];
         x_b[i] = update_a ? x_b[i] : x_mid;
 
-        if (std::fabs(x_b[i] - x_a[i]) <= std::fabs(x_a[i]) * rtol) {
+        double abs_diff = std::fabs(x_b[i] - x_a[i]);
+        if (abs_diff <= std::fabs(x_a[i]) * params.rtol + params.atol) {
           solvemask[i] = SolveStatus::CONVERGED;
           n_unconverged--;
         }
