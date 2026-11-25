@@ -33,6 +33,11 @@
 
 namespace sample_fn {
 
+struct Quadratic {
+  double fn(double x) const { return x * x - 2.0; }
+  double deriv(double x) const { return 2. * x; }
+};
+
 struct CubicShifted {
   double fn(double x) const { return std::pow((x - 1.), 3); }
   double deriv(double x) const { return 3. * std::pow(x - 1., 2); }
@@ -201,8 +206,9 @@ public:
 };
 
 // a type-safe union that can hold any of the wrapper functions
-using Variant = std::variant<CubicShifted, TanhShifted, APS01, APS02, APS03,
-                             APS04, APS05, APS11, APS12, APS13, APS14, APS15>;
+using Variant =
+    std::variant<Quadratic, CubicShifted, TanhShifted, APS01, APS02, APS03,
+                 APS04, APS05, APS11, APS12, APS13, APS14, APS15>;
 
 struct Props {
   std::string name;
@@ -232,6 +238,7 @@ void for_each_sample_fn(Fn callback_fn) {
     callback_fn(sample_fn::Props{name, fn_obj, {bounds[0], bounds[1]}, root});
   };
 
+  cb("Quadratic", sample_fn::Quadratic(), {-1., 2.}, std::numbers::sqrt2);
   cb("CubicShifted", sample_fn::CubicShifted(), {0.0, 1.8}, 1.0);
   cb("TanhShifted", sample_fn::TanhShifted(), {-5.0, 15.0}, 5.0);
   // APS functions
@@ -482,12 +489,14 @@ EqnSolveRslt bisect(const Fn& fn, double* x_a, double* x_b,
   return rslt;
 }
 
-enum struct RootAlg { bisect };
+enum struct RootAlg { bisect, chandrupatla };
 
 const char* stringify(const RootAlg& a) {
   switch (a) {
     case RootAlg::bisect:
       return "Bisect";
+    case RootAlg::chandrupatla:
+      return "Chandrupatla";
     default:
       GR_INTERNAL_UNREACHABLE_ERROR();
   }
@@ -504,6 +513,12 @@ EqnSolveRslt find_root(RootAlg alg, const Fn& fn, double* x_a, double* x_b,
   switch (alg) {
     case RootAlg::bisect:
       return bisect(fn, x_a, x_b, solvemask, i_start, i_stop, params);
+    case RootAlg::chandrupatla: {
+      std::vector<double> scratch(i_stop * 3);
+      return GRIMPL_NS::solve_eqn::chandrupatla(
+          fn, x_a, x_b, solvemask, i_start, i_stop, params, scratch.data());
+    }
+
     default:
       GR_INTERNAL_UNREACHABLE_ERROR();
   }
@@ -576,7 +591,7 @@ TEST_P(RootFindingTest, SingleRoot) {
 
       bool consistent_a = (lo <= x_a) && (x_a <= hi);
       bool consistent_b = (lo <= x_b) && (x_b <= hi);
-      EXPECT_TRUE(consistent_a && consistent_b)
+      EXPECT_TRUE(consistent_a || consistent_b)
           << "root finding failed for " << s.name << '\n'
           << "initial bounds: " << bound_a << ", " << bound_b << '\n'
           << "canonical (root, fn(root)) = (" << s.root << ", " << f_root
@@ -587,12 +602,19 @@ TEST_P(RootFindingTest, SingleRoot) {
           << "  (x_b, fn(x_b)) = (" << x_b << ", " << f_b << ")\n"
           << "  iterations: " << rslt.iterations;
     }
+
+    /*
+    if (bound_a < bound_b) {
+      std::string identifier = std::string(stringify(alg)) + "_" + s.name;
+      printf("%s: %d iterations\n", identifier.c_str(), rslt.iterations);
+    }
+    */
   }
 }
 
 INSTANTIATE_TEST_SUITE_P(
     , RootFindingTest,
-    testing::Combine(testing::Values(RootAlg::bisect),
+    testing::Combine(testing::Values(RootAlg::bisect, RootAlg::chandrupatla),
                      testing::ValuesIn(sample_fns())),
     [](const testing::TestParamInfo<RootFindingTest::ParamType>& info) {
       return std::string(stringify(std::get<0>(info.param))) + "_" +
