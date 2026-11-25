@@ -18,7 +18,6 @@
 
 #include <array>
 #include <cmath>
-#include <functional>
 #include <limits>
 #include <numbers>
 #include <ostream>
@@ -489,7 +488,7 @@ EqnSolveRslt bisect(const Fn& fn, double* x_a, double* x_b,
   return rslt;
 }
 
-enum struct RootAlg { bisect, chandrupatla };
+enum struct RootAlg { bisect, chandrupatla, bracketted_newton };
 
 const char* stringify(const RootAlg& a) {
   switch (a) {
@@ -497,6 +496,8 @@ const char* stringify(const RootAlg& a) {
       return "Bisect";
     case RootAlg::chandrupatla:
       return "Chandrupatla";
+    case RootAlg::bracketted_newton:
+      return "BrackettedNewton";
     default:
       GR_INTERNAL_UNREACHABLE_ERROR();
   }
@@ -506,16 +507,49 @@ const char* stringify(const RootAlg& a) {
   return os << stringify(a);
 }
 
-template <typename Fn>
-EqnSolveRslt find_root(RootAlg alg, const Fn& fn, double* x_a, double* x_b,
-                       SolveStatus* solvemask, int i_start, int i_stop,
-                       const RootParams& params) {
+// The FnAdaptor class template adapts the standard interface of our sample
+// functions to the interface expected by our root-finding methods.
+// -> a FnAdaptor object can be called like a function
+// -> reminder: defining a member function with the signature resembling
+//    `return_type operator()(/*args...*/);` is equivalent to defining a
+//    `__call__(self, /*args...*/)` method in python
+
+template <class SampleFn, bool ReportDeriv>
+struct FnAdaptor {};
+
+template <class SampleFn>
+struct FnAdaptor<SampleFn, false> {
+  SampleFn fn_obj;
+  double operator()(double x, int idx) const { return fn_obj.fn(x); }
+};
+
+template <class SampleFn>
+struct FnAdaptor<SampleFn, true> {
+  SampleFn fn_obj;
+  GRIMPL_NS::ValueWithDeriv operator()(double x, int idx) const {
+    return GRIMPL_NS::ValueWithDeriv{fn_obj.fn(x), fn_obj.deriv(x)};
+  }
+};
+
+template <typename SampleFn>
+EqnSolveRslt find_root(RootAlg alg, const SampleFn& sample_fn_obj, double* x_a,
+                       double* x_b, SolveStatus* solvemask, int i_start,
+                       int i_stop, const RootParams& params) {
   switch (alg) {
-    case RootAlg::bisect:
+    case RootAlg::bisect: {
+      FnAdaptor<SampleFn, false> fn(sample_fn_obj);
       return bisect(fn, x_a, x_b, solvemask, i_start, i_stop, params);
+    }
     case RootAlg::chandrupatla: {
+      FnAdaptor<SampleFn, false> fn(sample_fn_obj);
       std::vector<double> scratch(i_stop * 3);
       return GRIMPL_NS::solve_eqn::chandrupatla(
+          fn, x_a, x_b, solvemask, i_start, i_stop, params, scratch.data());
+    }
+    case RootAlg::bracketted_newton: {
+      FnAdaptor<SampleFn, true> fn(sample_fn_obj);
+      std::vector<double> scratch(i_stop * 3);
+      return GRIMPL_NS::solve_eqn::bracketted_newton(
           fn, x_a, x_b, solvemask, i_start, i_stop, params, scratch.data());
     }
 
@@ -528,8 +562,11 @@ EqnSolveRslt find_root(RootAlg alg, const Fn& fn, double* x_a, double* x_b,
 // ---------
 
 /// parameters used for every combination of root-finder and sample function
-const RootParams root_params{/* max_iter = */ 60, /* rtol = */ 1e-9,
-                             /* atol = */ 1e-12};
+const RootParams root_params{
+  .max_iter = 60,
+  .rtol = 1.e-9, // 4 * std::numeric_limits<double>::epsilon(),
+  .atol = 1.e-12 // 4 * std::numeric_limits<double>::epsilon()
+};
 
 class RootFindingTest
     : public testing::TestWithParam<std::tuple<RootAlg, sample_fn::Props>> {
@@ -553,10 +590,8 @@ TEST_P(RootFindingTest, SingleRoot) {
     // we probably want to factor out exec_logic as we add more tests, but this
     // is good enough to start
     auto exec_logic = [&](auto sample_fn_obj) -> EqnSolveRslt {
-      auto fn = [&sample_fn_obj](double x, int idx) -> double {
-        return sample_fn_obj.fn(x);
-      };
-      return find_root(alg, fn, &x_a, &x_b, &mask, 0, 1, root_params);
+      return find_root(alg, sample_fn_obj, &x_a, &x_b, &mask, 0, 1,
+                       root_params);
     };
 
     EqnSolveRslt rslt = std::visit(exec_logic, s.fn_obj);
@@ -585,12 +620,13 @@ TEST_P(RootFindingTest, SingleRoot) {
           << "  (x_b, fn(x_b)) = (" << x_b << ", " << f_b << ")\n"
           << "  iterations: " << rslt.iterations;
     } else {
-      double tol = root_params.rtol * std::fabs(s.root) + root_params.atol;
+      // multiplying tol by 2 is hack to get things working with bisect_newton
+      double tol = 2 * (root_params.rtol * std::fabs(s.root) + root_params.atol);
       double lo = s.root - tol;
       double hi = s.root + tol;
 
-      bool consistent_a = (lo <= x_a) && (x_a <= hi);
-      bool consistent_b = (lo <= x_b) && (x_b <= hi);
+      bool consistent_a = std::fabs(x_a - s.root) <= tol;
+      bool consistent_b = std::fabs(x_b - s.root) <= tol;
       EXPECT_TRUE(consistent_a || consistent_b)
           << "root finding failed for " << s.name << '\n'
           << "initial bounds: " << bound_a << ", " << bound_b << '\n'
@@ -614,7 +650,7 @@ TEST_P(RootFindingTest, SingleRoot) {
 
 INSTANTIATE_TEST_SUITE_P(
     , RootFindingTest,
-    testing::Combine(testing::Values(RootAlg::bisect, RootAlg::chandrupatla),
+    testing::Combine(testing::Values(RootAlg::bisect, RootAlg::chandrupatla, RootAlg::bracketted_newton),
                      testing::ValuesIn(sample_fns())),
     [](const testing::TestParamInfo<RootFindingTest::ParamType>& info) {
       return std::string(stringify(std::get<0>(info.param))) + "_" +

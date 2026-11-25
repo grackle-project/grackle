@@ -19,6 +19,19 @@
 #include "support/config.hpp"  // GRIMPL_NAMESPACE_DECL
 
 namespace GRIMPL_NAMESPACE_DECL {
+
+/// @brief Holds the value of a scalar function and its derivative, both
+///     evaluated at the same point
+///
+/// Callers are encouraged to give the members meaningful names with a
+/// structured binding, e.g. ``auto [kgr, dkgr_dT] = calc_opac_with_deriv(...)``
+struct ValueWithDeriv {
+  /// the function value
+  double value;
+  /// the derivative of the function with respect to its argument
+  double deriv;
+};
+
 namespace solve_eqn {
 
 ///  Find the real root of a cubic equation of the form
@@ -469,6 +482,121 @@ static EqnSolveRslt unchecked_posdomain_fdiff_newton(
   }
   return {(n_to_solve == 0) && !any_giveups, iter + 1};
 }
+
+/// @brief A hybrid newton/bisection root finding method
+///
+/// This implements logic equivalent to the ``rtsafe`` routine from Numerical
+/// Recipes.
+///
+/// @note
+/// To avoid copying the code verbatim, I implemented this function based on
+/// the description in https://arxiv.org/html/2609.18482#S3.E8
+/// (at face value, this description may seem a little lacking, but it makes
+/// a lot more sense if you read about Brent's method)
+///
+/// This method is generally considered a simpler alternative to Brent's method
+/// (i.e. it ditches the use of the secant method and makes more aggressive use
+/// of inverse quadratic interpolation). People typically claim that it has
+/// comparable or better performance.
+template <typename Fn>
+static EqnSolveRslt bracketted_newton(const Fn& fn, double* a, double* b,
+                                      SolveStatus* solvemask, int i_start,
+                                      int i_stop, const RootParams& param,
+                                      double* scratch) {
+  constexpr double F64_MAX = std::numeric_limits<double>::max();
+
+  double* guess = scratch;
+  double* step = scratch + i_stop;
+  double* step_mag_last = scratch + 2 * i_stop;
+
+  bool any_skipped = false;
+  int n_to_solve = 0;
+  for (int i = i_start; i < i_stop; i++) {
+    guess[i] = 0.0;
+    step[i] = F64_MAX;
+    step_mag_last[i] = F64_MAX;
+    if (solvemask[i] != SolveStatus::UNCONVERGED) {
+      continue;
+    }
+    double f_a = fn(a[i], i).value;
+    double f_b = fn(b[i], i).value;
+    if (f_a == 0.0) {
+      b[i] = a[i];
+      solvemask[i] = SolveStatus::CONVERGED;
+    } else if (f_b == 0.0) {
+      a[i] = b[i];
+      solvemask[i] = SolveStatus::CONVERGED;
+    } else if (matching_sign_(f_a, f_b)) {
+      solvemask[i] = SolveStatus::SKIP_SOLVE;
+      any_skipped = true;
+    } else {
+      if (f_a < 0.0 && f_b > 0.0) {
+        std::swap(a[i], b[i]);
+      }
+      guess[i] = 0.5 * (a[i] + b[i]);
+      step[i] = guess[i] - a[i];
+      n_to_solve++;
+    }
+  }
+
+  // Iterate to convergence with Newton's method
+  int iter;
+  for (iter = 0; (iter < param.max_iter) && (n_to_solve > 0); iter++) {
+    for (int i = i_start; i < i_stop; i++) {
+      if (solvemask[i] != SolveStatus::UNCONVERGED) {
+        continue;
+      }
+
+      auto [f, df_dx] = fn(guess[i], i);
+      bool update_a = f > 0.0;
+      a[i] = update_a ? guess[i] : a[i];
+      b[i] = update_a ? b[i] : guess[i];
+
+      double step_mag = std::fabs(step[i]);
+
+      if (f == 0.0) {
+        a[i] = guess[i];
+        b[i] = guess[i];
+        solvemask[i] = SolveStatus::CONVERGED;
+        n_to_solve--;
+        continue;
+      } else if (step_mag <
+                 std::fabs(guess[i] - step[i]) * param.rtol + param.atol) {
+        solvemask[i] = SolveStatus::CONVERGED;
+        n_to_solve--;
+        continue;
+      }
+
+      // prepare the guess for the next iteration
+      // ----------------------------------------
+      bool zero_deriv = df_dx == 0.;
+      double next_newton_step = -f / (static_cast<double>(zero_deriv) + df_dx);
+      double next_newton_guess = guess[i] + next_newton_step;
+      bool out_of_bounds =
+          (next_newton_guess < a[i]) == (next_newton_guess < b[i]);
+
+      // fall back to bisection unless newton-step is less than half the
+      // step-size from before the last step
+      // -> I think this is inspired by brent's method
+      bool extra_check =
+          std::fabs(next_newton_step) >= (0.5 * step_mag_last[i]);
+
+      bool use_bisect = zero_deriv || out_of_bounds || extra_check;
+
+      step_mag_last[i] = step_mag;
+      if (use_bisect) {
+        double new_guess = 0.5 * (a[i] + b[i]);
+        step[i] = new_guess - guess[i];
+        guess[i] = new_guess;
+      } else {
+        step[i] = next_newton_step;
+        guess[i] = next_newton_guess;
+      }
+    }
+  }
+  return {(n_to_solve == 0) && !any_skipped, iter};
+}
+
 }  // namespace solve_eqn
 }  // namespace GRIMPL_NAMESPACE_DECL
 
