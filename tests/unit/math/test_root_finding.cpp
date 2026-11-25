@@ -641,6 +641,26 @@ const RootParams root_params{
     .atol = 1.e-12  // 4 * std::numeric_limits<double>::epsilon()
 };
 
+struct SimpleEvalReport {
+  EqnSolveRslt rslt;
+  double x_a;
+  double x_b;
+  SolveStatus mask;
+};
+
+SimpleEvalReport eval_isolated(RootAlg alg, sample_fn::Variant sample_fn_obj,
+                               double x_a, double x_b,
+                               const RootParams& root_params) {
+  SolveStatus mask = SolveStatus::UNCONVERGED;
+
+  auto exec_logic = [&](auto sample_fn_obj) -> EqnSolveRslt {
+    return find_root(alg, sample_fn_obj, &x_a, &x_b, &mask, 0, 1, root_params);
+  };
+
+  EqnSolveRslt rslt = std::visit(exec_logic, sample_fn_obj);
+  return {rslt, x_a, x_b, mask};
+}
+
 class RootFindingTest
     : public testing::TestWithParam<std::tuple<RootAlg, sample_fn::Props>> {
 protected:
@@ -649,33 +669,22 @@ protected:
 };
 
 TEST_P(RootFindingTest, SingleRoot) {
-  const RootAlg alg = algorithm();
   const sample_fn::Props& s = sample();
   // check both orderings of the bounds
   const std::pair<double, double> bound_pairs[2] = {{s.bounds[0], s.bounds[1]},
                                                     {s.bounds[1], s.bounds[0]}};
 
   for (const auto& [bound_a, bound_b] : bound_pairs) {
-    double x_a = bound_a;
-    double x_b = bound_b;
-    SolveStatus mask = SolveStatus::UNCONVERGED;
+    SimpleEvalReport report =
+        eval_isolated(algorithm(), s.fn_obj, bound_a, bound_b, root_params);
 
-    // we probably want to factor out exec_logic as we add more tests, but this
-    // is good enough to start
-    auto exec_logic = [&](auto sample_fn_obj) -> EqnSolveRslt {
-      return find_root(alg, sample_fn_obj, &x_a, &x_b, &mask, 0, 1,
-                       root_params);
-    };
-
-    EqnSolveRslt rslt = std::visit(exec_logic, s.fn_obj);
-
-    EXPECT_TRUE(rslt.all_solved)
+    EXPECT_TRUE(report.rslt.all_solved)
         << "initial bounds: " << bound_a << ", " << bound_b;
-    EXPECT_EQ(mask, SolveStatus::CONVERGED)
+    EXPECT_EQ(report.mask, SolveStatus::CONVERGED)
         << "initial bounds: " << bound_a << ", " << bound_b;
 
-    double f_a = s.eval_fn(x_a);
-    double f_b = s.eval_fn(x_b);
+    double f_a = s.eval_fn(report.x_a);
+    double f_b = s.eval_fn(report.x_b);
     double f_root = s.eval_fn(s.root);
 
     bool consistent;
@@ -689,9 +698,9 @@ TEST_P(RootFindingTest, SingleRoot) {
           << "canonical (root, fn(root)) = (" << s.root << ", " << f_root
           << ")\n"
           << "result:\n"
-          << "  (x_a, fn(x_a)) = (" << x_a << ", " << f_a << ")\n"
-          << "  (x_b, fn(x_b)) = (" << x_b << ", " << f_b << ")\n"
-          << "  iterations: " << rslt.iterations;
+          << "  (x_a, fn(x_a)) = (" << report.x_a << ", " << f_a << ")\n"
+          << "  (x_b, fn(x_b)) = (" << report.x_b << ", " << f_b << ")\n"
+          << "  iterations: " << report.rslt.iterations;
     } else {
       // multiplying tol by 2 is hack to get things working with bisect_newton
       double tol =
@@ -699,8 +708,8 @@ TEST_P(RootFindingTest, SingleRoot) {
       double lo = s.root - tol;
       double hi = s.root + tol;
 
-      bool consistent_a = std::fabs(x_a - s.root) <= tol;
-      bool consistent_b = std::fabs(x_b - s.root) <= tol;
+      bool consistent_a = std::fabs(report.x_a - s.root) <= tol;
+      bool consistent_b = std::fabs(report.x_b - s.root) <= tol;
       EXPECT_TRUE(consistent_a || consistent_b)
           << "root finding failed for " << s.name << '\n'
           << "initial bounds: " << bound_a << ", " << bound_b << '\n'
@@ -708,9 +717,9 @@ TEST_P(RootFindingTest, SingleRoot) {
           << ")\n"
           << "tolerance allows: " << lo << " <= x <= " << hi << '\n'
           << "result:\n"
-          << "  (x_a, fn(x_a)) = (" << x_a << ", " << f_a << ")\n"
-          << "  (x_b, fn(x_b)) = (" << x_b << ", " << f_b << ")\n"
-          << "  iterations: " << rslt.iterations;
+          << "  (x_a, fn(x_a)) = (" << report.x_a << ", " << f_a << ")\n"
+          << "  (x_b, fn(x_b)) = (" << report.x_b << ", " << f_b << ")\n"
+          << "  iterations: " << report.rslt.iterations;
     }
 
     /*
@@ -730,6 +739,73 @@ INSTANTIATE_TEST_SUITE_P(
     [](const testing::TestParamInfo<RootFindingTest::ParamType>& info) {
       return std::string(stringify(std::get<0>(info.param))) + "_" +
              std::get<1>(info.param).name;
+    });
+
+class MultiRootTest : public testing::TestWithParam<RootAlg> {
+protected:
+  const RootAlg algorithm() const { return GetParam(); }
+};
+
+// the goal is to generalize this:
+// -> start simple: check all consistent sample functions with consistent bounds
+// -> in the future, consider checking:
+//    - consistent function, but different bounds (& consequently, different
+//      roots)
+//    - slightly different parametrizations (and consistent bounds)
+//    - changing i_start & i_stop
+//    - changing initial values in solvemask
+// in all of these cases, we should compare against the result against
+// treatment of a 1-element problem (check that elementwise logic doesn't
+// change answer, this test shouldn't worry about whether the answer is right
+// or wrong)
+TEST_P(MultiRootTest, ConsistentProblem) {
+  const RootAlg alg = algorithm();
+
+  // this logic is pretty inefficient
+  std::map<std::string, sample_fn::Props> sample_fn_map;
+  {
+    auto fill_ = [&](sample_fn::Props obj) { sample_fn_map[obj.name] = obj; };
+    for_each_sample_fn(fill_);
+  }
+
+  const sample_fn::Props sample_fn_props = sample_fn_map.at("Quadratic");
+
+  SimpleEvalReport simple_report = eval_isolated(
+      algorithm(), sample_fn_props.fn_obj, sample_fn_props.bounds[0],
+      sample_fn_props.bounds[1], root_params);
+
+  constexpr int n = 5;
+  SolveStatus solvemask[n];
+  double x_a[n];
+  double x_b[n];
+  for (int i = 0; i < n; i++) {
+    solvemask[i] = SolveStatus::UNCONVERGED;
+    x_a[i] = sample_fn_props.bounds[0];
+    x_b[i] = sample_fn_props.bounds[1];
+  }
+
+  auto exec_logic = [&](auto sample_fn_obj) -> EqnSolveRslt {
+    return find_root(alg, sample_fn_obj, x_a, x_b, solvemask, 0, n,
+                     root_params);
+  };
+
+  EqnSolveRslt rslt = std::visit(exec_logic, sample_fn_props.fn_obj);
+
+  EXPECT_EQ(simple_report.rslt.all_solved, rslt.all_solved);
+  EXPECT_EQ(simple_report.rslt.iterations, rslt.iterations);
+  for (int i = 0; i < n; i++) {
+    EXPECT_EQ(simple_report.x_a, x_a[i]);
+    EXPECT_EQ(simple_report.x_b, x_b[i]);
+    EXPECT_EQ(simple_report.mask, solvemask[i]);
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    , MultiRootTest,
+    testing::Values(RootAlg::bisect, RootAlg::chandrupatla,
+                    RootAlg::bracketted_newton),
+    [](const testing::TestParamInfo<MultiRootTest::ParamType>& info) {
+      return std::string(stringify(info.param));
     });
 
 }  // anonymous namespace
