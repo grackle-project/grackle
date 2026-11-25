@@ -108,6 +108,50 @@ struct APS05 {
   double deriv(double x) const { return std::cos(x); }
 };
 
+struct APS06 {
+  double n;
+  double fn(double x) const {
+    return (2. * x * std::exp(-n)) - (2. * std::exp(-n * x)) + 1.0;
+  }
+  double deriv(double x) const {
+    return 2. * (std::exp(-n) + n * std::exp(-n * x));
+  }
+};
+
+struct APS07 {
+  double n;
+  double fn(double x) const {
+    return (1 + std::pow(1 - n, 2)) * x - std::pow(1. - n * x, 2);
+  }
+  double deriv(double x) const { return (n * n) * (1 - 2 * x) + 2; }
+};
+
+struct APS08 {
+  double n;
+  double fn(double x) const { return std::pow(x, 2) - std::pow(1. - x, n); }
+  double deriv(double x) const { return n * std::pow(1. - x, n - 1) + 2 * x; }
+};
+
+struct APS09 {
+  double n;
+  double fn(double x) const {
+    return (1 + std::pow(1 - n, 4)) * x - std::pow(1. - n * x, 4);
+  }
+  double deriv(double x) const {
+    return 4 * n * std::pow(1 - n * x, 3) + std::pow(1 - n, 4) + 1;
+  }
+};
+
+struct APS10 {
+  double n;
+  double fn(double x) const {
+    return std::exp(-n * x) * (x - 1.) + std::pow(x, n);
+  }
+  double deriv(double x) const {
+    return std::exp(-n * x) * (-n * x + n + 1.) + (n - 1) * std::pow(x, n - 1);
+  }
+};
+
 struct APS11 {
   double n;
   double fn(double x) const { return (n * x - 1.0) / ((n - 1.0) * x); }
@@ -205,9 +249,9 @@ public:
 };
 
 // a type-safe union that can hold any of the wrapper functions
-using Variant =
-    std::variant<Quadratic, CubicShifted, TanhShifted, APS01, APS02, APS03,
-                 APS04, APS05, APS11, APS12, APS13, APS14, APS15>;
+using Variant = std::variant<Quadratic, CubicShifted, TanhShifted, APS01, APS02,
+                             APS03, APS04, APS05, APS06, APS07, APS08, APS09,
+                             APS10, APS11, APS12, APS13, APS14, APS15>;
 
 struct Props {
   std::string name;
@@ -242,12 +286,10 @@ void for_each_sample_fn(Fn callback_fn) {
   cb("TanhShifted", sample_fn::TanhShifted(), {-5.0, 15.0}, 5.0);
   // APS functions
   // -------------
+  // -> except where explicitly noted, all non-trivial APS roots were computed
+  //    in extended precision (via mpmath)
   cb("aps01v00", sample_fn::APS01(), {0.5 * std::numbers::pi, std::numbers::pi},
-     1.89549426703398094714 /* <- from wolfram alpha */);
-  // APS02:
-  // -> can have bounds given by [n² + 10⁻⁹, (n+1)² - 10⁻⁹]
-  //    for our choice of n from `range(1,10,1)`
-  // -> expected root computed with extended precision (via mpmath)
+     1.895494267033980947);
   cb("aps02v00", sample_fn::APS02(), {1. + 1.e-9, 4. - 1.e-9},
      3.022915347273056978);
   cb("aps02v01", sample_fn::APS02(), {4. + 1.e-9, 9. - 1.e-9},
@@ -286,7 +328,40 @@ void for_each_sample_fn(Fn callback_fn) {
   cb("aps04v12", sample_fn::APS04(1., 12), {-0.95, 4.05}, 1.0);
   cb("aps04v13", sample_fn::APS04(1., 14), {-0.95, 4.05}, 1.0);
   cb("aps05v00", sample_fn::APS05(), {0.0, 1.5}, std::numbers::pi / 6.0);
-  /* skip a bunch of equations (it might be nice to add them) */
+  cb("aps06v00", sample_fn::APS06(1), {0., 1.}, 0.4224777096412366588);
+  cb("aps06v01", sample_fn::APS06(2), {0., 1.}, 0.3066994104832037279);
+  cb("aps06v02", sample_fn::APS06(3), {0., 1.}, 0.2237054576546629664);
+  cb("aps06v03", sample_fn::APS06(4), {0., 1.}, 0.171719147519508391);
+  cb("aps06v04", sample_fn::APS06(5), {0., 1.}, 0.1382571550568240759);
+  cb("aps06v05", sample_fn::APS06(20), {0., 1.}, 0.03465735902085385136);
+  cb("aps06v06", sample_fn::APS06(40), {0., 1.}, 0.01732867951399863273);
+  cb("aps06v07", sample_fn::APS06(60), {0., 1.}, 0.01155245300933242182);
+  cb("aps06v08", sample_fn::APS06(80), {0., 1.}, 0.008664339756999316368);
+  cb("aps06v09", sample_fn::APS06(100), {0., 1.}, 0.006931471805599453094);
+  cb("aps07v00", sample_fn::APS07(5), {0., 1.}, 0.03840255184062190048);
+  cb("aps07v01", sample_fn::APS07(10), {0., 1.}, 0.00990000999800049986);
+  cb("aps07v02", sample_fn::APS07(20), {0., 1.}, 0.002493750039062011726);
+  // the APS08 roots:
+  // -> for n=2 and n=5, they were computed in extended precision (via mpmath)
+  // -> due to some weird quirks, the n=10, n=15, n=20 are specified exactly
+  //    at the closest double precision value to the root
+  cb("aps08v00", sample_fn::APS08(2), {0., 1.}, 0.5);
+  cb("aps08v01", sample_fn::APS08(5), {0., 1.}, 0.345954815848242018);
+  cb("aps08v02", sample_fn::APS08(10), {0., 1.}, 0.24512233375330722);
+  cb("aps08v03", sample_fn::APS08(15), {0., 1.}, 0.19554762353656557);
+  cb("aps08v04", sample_fn::APS08(20), {0., 1.}, 0.16492095727644093);
+  cb("aps09v00", sample_fn::APS09(1), {0., 1.}, 0.2755080409994843884);
+  cb("aps09v01", sample_fn::APS09(2), {0., 1.}, 0.1377540204997421942);
+  cb("aps09v02", sample_fn::APS09(4), {0., 1.}, 0.01030528377815644369);
+  cb("aps09v03", sample_fn::APS09(5), {0., 1.}, 0.003617108178904063541);
+  cb("aps09v04", sample_fn::APS09(8), {0., 1.}, 0.0004108729184963954048);
+  cb("aps09v05", sample_fn::APS09(15), {0., 1.}, 0.00002598957589290762663);
+  cb("aps09v06", sample_fn::APS09(20), {0., 1.}, 7.668595122185336697e-6);
+  cb("aps10v00", sample_fn::APS10(1), {0., 1.}, 0.4010581375415470357);
+  cb("aps10v01", sample_fn::APS10(5), {0., 1.}, 0.5161535187579335664);
+  cb("aps10v02", sample_fn::APS10(10), {0., 1.}, 0.5395222269084158432);
+  cb("aps10v03", sample_fn::APS10(15), {0., 1.}, 0.548182294340655273);
+  cb("aps10v04", sample_fn::APS10(20), {0., 1.}, 0.5527046666784877872);
   cb("aps11v00", sample_fn::APS11(2), {0.01, 1.0}, 1 / 2.0);
   cb("aps11v01", sample_fn::APS11(5), {0.01, 1.0}, 1 / 5.0);
   cb("aps11v02", sample_fn::APS11(15), {0.01, 1.0}, 1 / 15.0);
@@ -311,7 +386,6 @@ void for_each_sample_fn(Fn callback_fn) {
   cb("aps12v17", sample_fn::APS12(31), {1.0, 100.0}, 31.0);
   cb("aps12v18", sample_fn::APS12(33), {1.0, 100.0}, 33.0);
   cb("aps13v00", sample_fn::APS13(), {-1.0, 4.0}, 0.0);
-  // the APS14 roots were computed in extended precision (via mpmath)
   cb("aps14v00", sample_fn::APS14(1), {-1.e4, 0.5 * std::numbers::pi},
      0.62380651896161232);
   cb("aps14v01", sample_fn::APS14(2), {-1.e4, 0.5 * std::numbers::pi},
@@ -392,7 +466,6 @@ void for_each_sample_fn(Fn callback_fn) {
      0.62380651896161232);
   cb("aps14v39", sample_fn::APS14(40), {-1.e4, 0.5 * std::numbers::pi},
      0.62380651896161232);
-  // the APS15 roots were computed in extended precision (via mpmath)
   cb("aps15v00", sample_fn::APS15(20), {-1.e4, 1.e4}, 5.905130559421971014e-5);
   cb("aps15v01", sample_fn::APS15(21), {-1.e4, 1.e4}, 5.636715533993699604e-5);
   cb("aps15v02", sample_fn::APS15(22), {-1.e4, 1.e4}, 5.391640945559190926e-5);
@@ -563,9 +636,9 @@ EqnSolveRslt find_root(RootAlg alg, const SampleFn& sample_fn_obj, double* x_a,
 
 /// parameters used for every combination of root-finder and sample function
 const RootParams root_params{
-  .max_iter = 60,
-  .rtol = 1.e-9, // 4 * std::numeric_limits<double>::epsilon(),
-  .atol = 1.e-12 // 4 * std::numeric_limits<double>::epsilon()
+    .max_iter = 60,
+    .rtol = 1.e-9,  // 4 * std::numeric_limits<double>::epsilon(),
+    .atol = 1.e-12  // 4 * std::numeric_limits<double>::epsilon()
 };
 
 class RootFindingTest
@@ -621,7 +694,8 @@ TEST_P(RootFindingTest, SingleRoot) {
           << "  iterations: " << rslt.iterations;
     } else {
       // multiplying tol by 2 is hack to get things working with bisect_newton
-      double tol = 2 * (root_params.rtol * std::fabs(s.root) + root_params.atol);
+      double tol =
+          2 * (root_params.rtol * std::fabs(s.root) + root_params.atol);
       double lo = s.root - tol;
       double hi = s.root + tol;
 
@@ -650,7 +724,8 @@ TEST_P(RootFindingTest, SingleRoot) {
 
 INSTANTIATE_TEST_SUITE_P(
     , RootFindingTest,
-    testing::Combine(testing::Values(RootAlg::bisect, RootAlg::chandrupatla, RootAlg::bracketted_newton),
+    testing::Combine(testing::Values(RootAlg::bisect, RootAlg::chandrupatla,
+                                     RootAlg::bracketted_newton),
                      testing::ValuesIn(sample_fns())),
     [](const testing::TestParamInfo<RootFindingTest::ParamType>& info) {
       return std::string(stringify(std::get<0>(info.param))) + "_" +
