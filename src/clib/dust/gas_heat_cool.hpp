@@ -288,39 +288,6 @@ inline void update_edot_dust_cooling_rate(
   }
 }
 
-// temporarily exists for compatability
-inline void update_edot_dust_cooling_rate(
-    double* edot, const double* tgas, const double* tdust,
-    const GrainSpeciesCollection& grain_temperatures, const double* dust2gas,
-    const double* rhoH, const gr_mask_type* itmask_metal,
-    const chemistry_data* my_chemistry, IndexRange idx_range,
-    FortranView<const gr_float***> d, const double* gasgr,
-    const GrainSpeciesCollection& gas_grainsp_heatrate) {
-  // this is a short-term hack to help with consolidating tdust &
-  // grain_temperatures into a single argument
-  View<const double**> tdust_view;
-  if (my_chemistry->dust_chemistry == 1) {
-    tdust_view = View<const double**>(tdust, 1, d.extent(0));
-  } else if (my_chemistry->dust_chemistry == 2) {
-    int n_dust_temps = 0;
-    int dust_species = my_chemistry->dust_species;
-    if (dust_species == 1) {
-      n_dust_temps = 2;
-    } else if (dust_species == 2) {
-      n_dust_temps = 10;
-    } else {
-      n_dust_temps = 13;
-    }
-    tdust_view = View<const double**>(grain_temperatures.data[0], n_dust_temps,
-                                      d.extent(0));
-  } else {
-    GR_INTERNAL_ERROR("SHOULD NOT BE REACHABLE");
-  }
-  update_edot_dust_cooling_rate(edot, tgas, tdust_view, dust2gas, rhoH,
-                                itmask_metal, my_chemistry, idx_range, d, gasgr,
-                                gas_grainsp_heatrate);
-}
-
 }  // namespace GRIMPL_NAMESPACE_DECL::dust_gas_edot
 
 #endif  // DUST_GAS_HEAT_COOL_HPP

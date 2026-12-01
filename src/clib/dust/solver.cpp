@@ -359,6 +359,30 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     const SpeciesMultiView<const gr_float> sp_densities,
     InternalGrUnits internalu, IndexRange idx_range,
     LnTLinInterpBuf logTlininterp_buf) const {
+  View<double**> tdust_view;
+  if (my_chemistry->dust_chemistry == 1) {
+    tdust_view = View<double**>(tdust, 1, my_fields->grid_dimension[0]);
+  } else if (my_chemistry->dust_chemistry == 2) {
+    tdust_view = View<double**>(grain_temperatures.data[0], n_dust_temps(),
+                                my_fields->grid_dimension[0]);
+  }
+
+  calc_Tdust_and_chem_contrib(
+      edot, alpha_continuum, rxn_rate_buf, dust2gas, tdust_view, tgas, rhoH,
+      nelec_times_mH, metallicity, itmask, itmask_metal, my_chemistry, my_rates,
+      my_fields, sp_densities, internalu, idx_range, logTlininterp_buf);
+}
+
+void DustSolver::calc_Tdust_and_chem_contrib(
+    double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
+    double* dust2gas, View<double**> tdust, const double* tgas,
+    const double* rhoH, const double* nelec_times_mH, const double* metallicity,
+    const gr_mask_type* itmask, const gr_mask_type* itmask_metal,
+    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+    grackle_field_data* my_fields,
+    const SpeciesMultiView<const gr_float> sp_densities,
+    InternalGrUnits internalu, IndexRange idx_range,
+    LnTLinInterpBuf logTlininterp_buf) const {
   // Reducing scratch space usage of chiaki multi-grain growth dust model:
   // - The function is currently structured to perform the following operations
   //   - compute dust-temperature/opacity/grain-properties
@@ -435,9 +459,9 @@ void DustSolver::calc_Tdust_and_chem_contrib(
   dust_related_props(anydust, tgas, nH.data(), metallicity, itmask,
                      itmask_metal, my_chemistry, my_rates, my_fields,
                      sp_densities, internalu, idx_range, logTlininterp_buf,
-                     rad_T, dust2gas, tdust, grain_temperatures, gasgr.data(),
-                     gas_grainsp_heatrate, kappa_tot.data(), grain_kappa,
-                     gasgr_tdust.data(), myisrf.data(), internal_dust_prop_buf);
+                     rad_T, dust2gas, tdust, gasgr.data(), gas_grainsp_heatrate,
+                     kappa_tot.data(), grain_kappa, gasgr_tdust.data(),
+                     myisrf.data(), internal_dust_prop_buf);
 
   // Add contributions from dust opacity to alpha_continuum, the continuum
   // linear absorption coefficient
@@ -473,8 +497,8 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     // Calculate dust cooling rate
     if (anydust != MASK_FALSE) {
       dust_gas_edot::update_edot_dust_cooling_rate(
-          edot, tgas, tdust, grain_temperatures, dust2gas, rhoH, itmask_metal,
-          my_chemistry, idx_range, d, gasgr.data(), gas_grainsp_heatrate);
+          edot, tgas, tdust, dust2gas, rhoH, itmask_metal, my_chemistry,
+          idx_range, d, gasgr.data(), gas_grainsp_heatrate);
     }
 
     // Photo-electric heating by UV-irradiated dust
@@ -501,8 +525,8 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     //    buffers, we should probably integrate the logic
     lookup_dust_rxn_rates1d(idx_range, tdust, dust2gas, dom, itmask_metal,
                             my_chemistry, my_rates, my_fields, sp_densities,
-                            grain_temperatures, logTlininterp_buf,
-                            *rxn_rate_buf, internal_dust_prop_buf);
+                            logTlininterp_buf, *rxn_rate_buf,
+                            internal_dust_prop_buf);
   }
 
   // Free memory
