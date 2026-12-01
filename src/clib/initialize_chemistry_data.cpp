@@ -480,7 +480,7 @@ extern "C" int local_initialize_chemistry_data(
   // calculation
   // -> first we need to infer whether any dust grain species are involved
   // -> this is encoded within GrainSpeciesInfo
-  if (my_chemistry->dust_species > 0) {
+  if (my_chemistry->dust_chemistry == 2) {
     using GRIMPL_NS::GrainSpeciesInfo;
     GRIMPL_NS::Expected<GrainSpeciesInfo, Error> rslt
         = GrainSpeciesInfo::create(my_chemistry->dust_species);
