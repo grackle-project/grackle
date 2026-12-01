@@ -193,11 +193,11 @@ inline void update_edot_dust_recombination(
 /// @param [in,out] edot 1D array being used to accumulate the net rate of
 ///     change in internal energy of the gas
 /// @param[in] tgas 1D array of gas temperatures
-/// @param[in] tdust, grain_temperatures Specifies dust temperatures. The
-///     former is used in some configurations to provide a 1D array of dust
-///     temperatures for all dust. The latter is used in other configurations
-///     to provide separate 1d dust temperature arrays for each modeled grain
-///     species.
+/// @param[in] tdust 2D view holding dust temperatures. The value of
+///    `tdust.extent(0)` depends on configuration:
+///     - for a single-species dust-model this is `1`
+///     - for a multi-grain species dust-model, this is the number of different
+///       dust temperatures that are computed per cell
 /// @param[in] dust2gas 1D array of ratios between dust & gas densities
 /// @param[in] rhoH 1D array holding the Hydrogen mass density
 /// @param[in] itmask_metal Specifies the iteration-mask of the @p idx_range
@@ -211,79 +211,114 @@ inline void update_edot_dust_recombination(
 ///     for all dust. The latter is used in other configurations to provide
 ///     separate 1d dust temperature arrays for each modeled grain species.
 inline void update_edot_dust_cooling_rate(
-    double* edot, const double* tgas, const double* tdust,
-    const GrainSpeciesCollection& grain_temperatures, const double* dust2gas,
-    const double* rhoH, const gr_mask_type* itmask_metal,
-    const chemistry_data* my_chemistry, IndexRange idx_range,
-    FortranView<gr_float***> d, const double* gasgr,
+    double* edot, const double* tgas, View<const double**> tdust,
+    const double* dust2gas, const double* rhoH,
+    const gr_mask_type* itmask_metal, const chemistry_data* my_chemistry,
+    IndexRange idx_range, FortranView<const gr_float***> d, const double* gasgr,
     const GrainSpeciesCollection& gas_grainsp_heatrate) {
   const bool single_species_dust_model = my_chemistry->dust_chemistry == 1;
+
+  // TODO(gold-standard): replace the remainder of the function with:
+  // > if (single_species_dust_model) {
+  // >   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+  // >     if (itmask_metal[i] != MASK_FALSE) {
+  // >       edot[i] -= gasgr[i] * (tgas[i] - tdust(0, i)) * dust2gas[i] *
+  // >                  rhoH[i] * rhoH[i];
+  // >     }
+  // >   }
+  // > } else if (my_chemistry->dust_chemistry == 2) {
+  // >   int n_grain_species = tdust.extent(0);
+  // >   for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
+  // >     const double* coef = gas_grainsp_heatrate.data[gsp_idx];
+  // >     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+  // >       if (itmask_metal[i] != MASK_FALSE) {
+  // >         edot[i] -= coef[i] * (tgas[i] - tdust(gsp_idx, i)) *
+  // >                    d(i, idx_range.j, idx_range.k) * rhoH[i];
+  // >       }
+  // >     }
+  // >   }
+  // > }
 
   for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
       double Ldst = 0.;
       if (single_species_dust_model) {
-        Ldst =
-            -gasgr[i] * (tgas[i] - tdust[i]) * dust2gas[i] * rhoH[i] * rhoH[i];
+        Ldst = -gasgr[i] * (tgas[i] - tdust(0, i)) * dust2gas[i] * rhoH[i] *
+               rhoH[i];
 
       } else if (my_chemistry->dust_chemistry == 2) {
         if (my_chemistry->dust_species > 0) {
-          Ldst =
-              -(gas_grainsp_heatrate.data[OnlyGrainSpLUT::MgSiO3_dust][i] *
-                    (tgas[i] -
-                     grain_temperatures.data[OnlyGrainSpLUT::MgSiO3_dust][i]) +
-                gas_grainsp_heatrate.data[OnlyGrainSpLUT::AC_dust][i] *
-                    (tgas[i] -
-                     grain_temperatures.data[OnlyGrainSpLUT::AC_dust][i])) *
-              d(i, idx_range.j, idx_range.k) * rhoH[i];
+          Ldst = -(gas_grainsp_heatrate.data[DustSpLUT::MgSiO3_dust][i] *
+                       (tgas[i] - tdust(DustSpLUT::MgSiO3_dust, i)) +
+                   gas_grainsp_heatrate.data[DustSpLUT::AC_dust][i] *
+                       (tgas[i] - tdust(DustSpLUT::AC_dust, i))) *
+                 d(i, idx_range.j, idx_range.k) * rhoH[i];
         }
         if (my_chemistry->dust_species > 1) {
-          Ldst =
-              Ldst -
-              (gas_grainsp_heatrate.data[OnlyGrainSpLUT::SiM_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::SiM_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::FeM_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::FeM_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::Mg2SiO4_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::Mg2SiO4_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::Fe3O4_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::Fe3O4_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::SiO2_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::SiO2_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::MgO_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::MgO_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::FeS_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::FeS_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::Al2O3_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::Al2O3_dust][i])) *
-                  d(i, idx_range.j, idx_range.k) * rhoH[i];
+          Ldst = Ldst - (gas_grainsp_heatrate.data[DustSpLUT::SiM_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::SiM_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::FeM_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::FeM_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::Mg2SiO4_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::Mg2SiO4_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::Fe3O4_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::Fe3O4_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::SiO2_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::SiO2_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::MgO_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::MgO_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::FeS_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::FeS_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::Al2O3_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::Al2O3_dust, i))) *
+                            d(i, idx_range.j, idx_range.k) * rhoH[i];
         }
         if (my_chemistry->dust_species > 2) {
-          Ldst =
-              Ldst -
-              (gas_grainsp_heatrate.data[OnlyGrainSpLUT::ref_org_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::ref_org_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::vol_org_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::vol_org_dust][i]) +
-               gas_grainsp_heatrate.data[OnlyGrainSpLUT::H2O_ice_dust][i] *
-                   (tgas[i] -
-                    grain_temperatures.data[OnlyGrainSpLUT::H2O_ice_dust][i])) *
-                  d(i, idx_range.j, idx_range.k) * rhoH[i];
+          Ldst = Ldst - (gas_grainsp_heatrate.data[DustSpLUT::ref_org_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::ref_org_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::vol_org_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::vol_org_dust, i)) +
+                         gas_grainsp_heatrate.data[DustSpLUT::H2O_ice_dust][i] *
+                             (tgas[i] - tdust(DustSpLUT::H2O_ice_dust, i))) *
+                            d(i, idx_range.j, idx_range.k) * rhoH[i];
         }
       }
       edot[i] = edot[i] + Ldst;
     }
   }
+}
+
+// temporarily exists for compatability
+inline void update_edot_dust_cooling_rate(
+    double* edot, const double* tgas, const double* tdust,
+    const GrainSpeciesCollection& grain_temperatures, const double* dust2gas,
+    const double* rhoH, const gr_mask_type* itmask_metal,
+    const chemistry_data* my_chemistry, IndexRange idx_range,
+    FortranView<const gr_float***> d, const double* gasgr,
+    const GrainSpeciesCollection& gas_grainsp_heatrate) {
+  // this is a short-term hack to help with consolidating tdust &
+  // grain_temperatures into a single argument
+  View<const double**> tdust_view;
+  if (my_chemistry->dust_chemistry == 1) {
+    tdust_view = View<const double**>(tdust, 1, d.extent(0));
+  } else if (my_chemistry->dust_chemistry == 2) {
+    int n_dust_temps = 0;
+    int dust_species = my_chemistry->dust_species;
+    if (dust_species == 1) {
+      n_dust_temps = 2;
+    } else if (dust_species == 2) {
+      n_dust_temps = 10;
+    } else {
+      n_dust_temps = 13;
+    }
+    tdust_view = View<const double**>(grain_temperatures.data[0], n_dust_temps,
+                                      d.extent(0));
+  } else {
+    GR_INTERNAL_ERROR("SHOULD NOT BE REACHABLE");
+  }
+  update_edot_dust_cooling_rate(edot, tgas, tdust_view, dust2gas, rhoH,
+                                itmask_metal, my_chemistry, idx_range, d, gasgr,
+                                gas_grainsp_heatrate);
 }
 
 }  // namespace GRIMPL_NAMESPACE_DECL::dust_gas_edot
