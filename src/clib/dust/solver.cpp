@@ -27,6 +27,19 @@
 
 namespace GRIMPL_NAMESPACE_DECL {
 
+Expected<DustSolver, Error> DustSolver::create(
+    const chemistry_data& my_chemistry) {
+  bool any_dust_rxn_rates = my_chemistry.dust_chemistry > 0;
+
+  if (!any_dust_rxn_rates) {
+    return DustSolver();  // <- dustless mode!
+  }
+
+  DustSolver out;
+  out.any_dust_rxn_rates_ = true;
+  return out;
+}
+
 // Some ideas for refactoring
 // - we probably want to break the following function up into its constituent
 //   parts.
@@ -434,8 +447,7 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     }
   }
 
-  if (DustSolver::any_dust_rxn_rates(*my_chemistry) &&
-      rxn_rate_buf != nullptr) {
+  if (any_dust_rxn_rates() && rxn_rate_buf != nullptr) {
     // todo: we can do some refactoring when it comes to the chiaki mutlti
     //       grain growth model
     // -> in the current implementation, lookup_dust_rates1d is needlessly

@@ -689,7 +689,7 @@ int solve_rate_cool(
 
   // Set flag for dust-related reaction rates
   const gr_mask_type anydust =
-    (DustSolver::any_dust_rxn_rates(*my_chemistry))
+    my_rates->opaque_storage->dust_solver.any_dust_rxn_rates()
     ? MASK_TRUE
     : MASK_FALSE;
 
@@ -914,8 +914,6 @@ int solve_rate_cool(
             my_fields, sp_densities, internalu, idx_range, logTlininterp_buf);
 
         // Compute the edot values (so we can get the cooling time)
-        // -> at this time the function also fillls dust2gas and tdust.
-        // -> (we plan to factor out the extra calculations)
         cool1d_multi_g(
           edot.data(), alpha_continuum.data(),
           tgas.data(), mmw.data(), metallicity.data(),

@@ -20,6 +20,8 @@
 #include "../lnT_prep.hpp"
 #include "./multi_grain_species/dust_props.hpp"
 #include "../support/config.hpp"
+#include "../support/error.hpp"
+#include "../support/expected.hpp"
 #include "../support/index_helper.hpp"
 #include "fortran_func_decls.h"
 
@@ -36,23 +38,54 @@ namespace GRIMPL_NAMESPACE_DECL {
 ///   away from that)
 /// - objects of this type are immutable. After they are created, they have no
 ///   mutable state (any scratch buffers will need to be passed in)
+///
+/// @note
+/// It's not immediately obvious how we should handle the case when grackle is
+/// solved without modelling dust. There are essentially 2 options:
+/// 1. Treat the case without modelling dust as a choice of dust model (and
+///    explicitly model that choice internally)
+/// 2. Simply skip creation of objects of this type when not modelling dust
+///    (e.g. track a nullptr in place of an object)
+/// For now, I'm inclined to go with the first option since:
+/// - most importantly, it would be easier to migrate from option 1 to option 2
+///   in the future than vice-versa
+/// - it feels slightly more consistent with Grackle's historical implementation
+/// - it slighty simplifies the way external code interacts with the solver
+///   (i.e. it doesn't have to have to check whether there is a solver before
+///   calling a method)
+/// - the dustless-mode becomes the natural mode that should be constructed via
+///   default-constructor. For now, this is convenient since it means we don't
+///   *need* to track objects of this type via pointer/optional (however, if
+///   we choose to track objects of this type via pointer/optional for other
+///   reasons, this becomes less important)
+/// We should obviously revisit this choice in the future!
 class DustSolver {
   // in the future, we'll add some configuration data
   // - example: when using the Chiaki multi-grain-species-growth model, we may
   //   track injection pathway information as part of this type (after we
   //   decouple metal-chemistry from injection pathway information)
 
+  /// @brief indicates whether this solver computes any dust reaction rates
+  bool any_dust_rxn_rates_;
+
 public:
   /// @brief default constructor
-  DustSolver() = default;
+  ///
+  /// The constructed object operates in dustless-mode (i.e. it assumes no
+  /// dust chemistry)
+  DustSolver() : any_dust_rxn_rates_(false) {}
+
+  // as the implementation evolves, it will always be movable (but not copyable)
+  DustSolver(DustSolver&&) = default;
+  DustSolver& operator=(DustSolver&&) = default;
+  DustSolver(const DustSolver&) = delete;
+  DustSolver& operator=(const DustSolver&) = delete;
+
+  /// @brief factory method
+  static Expected<DustSolver, Error> create(const chemistry_data& my_chemistry);
 
   /// @brief indicates whether this solver computes any dust reaction rates
-  ///
-  /// TODO: consider converting to an instance method that doesn't need to be
-  ///       passed any arguments
-  static bool any_dust_rxn_rates(const chemistry_data& my_chemistry) noexcept {
-    return my_chemistry.dust_chemistry > 0;
-  }
+  bool any_dust_rxn_rates() const noexcept { return any_dust_rxn_rates_; }
 
   /// @brief Look-up rate for H2 formation on dust & (in certain configurations)
   ///        the grain growth rates for each location in the index-range.

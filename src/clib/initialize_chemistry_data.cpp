@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <time.h>
 #include <math.h>
+#include "dust/solver.hpp"
 #include "grackle.h"
 #include "grackle_macros.h"
 #include "auto_general.hpp"
@@ -536,6 +537,30 @@ extern "C" int local_initialize_chemistry_data(
   // TODO: we should make an effort to start using the information within
   //       species_initialize_info_rslt
 
+  // we may want to rethink where we initialize dust_solver
+  // - eventually, we'll want it to be responsible for tracking buffers
+  //   pertaining to dust-related rates...
+  // - So, we may want to initialize it inside of initialize_rates.
+  // - Alternatively, we may want to handle initialization of dust rates
+  //   entirely with the dust-solver's factory function (since the relevant
+  //   dust rates are tied to dust model)
+  //
+  // REMINDER: the dust-solver treats dustless-mode as a valid dust-model
+  //           (so we ALWAYS initialize a dust-solver)
+  {
+    using GRIMPL_NS::DustSolver;
+    GRIMPL_NS::Expected<DustSolver, Error> rslt
+        = DustSolver::create(*my_chemistry);
+    if (rslt.has_value()) {
+      my_rates->opaque_storage->dust_solver = std::move(rslt).value();
+    } else {
+      rslt.error().context_literal("Unable to build DustSolver")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
+
+
   double co_length_units, co_density_units;
   if (my_units->comoving_coordinates == TRUE) {
     co_length_units = my_units->length_units;
@@ -547,6 +572,7 @@ extern "C" int local_initialize_chemistry_data(
     co_density_units = my_units->density_units /
       std::pow(my_units->a_value * my_units->a_units, 3.0);
   }
+
 
   // Compute rate tables.
   if (grackle::impl::initialize_rates(my_chemistry, my_rates, my_units,
