@@ -77,19 +77,6 @@ void calc_all_tdust_gasgr_1d(
     InternalDustPropBuf internal_dust_prop_buf,
     GrainSpeciesCollection grain_kappa);
 
-// temporarily exists for compatability
-void calc_all_tdust_gasgr_1d(
-    double trad, const double* tgas, double* tdust, const double* metallicity,
-    const double* dust2gas, const double* nh, double* gasgr_tdust,
-    const gr_mask_type* itmask_metal, double coolunit, double* gasgr,
-    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    IndexRange idx_range, GrainSpeciesCollection grain_temperatures,
-    GrainSpeciesCollection gas_grainsp_heatrate,
-    LnTLinInterpBuf logTlininterp_buf,
-    InternalDustPropBuf internal_dust_prop_buf,
-    GrainSpeciesCollection grain_kappa);
-
 }  // namespace GRIMPL_NAMESPACE_DECL
 
 #endif  // DUST_CALC_ALL_TDUST_GASGR_1D_HPP
