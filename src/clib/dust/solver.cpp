@@ -25,6 +25,7 @@
 #include "math/misc.hpp"
 #include "opaque_storage.hpp"
 #include "support/expected.hpp"
+#include "support/status_reporting.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
@@ -60,6 +61,34 @@ Expected<DustSolver, Error> DustSolver::create(
   return out;
 }
 
+void DustSolver::lookup_dust_rxn_rates1d(
+    IndexRange idx_range, const double* tdust_arg, const double* dust2gas,
+    double dom, const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
+    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+    SpeciesMultiView<const gr_float> sp_densities,
+    GrainSpeciesCollection grain_temperatures,
+    LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
+    InternalDustPropBuf internal_dust_prop_scratch_buf) const {
+  // this is a short-term hack to help with consolidating tdust &
+  // grain_temperatures into a single argument
+  View<const double**> tdust_view;
+  if (my_chemistry->dust_chemistry == 1) {
+    tdust_view =
+        View<const double**>(tdust_arg, 1, my_fields->grid_dimension[0]);
+  } else if (my_chemistry->dust_chemistry == 2) {
+    tdust_view =
+        View<const double**>(grain_temperatures.data[0], n_dust_temps(),
+                             my_fields->grid_dimension[0]);
+  } else {
+    GR_INTERNAL_ERROR("SHOULD NOT BE REACHABLE");
+  }
+
+  lookup_dust_rxn_rates1d(idx_range, tdust_view, dust2gas, dom, itmask_metal,
+                          my_chemistry, my_rates, my_fields, sp_densities,
+                          logTlininterp_buf, rxn_rate_buf,
+                          internal_dust_prop_scratch_buf);
+}
+
 // Some ideas for refactoring
 // - we probably want to break the following function up into its constituent
 //   parts.
@@ -70,15 +99,12 @@ Expected<DustSolver, Error> DustSolver::create(
 //   arguments that are only used for certain dust models.
 
 void DustSolver::lookup_dust_rxn_rates1d(
-    IndexRange idx_range, const double* tdust, const double* dust2gas,
+    IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
     double dom, const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> sp_densities,
-    GrainSpeciesCollection grain_temperatures,
     LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
     InternalDustPropBuf internal_dust_prop_scratch_buf) const {
-  // TODO: get rid of dlogtem argument!
-
   const double dlogTdust =
       (std::log(my_chemistry->DustTemperatureEnd) -
        std::log(my_chemistry->DustTemperatureStart)) /
@@ -92,8 +118,6 @@ void DustSolver::lookup_dust_rxn_rates1d(
   double* h2dust = FullRxnRateBuf_h2dust(&rxn_rate_buf);
 
   if (my_chemistry->dust_species == 0) {
-    // in this branch, we are just tracking a single generic dust field
-
     const double logTdust_start = std::log(my_chemistry->DustTemperatureStart);
     const double logTdust_end = std::log(my_chemistry->DustTemperatureEnd);
     // construct a view the h2dust interpolation table
@@ -110,13 +134,13 @@ void DustSolver::lookup_dust_rxn_rates1d(
         // density field (i.e. my_chemistry->use_dust_density_field == 1),
         // we don't mutate that density field. This contrasts with Grackle's
         // behavior when tracking dust species fields.
-        if (tdust[i] > my_chemistry->DustTemperatureEnd) {
+        if (tdust(0, i) > my_chemistry->DustTemperatureEnd) {
           h2dust[i] = tiny8;
         } else {
           // Get log dust temperature
 
           double logTdust =
-              fclamp(std::log(tdust[i]), logTdust_start, logTdust_end);
+              fclamp(std::log(tdust(0, i)), logTdust_start, logTdust_end);
 
           // Find index into table and precompute interpolation values
 
@@ -213,7 +237,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
                   ? h2rate_carbonaceous_coef_table
                   : h2rate_silicate_coef_table;
           // take the natural log of the grain species's Temperature
-          double logTdust = std::log(grain_temperatures.data[gsp_idx][i]);
+          double logTdust = std::log(tdust(gsp_idx, i));
           double coef = interpolate_2d(
               logTdust, logTlininterp_buf.logtem[i], interp_props.dimension,
               interp_props.parameters[0], dlogTdust, interp_props.parameters[1],

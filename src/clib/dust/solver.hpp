@@ -106,6 +106,17 @@ public:
   /// @brief specifies the number of dust temperatures computed per cell
   int n_dust_temps() const noexcept { return n_dust_temps_; }
 
+  // temporarily exists for compatability
+  void lookup_dust_rxn_rates1d(
+      IndexRange idx_range, const double* tdust_arg, const double* dust2gas,
+      double dom, const gr_mask_type* itmask_metal,
+      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+      grackle_field_data* my_fields,
+      SpeciesMultiView<const gr_float> sp_densities,
+      GrainSpeciesCollection grain_temperatures,
+      LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
+      InternalDustPropBuf internal_dust_prop_scratch_buf) const;
+
   /// @brief Look-up rate for H2 formation on dust & (in certain configurations)
   ///        the grain growth rates for each location in the index-range.
   ///
@@ -124,11 +135,10 @@ public:
   /// > returns ``true``.
   ///
   /// @param[in] idx_range Specifies the current index-range
-  /// @param[in] tdust Precomputed dust temperatures at each location in the
-  ///     index range. This **ONLY** holds meaningful values when using variants
-  ///     of the classic 1-field dust-model or using variant of the
-  ///     multi-grain-species model where all grains are configured to share a
-  ///     single temperature.
+  /// @param[in] tdust 2D view holding precomputed dust temperatures at each
+  ///     location in the index range. The value of `tdust.extent(0)` should
+  ///     match the value returned by the @ref n_dust_temps method (currently,
+  ///     there's no context where it makes sense to pass an empty view).
   /// @param[in] dust2gas Holds the dust-to-gas ratio at each location in the
   ///     index range. In other words, this holds the dust mass per unit gas
   ///     mass (only used in certain configuration). As a basic rule of thumb,
@@ -147,9 +157,6 @@ public:
   ///     be accessed with the index lookup table. Wherever possible, data
   ///     should be accessed through this argument, rather than through
   ///     @p my_fields
-  /// @param[in] grain_temperatures individual grain species temperatures. This
-  ///     is only used in certain configurations (i.e. when we aren't using the
-  ///     tdust argument)
   /// @param[in] logTlininterp_buf Specifies precomputed arrays of values (for
   ///    each location in the index range) that are used to linearly interpolate
   ///    tables with respect to logT (the natural log of the gas temperature).
@@ -159,12 +166,11 @@ public:
   ///     temporary grain species properties (only used in certain
   ///     configurations)
   void lookup_dust_rxn_rates1d(
-      IndexRange idx_range, const double* tdust, const double* dust2gas,
+      IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
       double dom, const gr_mask_type* itmask_metal,
       chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
       grackle_field_data* my_fields,
       SpeciesMultiView<const gr_float> sp_densities,
-      GrainSpeciesCollection grain_temperatures,
       LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
       InternalDustPropBuf internal_dust_prop_scratch_buf) const;
 
