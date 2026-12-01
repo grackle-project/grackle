@@ -549,8 +549,8 @@ extern "C" int local_initialize_chemistry_data(
   //           (so we ALWAYS initialize a dust-solver)
   {
     using GRIMPL_NS::DustSolver;
-    GRIMPL_NS::Expected<DustSolver, Error> rslt
-        = DustSolver::create(*my_chemistry);
+    Expected<DustSolver, Error> rslt = DustSolver::create(
+        *my_chemistry, my_rates->opaque_storage->grain_species_info);
     if (rslt.has_value()) {
       my_rates->opaque_storage->dust_solver = std::move(rslt).value();
     } else {

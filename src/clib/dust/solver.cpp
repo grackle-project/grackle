@@ -24,12 +24,20 @@
 #include "lnT_prep.hpp"
 #include "math/misc.hpp"
 #include "opaque_storage.hpp"
+#include "support/expected.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
 Expected<DustSolver, Error> DustSolver::create(
-    const chemistry_data& my_chemistry) {
+    const chemistry_data& my_chemistry,
+    const GrainSpeciesInfo* grain_species_info) {
   bool any_dust_rxn_rates = my_chemistry.dust_chemistry > 0;
+
+  // this may check may be overly defensive
+  if (my_chemistry.dust_chemistry != 2 && grain_species_info != nullptr) {
+    return Unexpected(Error::msg_literal(
+        "grain_species_info should be a nullptr unless dust_chemistry = 2"));
+  }
 
   if (!any_dust_rxn_rates) {
     return DustSolver();  // <- dustless mode!
@@ -37,6 +45,18 @@ Expected<DustSolver, Error> DustSolver::create(
 
   DustSolver out;
   out.any_dust_rxn_rates_ = true;
+  if (my_chemistry.dust_chemistry == 1) {
+    out.n_dust_temps_ = 1;
+  } else if (my_chemistry.dust_chemistry == 2) {
+    if (grain_species_info == nullptr) {
+      return Unexpected(Error::msg_literal(
+          "grain_species_info must be provided for dust_chemistry = 2"));
+    }
+    out.n_dust_temps_ = grain_species_info->name_map().size();
+  } else {
+    return Unexpected(Error::msg_literal("unknown dust_chemistry value"));
+  }
+
   return out;
 }
 

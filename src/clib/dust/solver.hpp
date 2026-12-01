@@ -27,6 +27,8 @@
 
 namespace GRIMPL_NAMESPACE_DECL {
 
+class GrainSpeciesInfo;
+
 /// @brief Provides a standard interface for computing the contributions of
 ///     dust chemistry to the overall chemistry solve
 ///
@@ -65,15 +67,18 @@ class DustSolver {
   //   track injection pathway information as part of this type (after we
   //   decouple metal-chemistry from injection pathway information)
 
-  /// @brief indicates whether this solver computes any dust reaction rates
+  /// indicates whether this solver computes any dust reaction rates
   bool any_dust_rxn_rates_;
+
+  /// specifies the number of dust temperatures computed per cell
+  int n_dust_temps_;
 
 public:
   /// @brief default constructor
   ///
   /// The constructed object operates in dustless-mode (i.e. it assumes no
   /// dust chemistry)
-  DustSolver() : any_dust_rxn_rates_(false) {}
+  DustSolver() : any_dust_rxn_rates_(false), n_dust_temps_(0) {}
 
   // as the implementation evolves, it will always be movable (but not copyable)
   DustSolver(DustSolver&&) = default;
@@ -82,10 +87,24 @@ public:
   DustSolver& operator=(const DustSolver&) = delete;
 
   /// @brief factory method
-  static Expected<DustSolver, Error> create(const chemistry_data& my_chemistry);
+  ///
+  /// @param my_chemistry holds a number of configuration parameters
+  /// @param grain_species_info Should only be provided if we're using the
+  ///     Chiaki multi-grain-species dust model
+  ///
+  /// @note
+  /// Passing a pre-built @p grain_species_info feels a little awkward. We
+  /// probably want to rethink things in the future (it's not yet obvious what
+  /// the best alternat)
+  static Expected<DustSolver, Error> create(
+      const chemistry_data& my_chemistry,
+      const GrainSpeciesInfo* grain_species_info);
 
   /// @brief indicates whether this solver computes any dust reaction rates
   bool any_dust_rxn_rates() const noexcept { return any_dust_rxn_rates_; }
+
+  /// @brief specifies the number of dust temperatures computed per cell
+  int n_dust_temps() const noexcept { return n_dust_temps_; }
 
   /// @brief Look-up rate for H2 formation on dust & (in certain configurations)
   ///        the grain growth rates for each location in the index-range.
