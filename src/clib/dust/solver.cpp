@@ -61,34 +61,6 @@ Expected<DustSolver, Error> DustSolver::create(
   return out;
 }
 
-void DustSolver::lookup_dust_rxn_rates1d(
-    IndexRange idx_range, const double* tdust_arg, const double* dust2gas,
-    double dom, const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    SpeciesMultiView<const gr_float> sp_densities,
-    GrainSpeciesCollection grain_temperatures,
-    LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
-    InternalDustPropBuf internal_dust_prop_scratch_buf) const {
-  // this is a short-term hack to help with consolidating tdust &
-  // grain_temperatures into a single argument
-  View<const double**> tdust_view;
-  if (my_chemistry->dust_chemistry == 1) {
-    tdust_view =
-        View<const double**>(tdust_arg, 1, my_fields->grid_dimension[0]);
-  } else if (my_chemistry->dust_chemistry == 2) {
-    tdust_view =
-        View<const double**>(grain_temperatures.data[0], n_dust_temps(),
-                             my_fields->grid_dimension[0]);
-  } else {
-    GR_INTERNAL_ERROR("SHOULD NOT BE REACHABLE");
-  }
-
-  lookup_dust_rxn_rates1d(idx_range, tdust_view, dust2gas, dom, itmask_metal,
-                          my_chemistry, my_rates, my_fields, sp_densities,
-                          logTlininterp_buf, rxn_rate_buf,
-                          internal_dust_prop_scratch_buf);
-}
-
 // Some ideas for refactoring
 // - we probably want to break the following function up into its constituent
 //   parts.

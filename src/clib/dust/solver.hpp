@@ -106,17 +106,6 @@ public:
   /// @brief specifies the number of dust temperatures computed per cell
   int n_dust_temps() const noexcept { return n_dust_temps_; }
 
-  // temporarily exists for compatability
-  void lookup_dust_rxn_rates1d(
-      IndexRange idx_range, const double* tdust_arg, const double* dust2gas,
-      double dom, const gr_mask_type* itmask_metal,
-      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-      grackle_field_data* my_fields,
-      SpeciesMultiView<const gr_float> sp_densities,
-      GrainSpeciesCollection grain_temperatures,
-      LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
-      InternalDustPropBuf internal_dust_prop_scratch_buf) const;
-
   /// @brief Look-up rate for H2 formation on dust & (in certain configurations)
   ///        the grain growth rates for each location in the index-range.
   ///
