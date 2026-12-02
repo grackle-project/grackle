@@ -60,11 +60,15 @@ struct FrozenSimpleArgs {
 /// calculation to operate on multiple elements at once, then this should reuse
 /// preallocated buffers.
 struct MainScratchBuf {
-  GrainSpeciesCollection grain_temperatures;
   LnTLinInterpBuf logTlininterp_buf;
   CoolHeatScratchBuf coolingheating_buf;
   ChemHeatingRates chemheatrates_buf;
   InternalDustPropBuf internal_dust_prop_scratch_buf;
+
+  // if tdust_data isn't a nullptr, then it will be wrapped by tdust (otherwise
+  // tdust is an empty buffer)
+  double* tdust_data;
+  View<double**> tdust;
 
   // the remaining buffers were originally reallocated (mostly on the stack)
   // every time calculated the time derivatives were computed
@@ -74,27 +78,38 @@ struct MainScratchBuf {
 
 /// @param[in] opacity_table_size The number of elements in a dynamically
 ///    computed dust grain opacity table
-inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size) {
+/// @param[in] n_dust_temp Number of dust temperatures computed per cell
+inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
+                                         int n_dust_temp) {
   int nelem = 1;
   MainScratchBuf out;
-  out.grain_temperatures = new_GrainSpeciesCollection(nelem);
   out.logTlininterp_buf = new_LnTLinInterpBuf(nelem);
   out.coolingheating_buf = new_CoolHeatScratchBuf(nelem);
   out.chemheatrates_buf = new_ChemHeatingRates(nelem);
   out.internal_dust_prop_scratch_buf =
     new_InternalDustPropBuf(nelem, grain_opacity_table_size);
 
+  if (n_dust_temp > 0) {
+    out.tdust_data = new double[n_dust_temp*nelem];
+    out.tdust = View<double**>(out.tdust_data, n_dust_temp, 1);
+  } else {
+    out.tdust_data = nullptr;
+  }
 
   out.rxn_rate_buf = new_FullRxnRateBuf(nelem);
   return out;
 }
 
 inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
-  drop_GrainSpeciesCollection(&ptr->grain_temperatures);
   drop_LnTLinInterpBuf(&ptr->logTlininterp_buf);
   drop_CoolHeatScratchBuf(&ptr->coolingheating_buf);
   drop_ChemHeatingRates(&ptr->chemheatrates_buf);
   drop_InternalDustPropBuf(&ptr->internal_dust_prop_scratch_buf);
+
+  if (ptr->tdust_data != nullptr) {
+    delete[] ptr->tdust_data;
+    ptr->tdust_data = nullptr;
+  }
 
   drop_FullRxnRateBuffer(&ptr->rxn_rate_buf);
 }
@@ -109,7 +124,6 @@ inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
 /// for all cases
 struct Assorted1ElemBuf {
   double tgas[1];
-  double tdust[1];
   double metallicity[1];
   double dust2gas[1];
   double rhoH[1];
@@ -297,7 +311,7 @@ inline void configure_ContextPack(
 /// this should be combined with configure_ContextPack
 inline void scratchbufs_copy_into_pack(
   int index, ContextPack* pack, const double* tgas,
-  const double* tdust, const double* metallicity, const double* dust2gas,
+  const double* tdust_arg, const double* metallicity, const double* dust2gas,
   const double* rhoH, const double* mmw, const double* nelec_times_mH,
   const double* edot, grackle::impl::GrainSpeciesCollection grain_temperatures,
   grackle::impl::LnTLinInterpBuf logTlininterp_buf,
@@ -327,13 +341,6 @@ inline void scratchbufs_copy_into_pack(
       pack->main_scratch_buf.logTlininterp_buf, logTlininterp_buf, copy_fn
     );
 
-    // I think the following case is necessary (if we aren't co-evolving
-    // internal energy). But, it seems like we should be recomputing this in
-    // all cases (these depend on the number density of dust, right?)
-    visit_member_pair(
-      pack->main_scratch_buf.grain_temperatures, grain_temperatures, copy_fn
-    );
-
     // unclear whether the following cases need to be copied
     visit_member_pair(
       pack->main_scratch_buf.coolingheating_buf, coolingheating_buf, copy_fn
@@ -342,6 +349,25 @@ inline void scratchbufs_copy_into_pack(
       pack->main_scratch_buf.chemheatrates_buf, chemheatrates_buf, copy_fn
     );
   }
+  // this is only performed if tdust isn't an empty buffer
+  if (pack->main_scratch_buf.tdust) {
+    // this copy is only necessary for current implementation if we aren't
+    // co-evolving internal energy (in all other cases, we recompute the
+    // values). If we aren't co-evolving internal energy (i.e. internal
+    // energy evolution is operator split), we effectively assume that dust
+    // temperature is constant over the timestep. (As we note in the
+    // derivatives function, that isn't strictly true)
+    View<double**>& tdust = pack->main_scratch_buf.tdust;
+    int n_dust_temp = tdust.extent(0);
+    if (n_dust_temp == 1) {
+      tdust(0,0) = tdust_arg[index];
+    } else {
+      for (int tdust_idx = 0; tdust_idx < n_dust_temp; tdust_idx++) {
+        tdust(tdust_idx,0) = grain_temperatures.data[tdust_idx][index];
+      }
+    }
+  }
+
 
   // second, we copy the remaining values
   //
@@ -349,7 +375,6 @@ inline void scratchbufs_copy_into_pack(
   // internal-energy (since temperature is dependent on the species number
   // densities
   pack->other_scratch_buf.tgas[0] = tgas[index];
-  pack->other_scratch_buf.tdust[0] = tdust[index];
   pack->other_scratch_buf.metallicity[0] = metallicity[index];
   pack->other_scratch_buf.dust2gas[0] = dust2gas[index];
   pack->other_scratch_buf.rhoH[0] = rhoH[index];
@@ -438,14 +463,16 @@ inline void derivatives(
     // -> strictly speaking, in models where the the dust species densities are
     //    allowed to vary, it would be more correct to recompute the dust
     //    temperature (since dust absorption will vary)
+    // -> furthermore, the dust temperature depends on the gas temperature and
+    //    
     // -> we don't do that right now for historical consistency and because it
     //    would probably be computationally demanding
     if (my_rates->opaque_storage->dust_solver.any_dust_rxn_rates()) {
       my_rates->opaque_storage->dust_solver.lookup_dust_rxn_rates1d(
-          pack.idx_range_1_element, pack.other_scratch_buf.tdust,
+          pack.idx_range_1_element, pack.main_scratch_buf.tdust,
           pack.other_scratch_buf.dust2gas, pack.fwd_args.dom,
           &pack.local_itmask_metal, my_chemistry, my_rates,
-          &pack.fields, sp_densities, pack.main_scratch_buf.grain_temperatures,
+          &pack.fields, sp_densities,
           pack.main_scratch_buf.logTlininterp_buf,
           pack.main_scratch_buf.rxn_rate_buf,
           pack.main_scratch_buf.internal_dust_prop_scratch_buf);
@@ -498,7 +525,7 @@ inline void derivatives(
     my_rates->opaque_storage->dust_solver.calc_Tdust_and_chem_contrib(
         pack.other_scratch_buf.edot, alpha_continuum,
         &pack.main_scratch_buf.rxn_rate_buf, pack.other_scratch_buf.dust2gas,
-        pack.other_scratch_buf.tdust, pack.main_scratch_buf.grain_temperatures,
+        pack.main_scratch_buf.tdust,
         pack.other_scratch_buf.tgas, pack.other_scratch_buf.rhoH,
         pack.other_scratch_buf.nelec_times_mH,
         pack.other_scratch_buf.metallicity, pack.other_scratch_buf.itmask,
