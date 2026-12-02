@@ -62,9 +62,14 @@ c     Field data arrays
      &     RT_heating_rate(field_size),
      &     isrf_habing(field_size)
 
+      R_PREC, ALLOCATABLE, TARGET :: photo_rxn_rate_buf(:, :)
+
       R_PREC, TARGET :: cooling_time(field_size), gamma(field_size),
      &     pressure(field_size), temperature(field_Size),
      &     dust_temperature(field_Size)
+
+c     variables for iterating through photo-rate-fields
+      INTEGER(C_INT64_T) rad_rxn_rate_idx, n_rad_rxn_rate_fields
 
 c     Grid size and dimension
 c     grid_start and grid_end are used to ignore ghost zones.
@@ -187,6 +192,30 @@ c     specific heating rate (provide in units [egs s^-1 g^-1])
       my_fields%specific_heating_rate = C_LOC(specific_heating_rate)
 
 c     ionization / dissociation rate fields (provide in units [1/s])
+c     -> if you know ahead of time which rates you are using, you can
+c        query the index of my_fields%radiative_rxn_rates associated
+c        with a rate-name via gr_global_get_field_name
+c     -> in this case, since we're going to uniformly set all
+c        externally provided rate-fields to 0, we'll dynamically
+c        allocate the rates & ignore their names
+      iresult = gr_global_get_field_id(
+     &    int(GR_FIELD_CAT_EXT_RAD_RXNRATE, C_INT64_T),
+     &    C_NULL_PTR, n_rad_rxn_rate_fields)
+      if (iresult .ne. 1) then
+        write(0,*) "Error in gr_global_get_field_id."
+        STOP 1 ! the standard recommends that this is the return code
+      endif
+
+      if (n_rad_rxn_rate_fields .gt. 0) then
+        allocate(
+     &      photo_rxn_rate_buf(field_size, n_rad_rxn_rate_fields))
+      endif
+
+      do rad_rxn_rate_idx = 1, n_rad_rxn_rate_fields
+        my_fields%radiative_rxn_rates(rad_rxn_rate_idx) =
+     &      C_LOC(photo_rxn_rate_buf(1, rad_rxn_rate_idx))
+      enddo
+
       my_fields%HI_ionization_rate = C_LOC(HI_ionization_rate)
       my_fields%HeI_ionization_rate = C_LOC(HeI_ionization_rate)
       my_fields%HeII_ionization_rate = C_LOC(HeII_ionization_rate)
@@ -250,6 +279,13 @@ c        initilize internal energy (here 1000 K for no reason)
          RT_heating_rate(i) = 0.0
 
          isrf_habing(i) = grackle_data%interstellar_radiation_field
+      enddo
+
+c     set ionization / dissociation rate fields to 0.0
+      do rad_rxn_rate_idx = 1, n_rad_rxn_rate_fields
+        do i = 1,field_size
+          photo_rxn_rate_buf(i, rad_rxn_rate_idx) = 0.0
+        enddo
       enddo
 
 c
@@ -322,5 +358,8 @@ c     Calculate dust temperature.
       write(6,'("dust_temperature = ",G25.17E3," K")')
      &     dust_temperature(1)
 
+      if (n_rad_rxn_rate_fields .gt. 0) then
+        deallocate(photo_rxn_rate_buf)
+      endif
 
       end program fortran_example

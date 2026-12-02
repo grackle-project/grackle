@@ -82,6 +82,7 @@ private:
 void construct_field_data(grackle_field_data& my_fields,
                           grid_props& my_grid_props,
                           const chemistry_data* my_chemistry,
+                          const chemistry_data_storage* my_rates,
                           const code_units& my_units,
                           val_vec_map_t& val_map,
                           std::minstd_rand& generator){
@@ -139,14 +140,28 @@ void construct_field_data(grackle_field_data& my_fields,
   my_fields.specific_heating_rate = init_helper("specific_heating_rate");
 
   // ionization / dissociation rate fields (provide in units [1/s])
-  my_fields.HI_ionization_rate = init_helper("HI_ionization_rate");
-  my_fields.HeI_ionization_rate = init_helper("HeI_ionization_rate");
-  my_fields.HeII_ionization_rate = init_helper("HeII_ionization_rate");
-  my_fields.HM_detachment_rate = init_helper("HM_detachment_rate");
-  my_fields.H2II_dissociation_rate = init_helper("H2II_dissociation_rate");
-  my_fields.H2I_ionization_rate = init_helper("H2I_ionization_rate");
-  my_fields.H2II_dissociative_ionization_rate = init_helper("H2II_dissociative_ionization_rate");
-  my_fields.H2I_dissociation_rate = init_helper("H2I_dissociation_rate");
+  int64_t n_rad_rxn_rate_fields;
+  if (gr_get_field_id(my_rates, GR_FIELD_CAT_EXT_RAD_RXNRATE, nullptr,
+                      &n_rad_rxn_rate_fields) != GR_SUCCESS) {
+    abort();
+  }
+  for (int64_t idx = 0; idx < n_rad_rxn_rate_fields; idx++) {
+    const char* name = nullptr;
+    if (gr_get_field_name(my_rates, GR_FIELD_CAT_EXT_RAD_RXNRATE, idx,
+                          &name) != GR_SUCCESS) {
+      abort();
+    }
+    my_fields.radiative_rxn_rates[idx] = init_helper(name);
+  }
+
+  my_fields.HI_ionization_rate = init_helper("HI_ionization_rate_OLD");
+  my_fields.HeI_ionization_rate = init_helper("HeI_ionization_rate_OLD");
+  my_fields.HeII_ionization_rate = init_helper("HeII_ionization_rate_OLD");
+  my_fields.HM_detachment_rate = init_helper("HM_detachment_rate_OLD");
+  my_fields.H2II_dissociation_rate = init_helper("H2II_dissociation_rate_OLD");
+  my_fields.H2I_ionization_rate = init_helper("H2I_ionization_rate_OLD");
+  my_fields.H2II_dissociative_ionization_rate = init_helper("H2II_dissociative_ionization_rate_OLD");
+  my_fields.H2I_dissociation_rate = init_helper("H2I_dissociation_rate_OLD");
   // radiative transfer heating rate (provide in units [erg s^-1 cm^-3])
   my_fields.RT_heating_rate = init_helper("RT_heating_rate");
 
@@ -208,6 +223,18 @@ void construct_field_data(grackle_field_data& my_fields,
         my_fields.RT_heating_rate[i] = 0.0;
 
         my_fields.isrf_habing[i] = my_chemistry->interstellar_radiation_field;
+      }
+    }
+  }
+
+  // set ionization / dissociation rate fields to 0.0
+  for (int64_t idx = 0; idx < n_rad_rxn_rate_fields; idx++) {
+    gr_float* ptr = my_fields.radiative_rxn_rates[idx];
+    for (int iz = gz; iz < (mz - gz); iz++) {
+      for (int iy = gy; iy < (my - gy); iy++) {
+        for (int ix = gx; ix < (mx - gx); ix++) {
+          ptr[ix + mx * (iy + my*iz)] = 0.0;
+        }
       }
     }
   }
@@ -286,7 +313,8 @@ TEST_P(APIGhostZoneTest, GridZoneStartEnd) {
   // For example: my_fields.density = my_field_map["density"].data()
   val_vec_map_t my_field_map;
   construct_field_data(
-    my_fields, my_grid_props, pack.my_chemistry(), my_units, my_field_map, generator
+      my_fields, my_grid_props, pack.my_chemistry(), pack.my_rates(), my_units,
+      my_field_map, generator
   );
 
   // orig_field_map_copy is a deepcopy of my_field_map. We will use this as a
