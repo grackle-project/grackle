@@ -361,7 +361,7 @@ struct FiniteDiffJacobianAdaptor{
 ///   reused when computing finite differences
 inline void step_rate_newton_raphson(
     IndexRange idx_range, double dom, double chunit, double dx_cgs,
-    double c_ljeans, double* dtit, double* tgas, double* tdust,
+    double c_ljeans, double* dtit, double* tgas, View<double**> tdust,
     double* metallicity, double* dust2gas, double* rhoH, double* mmw,
     double* nelec_times_mH, double* edot, gr_mask_type anydust,
     const gr_mask_type* itmask_nr, const gr_mask_type* itmask_metal,
@@ -369,7 +369,6 @@ inline void step_rate_newton_raphson(
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<gr_float> sp_densities,
     photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
-    grackle::impl::GrainSpeciesCollection grain_temperatures,
     grackle::impl::LnTLinInterpBuf logTlininterp_buf,
     grackle::impl::CoolHeatScratchBuf coolingheating_buf,
     grackle::impl::ChemHeatingRates chemheatrates_buf) {
@@ -508,7 +507,7 @@ inline void step_rate_newton_raphson(
       //    necessary
       t_deriv::scratchbufs_copy_into_pack(
         i, &pack, tgas, tdust, metallicity, dust2gas, rhoH, mmw, nelec_times_mH,
-        edot, grain_temperatures, logTlininterp_buf,
+        edot, logTlininterp_buf,
         coolingheating_buf, chemheatrates_buf
       );
 
@@ -586,6 +585,47 @@ inline void step_rate_newton_raphson(
 
   t_deriv::drop_MainScratchBuf(&main_scratch_buf);
   drop_SpeciesCollection(&scratch_rhosp_dot);
+}
+
+// temporarily exists for compatability
+inline void step_rate_newton_raphson(
+    IndexRange idx_range, double dom, double chunit, double dx_cgs,
+    double c_ljeans, double* dtit, double* tgas, double* tdust,
+    double* metallicity, double* dust2gas, double* rhoH, double* mmw,
+    double* nelec_times_mH, double* edot, gr_mask_type anydust,
+    const gr_mask_type* itmask_nr, const gr_mask_type* itmask_metal,
+    const int* imp_eng, chemistry_data* my_chemistry,
+    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+    SpeciesMultiView<gr_float> sp_densities,
+    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
+    grackle::impl::GrainSpeciesCollection grain_temperatures,
+    grackle::impl::LnTLinInterpBuf logTlininterp_buf,
+    grackle::impl::CoolHeatScratchBuf coolingheating_buf,
+    grackle::impl::ChemHeatingRates chemheatrates_buf) {
+
+  View<double**> tdust_view;
+  if (my_chemistry->dust_chemistry == 1) {
+    tdust_view = View<double**>(tdust, 1, my_fields->grid_dimension[0]);
+  } else if (my_chemistry->dust_chemistry == 2) {
+    tdust_view = View<double**>(
+        grain_temperatures.data[0],
+        my_rates->opaque_storage->dust_solver.n_dust_temps(),
+        my_fields->grid_dimension[0]);
+  }
+
+  step_rate_newton_raphson(
+    idx_range, dom, chunit, dx_cgs,
+    c_ljeans, dtit, tgas, tdust_view,
+    metallicity, dust2gas, rhoH, mmw,
+    nelec_times_mH, edot, anydust,
+    itmask_nr, itmask_metal,
+    imp_eng, my_chemistry,
+    my_rates, my_fields,
+    sp_densities,
+    my_uvb_rates, internalu,
+    logTlininterp_buf,
+    coolingheating_buf,
+    chemheatrates_buf);
 }
 
 } // namespace GRIMPL_NAMESPACE_DECL

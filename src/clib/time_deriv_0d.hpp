@@ -311,9 +311,9 @@ inline void configure_ContextPack(
 /// this should be combined with configure_ContextPack
 inline void scratchbufs_copy_into_pack(
   int index, ContextPack* pack, const double* tgas,
-  const double* tdust_arg, const double* metallicity, const double* dust2gas,
+  View<const double**> tdust, const double* metallicity, const double* dust2gas,
   const double* rhoH, const double* mmw, const double* nelec_times_mH,
-  const double* edot, grackle::impl::GrainSpeciesCollection grain_temperatures,
+  const double* edot,
   grackle::impl::LnTLinInterpBuf logTlininterp_buf,
   grackle::impl::CoolHeatScratchBuf coolingheating_buf,
   grackle::impl::ChemHeatingRates chemheatrates_buf
@@ -350,21 +350,17 @@ inline void scratchbufs_copy_into_pack(
     );
   }
   // this is only performed if tdust isn't an empty buffer
-  if (pack->main_scratch_buf.tdust) {
+  if (tdust) {
     // this copy is only necessary for current implementation if we aren't
     // co-evolving internal energy (in all other cases, we recompute the
     // values). If we aren't co-evolving internal energy (i.e. internal
     // energy evolution is operator split), we effectively assume that dust
     // temperature is constant over the timestep. (As we note in the
     // derivatives function, that isn't strictly true)
-    View<double**>& tdust = pack->main_scratch_buf.tdust;
+    View<double**>& pack_tdust = pack->main_scratch_buf.tdust;
     int n_dust_temp = tdust.extent(0);
-    if (n_dust_temp == 1) {
-      tdust(0,0) = tdust_arg[index];
-    } else {
-      for (int tdust_idx = 0; tdust_idx < n_dust_temp; tdust_idx++) {
-        tdust(tdust_idx,0) = grain_temperatures.data[tdust_idx][index];
-      }
+    for (int tdust_idx = 0; tdust_idx < n_dust_temp; tdust_idx++) {
+      pack_tdust(tdust_idx,0) = tdust(tdust_idx, index);
     }
   }
 
