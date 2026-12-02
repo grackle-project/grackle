@@ -182,42 +182,6 @@ inline void dust_related_props(
   }
 }
 
-// temporarily exists for compatability
-inline void dust_related_props(
-    gr_mask_type anydust, const double* tgas, const double* nH,
-    const double* metallicity, const gr_mask_type* itmask,
-    const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    const SpeciesMultiView<const gr_float> sp_densities,
-    InternalGrUnits internalu, IndexRange idx_range,
-    LnTLinInterpBuf logTlininterp_buf, double trad, double* dust2gas,
-    double* tdust, GrainSpeciesCollection grain_temperatures, double* gasgr,
-    GrainSpeciesCollection gas_grainsp_heatrate, double* kappa_tot,
-    GrainSpeciesCollection grain_kappa, double* gasgr_tdust, double* myisrf,
-    InternalDustPropBuf internal_dust_prop_buf) {
-  const int buf_len = my_fields->grid_dimension[0];
-
-  // this is a short-term hack to help with consolidating tdust &
-  // grain_temperatures into a single argument
-  View<double**> tdust_view;
-  if (my_chemistry->dust_chemistry == 1) {
-    tdust_view = View<double**>(tdust, 1, buf_len);
-  } else if (my_chemistry->dust_chemistry == 2) {
-    const GrainSpeciesInfo* gsp_info =
-        my_rates->opaque_storage->grain_species_info;
-    GRIMPL_REQUIRE(gsp_info != nullptr, "sanity check!");
-    int n_grain_species = gsp_info->n_species();
-    tdust_view =
-        View<double**>(grain_temperatures.data[0], n_grain_species, buf_len);
-  }
-
-  dust_related_props(anydust, tgas, nH, metallicity, itmask, itmask_metal,
-                     my_chemistry, my_rates, my_fields, sp_densities, internalu,
-                     idx_range, logTlininterp_buf, trad, dust2gas, tdust_view,
-                     gasgr, gas_grainsp_heatrate, kappa_tot, grain_kappa,
-                     gasgr_tdust, myisrf, internal_dust_prop_buf);
-}
-
 }  // namespace GRIMPL_NAMESPACE_DECL
 
 #endif  // GRACKLE_DUST_MISC_HPP
