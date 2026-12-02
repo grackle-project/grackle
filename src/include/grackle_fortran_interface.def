@@ -343,8 +343,8 @@ c     The following define the fortran interfaces to the C routines
      &        name, out) bind(C)
             IMPORT
             INTEGER(C_INT64_T), VALUE, INTENT(IN) :: category
-            CHARACTER(kind=C_CHAR),  INTENT(IN) :: name(*)
-            INTEGER(C_INT64_T), INTENT(OUT) :: out(*)
+            TYPE(C_PTR), VALUE, INTENT(IN) :: name
+            INTEGER(C_INT64_T), INTENT(OUT) :: out
          END FUNCTION gr_global_get_field_id
       END INTERFACE
 
