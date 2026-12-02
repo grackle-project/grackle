@@ -163,19 +163,6 @@ public:
       LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
       InternalDustPropBuf internal_dust_prop_scratch_buf) const;
 
-  // temporarily exists for compatability
-  void calc_Tdust_and_chem_contrib(
-      double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
-      double* dust2gas, double* tdust,
-      GrainSpeciesCollection grain_temperatures, const double* tgas,
-      const double* rhoH, const double* nelec_times_mH,
-      const double* metallicity, const gr_mask_type* itmask,
-      const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
-      chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-      const SpeciesMultiView<const gr_float> sp_densities,
-      InternalGrUnits internalu, IndexRange idx_range,
-      LnTLinInterpBuf logTlininterp_buf) const;
-
   /// @brief compute Tdust and other dust contributions to the chemistry network
   ///
   /// This is intended to be the main entry-point for the dust model.

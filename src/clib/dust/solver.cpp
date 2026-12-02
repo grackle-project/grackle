@@ -323,30 +323,6 @@ void DustSolver::lookup_dust_rxn_rates1d(
 
 void DustSolver::calc_Tdust_and_chem_contrib(
     double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
-    double* dust2gas, double* tdust, GrainSpeciesCollection grain_temperatures,
-    const double* tgas, const double* rhoH, const double* nelec_times_mH,
-    const double* metallicity, const gr_mask_type* itmask,
-    const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    const SpeciesMultiView<const gr_float> sp_densities,
-    InternalGrUnits internalu, IndexRange idx_range,
-    LnTLinInterpBuf logTlininterp_buf) const {
-  View<double**> tdust_view;
-  if (my_chemistry->dust_chemistry == 1) {
-    tdust_view = View<double**>(tdust, 1, my_fields->grid_dimension[0]);
-  } else if (my_chemistry->dust_chemistry == 2) {
-    tdust_view = View<double**>(grain_temperatures.data[0], n_dust_temps(),
-                                my_fields->grid_dimension[0]);
-  }
-
-  calc_Tdust_and_chem_contrib(
-      edot, alpha_continuum, rxn_rate_buf, dust2gas, tdust_view, tgas, rhoH,
-      nelec_times_mH, metallicity, itmask, itmask_metal, my_chemistry, my_rates,
-      my_fields, sp_densities, internalu, idx_range, logTlininterp_buf);
-}
-
-void DustSolver::calc_Tdust_and_chem_contrib(
-    double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
     double* dust2gas, View<double**> tdust, const double* tgas,
     const double* rhoH, const double* nelec_times_mH, const double* metallicity,
     const gr_mask_type* itmask, const gr_mask_type* itmask_metal,
