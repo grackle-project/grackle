@@ -630,87 +630,14 @@ electron mass density in :c:data:`density_units` (see :ref:`density-note`).
    Used when :c:data:`use_radiative_transfer` is set to 1.
 
 .. c:var:: gr_float *RT_HI_ionization_rate
+           gr_float *RT_HeI_ionization_rate
+           gr_float *RT_HeII_ionization_rate
+           gr_float *RT_H2_dissociation_rate
 
-   Pointer to the HI photo-ionization rate field used with
-   radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1.
-
-.. c:var:: gr_float *RT_HeI_ionization_rate
-
-   Pointer to the HeI photo-ionization rate field used with
-   radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1.
-
-.. c:var:: gr_float *RT_HeII_ionization_rate
-
-   Pointer to the HeII photo-ionization rate field used with
-   radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1.
-
-.. c:var:: gr_float *RT_H2_dissociation_rate
-
-   Pointer to the H\ :sub:`2`\  photo-dissociation rate field
-   used with radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1 and
-   :c:data:`primordial_chemistry` > 1.
-
-.. c:var:: gr_float *RT_HDI_dissociation_rate
-
-   Pointer to the HD photo-dissociation rate field enabled by setting
-   :c:data:`radiative_transfer_HDI_dissociation` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1 and
-   :c:data:`primordial_chemistry` > 2.
-
-.. c:var:: gr_float *RT_CI_ionization_rate
-
-   Pointer to the CI photo-ionization rate field enabled by setting
-   :c:data:`radiative_transfer_metal_ionization` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_OI_ionization_rate
-
-   Pointer to the OI photo-ionization rate field enabled by setting
-   :c:data:`radiative_transfer_metal_ionization` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_CO_dissociation_rate
-
-   Pointer to the CO photo-dissociation rate field enabled by setting
-   :c:data:`radiative_transfer_metal_dissociation` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_OH_dissociation_rate
-
-   Pointer to the OH photo-dissociation rate field enabled by setting
-   :c:data:`radiative_transfer_metal_dissociation` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_H2O_dissociation_rate
-
-   Pointer to the H\ :sub:`2`:\ O photo-dissociation rate field
-   enabled by setting :c:data:`radiative_transfer_metal_dissociation`
-   to 1. Rates should be in units of 1/:c:data:`time_units`. Also
-   requires :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
+   .. versionremoved:: 3.5
+ 
+      These data members were replaced by the :c:data:`radiative_rxn_rates` data member.
+      While removal of this feature is technically backwards incompatible, we're confident that Enzo is the only code affected by this change.
 
 .. c:var:: gr_float *radiative_rxn_rates[]
 
