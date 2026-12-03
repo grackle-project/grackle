@@ -689,7 +689,7 @@ int solve_rate_cool(
 
   // Set flag for dust-related reaction rates
   const gr_mask_type anydust =
-    (DustSolver::any_dust_rxn_rates(*my_chemistry))
+    my_rates->opaque_storage->dust_solver.any_dust_rxn_rates()
     ? MASK_TRUE
     : MASK_FALSE;
 
@@ -718,10 +718,6 @@ int solve_rate_cool(
     // the current scope and then enters the for-loop
 
     FieldAdaptorManager field_adaptor_mgr(my_fields);
-
-    // holds computed grain temperatures:
-    grackle::impl::GrainSpeciesCollection grain_temperatures =
-      grackle::impl::new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
 
     grackle::impl::LnTLinInterpBuf logTlininterp_buf =
       grackle::impl::new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
@@ -765,7 +761,6 @@ int solve_rate_cool(
     std::vector<double> dtit(my_fields->grid_dimension[0]);
     std::vector<double> ttot(my_fields->grid_dimension[0]);
     std::vector<double> tgas(my_fields->grid_dimension[0]);
-    std::vector<double> tdust(my_fields->grid_dimension[0]);
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
     std::vector<double> dust2gas(my_fields->grid_dimension[0]);
     std::vector<double> rhoH(my_fields->grid_dimension[0]);
@@ -775,6 +770,19 @@ int solve_rate_cool(
     // of the e_density field
     std::vector<double> nelec_times_mH(my_fields->grid_dimension[0]);
     std::vector<double> edot(my_fields->grid_dimension[0]);
+
+    // allocate (if applicable) for the 2D view for holding each relevant dust
+    // temperature
+    std::vector<double> tdust_data_;
+    View<double**> tdust;
+    {
+      int n_dust_temp = my_rates->opaque_storage->dust_solver.n_dust_temps();
+      if (n_dust_temp > 0) {
+        tdust_data_.resize(n_dust_temp * my_fields->grid_dimension[0]);
+        tdust = View<double**>(tdust_data_.data(), n_dust_temp,
+                               my_fields->grid_dimension[0]);
+      }
+    }
 
     // iteration masks
     std::vector<gr_mask_type> itmask(my_fields->grid_dimension[0]);
@@ -901,21 +909,19 @@ int solve_rate_cool(
 
 
         // now, handle specifics of our dust model. This includes:
-        // - computing Tdust (tdust or grain_temperatures may be filled)
+        // - computing Tdust (for most dust models)
         // - computing dust2gas (for some dust models)
         // - add contributions to alpha_continuum (for some dust models)
         // - add contributions to edot from dust
         // - computing/storing dust-related reaction rates in rxn_rate_buf
         my_rates->opaque_storage->dust_solver.calc_Tdust_and_chem_contrib(
             edot.data(), alpha_continuum.data(), &spsolvbuf.rxn_rate_buf,
-            dust2gas.data(), tdust.data(), grain_temperatures, tgas.data(),
-            rhoH.data(), nelec_times_mH.data(), metallicity.data(),
-            itmask.data(), itmask_metal.data(), my_chemistry, my_rates,
-            my_fields, sp_densities, internalu, idx_range, logTlininterp_buf);
+            dust2gas.data(), tdust, tgas.data(), rhoH.data(),
+            nelec_times_mH.data(), metallicity.data(), itmask.data(),
+            itmask_metal.data(), my_chemistry, my_rates, my_fields,
+            sp_densities, internalu, idx_range, logTlininterp_buf);
 
         // Compute the edot values (so we can get the cooling time)
-        // -> at this time the function also fillls dust2gas and tdust.
-        // -> (we plan to factor out the extra calculations)
         cool1d_multi_g(
           edot.data(), alpha_continuum.data(),
           tgas.data(), mmw.data(), metallicity.data(),
@@ -1021,12 +1027,12 @@ int solve_rate_cool(
           // itmask_nr)
           grackle::impl::step_rate_newton_raphson(
             idx_range, dom, chunit, dx_cgs, c_ljeans,
-            dtit.data(), tgas.data(), tdust.data(),
+            dtit.data(), tgas.data(), tdust,
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
             my_fields, sp_densities, *my_uvb_rates, internalu,
-            grain_temperatures, logTlininterp_buf, coolingheating_buf,
+            logTlininterp_buf, coolingheating_buf,
             spsolvbuf.chemheatrates_buf
           );
 
@@ -1111,7 +1117,6 @@ int solve_rate_cool(
     }  // outer-loop (index t) - each of these correspond to j,k pairs
 
     // cleanup manually allocated temporaries
-    grackle::impl::drop_GrainSpeciesCollection(&grain_temperatures);
     grackle::impl::drop_LnTLinInterpBuf(&logTlininterp_buf);
     grackle::impl::drop_CoolHeatScratchBuf(&coolingheating_buf);
     drop_SpeciesCollection(&species_tmpdens);
