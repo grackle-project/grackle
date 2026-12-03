@@ -66,7 +66,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[in] my_fields specifies the field data
 static void enforce_max_heatcool_subcycle_dt_(
   double* dtit, GRIMPL_NS::IndexRange idx_range, double dt, const double* ttot,
-  const gr_mask_type* itmask, const double* tgas, double* edot,
+  const gr_mask_type* itmask, const double* tgas, double* edot, double* edot_frac,
   const chemistry_data* my_chemistry, const grackle_field_data* my_fields
 ) {
 
@@ -104,7 +104,7 @@ static void enforce_max_heatcool_subcycle_dt_(
 
       // Compute timestep for 10% change
       dtit[i] = grackle::impl::fmin(
-        (double)(std::fabs(0.1 * energy / edot[i])), dt - ttot[i], dtit[i]
+        (double)(std::fabs(edot_frac[i] * energy / edot[i])), dt - ttot[i], dtit[i]
       );
 
       if (dtit[i] != dtit[i]) {
@@ -776,6 +776,10 @@ int solve_rate_cool(
     std::vector<double> nelec_times_mH(my_fields->grid_dimension[0]);
     std::vector<double> edot(my_fields->grid_dimension[0]);
 
+    std::vector<double> edot_last(my_fields->grid_dimension[0]);
+    std::vector<int> flips(my_fields->grid_dimension[0]);
+    std::vector<double> edot_frac(my_fields->grid_dimension[0]);
+
     // iteration masks
     std::vector<gr_mask_type> itmask(my_fields->grid_dimension[0]);
     std::vector<gr_mask_type> itmask_metal(my_fields->grid_dimension[0]);
@@ -840,6 +844,8 @@ int solve_rate_cool(
 
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         ttot[i] = 0.;
+        flips[i] = 0;
+        edot_frac[i] = 0.1;
       }
 
       // A useful slice variable since we do this a lot
@@ -884,6 +890,21 @@ int solve_rate_cool(
         mask::fill_itmask_metal(itmask_metal.data(), itmask.data(),
                                 metallicity.data(), idx_range,
                                 my_chemistry);
+
+        if (iter > 1) {
+          for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+            if (itmask[i] != MASK_FALSE)  {
+              edot_last[i] = edot[i];
+            }
+          }
+        }
+        else {
+          for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+            if (itmask[i] != MASK_FALSE)  {
+              edot_last[i] = (itmask[i] == MASK_FALSE) * tiny_fortran_val;
+            }
+          }
+        }
 
         // Initialize edot and alpha_continuum
         // -> we primarily set edot to tiny_fortran_val for historical
@@ -984,12 +1005,23 @@ int solve_rate_cool(
           (my_chemistry->primordial_chemistry == 0)
           ? itmask.data() : spsolvbuf.itmask_gs;
 
+        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+          if (itmask[i] != MASK_FALSE) {
+            if (std::signbit(edot[i]) != std::signbit(edot_last[i])) {
+              flips[i] ++;
+              edot_frac[i] /= 2.0;
+              edot[i] /= std::pow(2., flips[i]);
+            }
+          }
+        }
+
+
         // Update dtit (the current subcycle timestep) to ensure it doesn't
         // exceed the max timestep for cooling/heating
         // -> zones that will use Newton-Raphson scheme are ignored
         enforce_max_heatcool_subcycle_dt_(
           dtit.data(), idx_range, dt, ttot.data(), energy_itmask, tgas.data(),
-          edot.data(), my_chemistry, my_fields
+          edot.data(), edot_frac.data(), my_chemistry, my_fields
         );
 
         // Update total and gas energy
