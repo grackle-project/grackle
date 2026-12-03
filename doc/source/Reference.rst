@@ -498,6 +498,12 @@ chance we could convert them to global variables in the future).
 
    .. versionadded:: 3.5
 
+.. c:macro:: GR_FIELD_CAT_EXT_RAD_RXNRATE
+
+   This category includes all fields tracked by the :c:data:`radiative_rxn_rates` member of the :c:type:`grackle_field_data` struct.
+
+   .. versionadded:: 3.5
+
 The preceeding constant(s) are used by the following functions.
 
 
