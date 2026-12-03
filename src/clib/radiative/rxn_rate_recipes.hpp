@@ -136,6 +136,25 @@ class RxnRateRecipes {
   prepare_recipes(chemistry_data& my_chemistry);
 
 public:
+  /// fetch the external field id for externally provided HI_ionization_rate
+  /// If no such field is expected, this method returns a negative value
+  ///
+  /// @note
+  /// This is a short-term solution to maintain consistent masking behavior
+  /// when coupling RT. In the near future, we should be able to remove this
+  /// method
+  int try_external_HI_ionization_rate_field_id() const {
+    // while we could precompute/cache the result of this function during
+    // construction, it probably won't make a huge difference (since
+    // PhotoRxnLUT::k24 is currently the very first entry)
+    for (const RxnRateRecipeEntry& entry : entries_) {
+      if (entry.rate_id == PhotoRxnLUT::k24) {
+        return (entry.external_field_id >= 0) ? entry.external_field_id : -1;
+      }
+    }
+    return -1;
+  }
+
   /// This routine fills buffers of rates for all photo reactions in the
   /// specified index range.
   ///
