@@ -800,11 +800,15 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
     my_fields.vol_org_dust_density = get_field(fc, "vol_org_dust_density")
     my_fields.H2O_ice_dust_density = get_field(fc, "H2O_ice_dust_density")
 
-    # copy over pointers to all (if any) injection pathway metal density fields
+    # copy over pointers to all (if any) aggregated groups of field pointers
     # -> the data already has the order expected by the Grackle solver
     setup_field_subarray(
         dst=my_fields.inject_pathway_metal_density,
         src=fc._inj_path_density_arrays
+    )
+    setup_field_subarray(
+        dst=my_fields.radiative_rxn_rates,
+        src=fc._rad_rxn_rates
     )
 
     my_fields.volumetric_heating_rate = get_field(fc, "volumetric_heating_rate")
@@ -812,20 +816,6 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
     my_fields.temperature_floor = get_field(fc, "temperature_floor")
 
     my_fields.RT_heating_rate = get_field(fc, "RT_heating_rate")
-
-    my_fields.HI_ionization_rate = get_field(fc, "HI_ionization_rate")
-    my_fields.HeII_ionization_rate = get_field(fc, "HeII_ionization_rate")
-    my_fields.HeI_ionization_rate = get_field(fc, "HeI_ionization_rate")
-    my_fields.HM_detachment_rate = get_field(fc, "HM_detachment_rate")
-    my_fields.H2II_dissociation_rate = get_field(fc, "H2II_dissociation_rate")
-    my_fields.H2I_ionization_rate = get_field(fc, "H2I_ionization_rate")
-    my_fields.H2II_dissociative_ionization_rate = get_field(fc, "H2II_dissociative_ionization_rate")
-    my_fields.H2I_dissociation_rate = get_field(fc, "H2I_dissociation_rate")
-    my_fields.CI_ionization_rate = get_field(fc, "CI_ionization_rate")
-    my_fields.OI_ionization_rate = get_field(fc, "OI_ionization_rate")
-    my_fields.COI_dissociation_rate = get_field(fc, "COI_dissociation_rate")
-    my_fields.OHI_dissociation_rate = get_field(fc, "OHI_dissociation_rate")
-    my_fields.H2OI_dissociation_rate = get_field(fc, "H2OI_dissociation_rate")
 
     my_fields.H2_self_shielding_length = get_field(fc, "H2_self_shielding_length")
     my_fields.isrf_habing = get_field(fc, "isrf_habing")

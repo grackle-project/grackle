@@ -29,61 +29,6 @@
 namespace GRIMPL_NAMESPACE_DECL {
 namespace radiative {
 
-// this LUT is meant to be VERY temporary
-struct ExternalRadiativeLUT {
-  enum {
-    HI_ionization_rate,
-    HeII_ionization_rate,
-    HeI_ionization_rate,
-    HM_detachment_rate,
-    H2II_dissociation_rate,
-    H2I_ionization_rate,
-    H2II_dissociative_ionization_rate,
-    H2I_dissociation_rate,
-    CI_ionization_rate,
-    OI_ionization_rate,
-    COI_dissociation_rate,
-    OHI_dissociation_rate,
-    H2OI_dissociation_rate,
-  };
-};
-
-// like ExternalRadiativeLUT, this function is intended to have a very
-// temporary existence
-inline const gr_float* get_external_field(const grackle_field_data& my_fields,
-                                          int id) {
-  switch (id) {
-    case ExternalRadiativeLUT::HI_ionization_rate:
-      return my_fields.HI_ionization_rate;
-    case ExternalRadiativeLUT::HeII_ionization_rate:
-      return my_fields.HeII_ionization_rate;
-    case ExternalRadiativeLUT::HeI_ionization_rate:
-      return my_fields.HeI_ionization_rate;
-    case ExternalRadiativeLUT::HM_detachment_rate:
-      return my_fields.HM_detachment_rate;
-    case ExternalRadiativeLUT::H2II_dissociation_rate:
-      return my_fields.H2II_dissociation_rate;
-    case ExternalRadiativeLUT::H2I_ionization_rate:
-      return my_fields.H2I_ionization_rate;
-    case ExternalRadiativeLUT::H2II_dissociative_ionization_rate:
-      return my_fields.H2II_dissociative_ionization_rate;
-    case ExternalRadiativeLUT::H2I_dissociation_rate:
-      return my_fields.H2I_dissociation_rate;
-    case ExternalRadiativeLUT::CI_ionization_rate:
-      return my_fields.CI_ionization_rate;
-    case ExternalRadiativeLUT::OI_ionization_rate:
-      return my_fields.OI_ionization_rate;
-    case ExternalRadiativeLUT::COI_dissociation_rate:
-      return my_fields.COI_dissociation_rate;
-    case ExternalRadiativeLUT::OHI_dissociation_rate:
-      return my_fields.OHI_dissociation_rate;
-    case ExternalRadiativeLUT::H2OI_dissociation_rate:
-      return my_fields.H2OI_dissociation_rate;
-    default:
-      return nullptr;
-  }
-}
-
 /// @brief Encodes recipes for computing radiative reaction rates
 ///
 /// Direct construction of an object of this type will create an object
@@ -183,7 +128,7 @@ public:
       double scalar =
           (entry.use_bkg) ? uvb_rates.photo_rxn_rates[entry.rate_id] : 0.0;
 
-      if (entry.external_field_id == -1) {
+      if (entry.external_field_id < 0) {
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           if (cur_itmask[i] != MASK_FALSE) {
             dst[i] = scalar;
@@ -191,7 +136,7 @@ public:
         }
       } else {
         const gr_float* external =
-            get_external_field(my_fields, entry.external_field_id) + f_offset;
+            my_fields.radiative_rxn_rates[entry.external_field_id] + f_offset;
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           if (cur_itmask[i] != MASK_FALSE) {
             // TODO(gold-standard): write as `dst[i] = scalar + external[i];`

@@ -185,19 +185,6 @@ cdef extern from "grackle.h":
       #    is NOT confirmed by the documentation
       gr_float *radiative_rxn_rates[13];
 
-      gr_float *HI_ionization_rate;
-      gr_float *HeII_ionization_rate;
-      gr_float *HeI_ionization_rate;
-      gr_float *HM_detachment_rate;
-      gr_float *H2II_dissociation_rate;
-      gr_float *H2I_ionization_rate;
-      gr_float *H2II_dissociative_ionization_rate;
-      gr_float *H2I_dissociation_rate;
-      gr_float *CI_ionization_rate;
-      gr_float *OI_ionization_rate;
-      gr_float *COI_dissociation_rate;
-      gr_float *OHI_dissociation_rate;
-      gr_float *H2OI_dissociation_rate;
       gr_float *H2_self_shielding_length;
       gr_float *isrf_habing;
       gr_float *SiM_dust_temperature;

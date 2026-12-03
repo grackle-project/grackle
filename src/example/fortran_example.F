@@ -51,14 +51,6 @@ c     Field data arrays
      &     dust_density(field_size),
      &     volumetric_heating_rate(field_size),
      &     specific_heating_rate(field_size),
-     &     HI_ionization_rate(field_size),
-     &     HeI_ionization_rate(field_size),
-     &     HeII_ionization_rate(field_size),
-     &     HM_detachment_rate(field_size),
-     &     H2II_dissociation_rate(field_size),
-     &     H2I_ionization_rate(field_size),
-     &     H2II_dissociative_ionization_rate(field_size),
-     &     H2I_dissociation_rate(field_size),
      &     RT_heating_rate(field_size),
      &     isrf_habing(field_size)
 
@@ -216,16 +208,6 @@ c        allocate the rates & ignore their names
      &      C_LOC(photo_rxn_rate_buf(1, rad_rxn_rate_idx))
       enddo
 
-      my_fields%HI_ionization_rate = C_LOC(HI_ionization_rate)
-      my_fields%HeI_ionization_rate = C_LOC(HeI_ionization_rate)
-      my_fields%HeII_ionization_rate = C_LOC(HeII_ionization_rate)
-      my_fields%HM_detachment_rate = C_LOC(HM_detachment_rate)
-      my_fields%H2II_dissociation_rate = C_LOC(H2II_dissociation_rate)
-      my_fields%H2I_ionization_rate = C_LOC(H2I_ionization_rate)
-      my_fields%H2II_dissociative_ionization_rate =
-     &     C_LOC(H2II_dissociative_ionization_rate)
-      my_fields%H2I_dissociation_rate = C_LOC(H2I_dissociation_rate)
-
 c     radiative transfer heating rate field
 c     (provide in units of [erg s^-1 cm^-3])
       my_fields%RT_heating_rate = C_LOC(RT_heating_rate)
@@ -268,14 +250,6 @@ c        initilize internal energy (here 1000 K for no reason)
 
          volumetric_heating_rate(i) = 0.0
          specific_heating_rate(i) = 0.0
-         HI_ionization_rate(i) = 0.0
-         HeI_ionization_rate(i) = 0.0
-         HeII_ionization_rate(i) = 0.0
-         HM_detachment_rate(i) = 0.0
-         H2II_dissociation_rate(i) = 0.0
-         H2I_ionization_rate(i) = 0.0
-         H2II_dissociative_ionization_rate(i) = 0.0
-         H2I_dissociation_rate(i) = 0.0
          RT_heating_rate(i) = 0.0
 
          isrf_habing(i) = grackle_data%interstellar_radiation_field

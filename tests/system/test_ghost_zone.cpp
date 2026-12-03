@@ -154,14 +154,6 @@ void construct_field_data(grackle_field_data& my_fields,
     my_fields.radiative_rxn_rates[idx] = init_helper(name);
   }
 
-  my_fields.HI_ionization_rate = init_helper("HI_ionization_rate_OLD");
-  my_fields.HeI_ionization_rate = init_helper("HeI_ionization_rate_OLD");
-  my_fields.HeII_ionization_rate = init_helper("HeII_ionization_rate_OLD");
-  my_fields.HM_detachment_rate = init_helper("HM_detachment_rate_OLD");
-  my_fields.H2II_dissociation_rate = init_helper("H2II_dissociation_rate_OLD");
-  my_fields.H2I_ionization_rate = init_helper("H2I_ionization_rate_OLD");
-  my_fields.H2II_dissociative_ionization_rate = init_helper("H2II_dissociative_ionization_rate_OLD");
-  my_fields.H2I_dissociation_rate = init_helper("H2I_dissociation_rate_OLD");
   // radiative transfer heating rate (provide in units [erg s^-1 cm^-3])
   my_fields.RT_heating_rate = init_helper("RT_heating_rate");
 
@@ -212,14 +204,6 @@ void construct_field_data(grackle_field_data& my_fields,
         my_fields.volumetric_heating_rate[i] = 0.0;
         my_fields.specific_heating_rate[i] = 0.0;
 
-        my_fields.HI_ionization_rate[i] = 0.0;
-        my_fields.HeI_ionization_rate[i] = 0.0;
-        my_fields.HeII_ionization_rate[i] = 0.0;
-        my_fields.HM_detachment_rate[i] = 0.0;
-        my_fields.H2II_dissociation_rate[i] = 0.0;
-        my_fields.H2I_ionization_rate[i] = 0.0;
-        my_fields.H2II_dissociative_ionization_rate[i] = 0.0;
-        my_fields.H2I_dissociation_rate[i] = 0.0;
         my_fields.RT_heating_rate[i] = 0.0;
 
         my_fields.isrf_habing[i] = my_chemistry->interstellar_radiation_field;

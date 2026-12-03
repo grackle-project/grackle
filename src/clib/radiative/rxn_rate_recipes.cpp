@@ -29,7 +29,6 @@ struct Pack {
   int rate_id;
   bool usable_recipe;
   bool involves_metal;
-  int external_field_id;
 
   /// specifies the name of the reaction known externally
   /// (this is a string_view since it will hold a string-literal)
@@ -106,57 +105,48 @@ Expected<std::pair<RxnRateRecipes, FrozenKeyIdxBiMap>, Error> prepare_recipes(
           .rate_id = PhotoRxnLUT::k24,
           .usable_recipe = (my_chemistry.primordial_chemistry > 0),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::HI_ionization_rate,
           .external_name = "HI_ionization",
       },
       Pack{
           .rate_id = PhotoRxnLUT::k25,
           .usable_recipe = (my_chemistry.primordial_chemistry > 0),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::HeII_ionization_rate,
           .external_name = "HeII_ionization",
       },
       Pack{
           .rate_id = PhotoRxnLUT::k26,
           .usable_recipe = (my_chemistry.primordial_chemistry > 0),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::HeI_ionization_rate,
           .external_name = "HeI_ionization",
       },
       Pack{
           .rate_id = PhotoRxnLUT::k27,
           .usable_recipe = (my_chemistry.primordial_chemistry > 1),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::HM_detachment_rate,
           .external_name = "HM_detachment",
       },
       Pack{
           .rate_id = PhotoRxnLUT::k28,
           .usable_recipe = (my_chemistry.primordial_chemistry > 1),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::H2II_dissociation_rate,
           .external_name = "H2II_dissociation",
       },
       Pack{
           .rate_id = PhotoRxnLUT::k29,
           .usable_recipe = (my_chemistry.primordial_chemistry > 1),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::H2I_ionization_rate,
           .external_name = "H2I_ionization",
       },
       Pack{
           .rate_id = PhotoRxnLUT::k30,
           .usable_recipe = (my_chemistry.primordial_chemistry > 1),
           .involves_metal = false,
-          .external_field_id =
-              ExternalRadiativeLUT::H2II_dissociative_ionization_rate,
           .external_name = "H2II_dissociative_ionization",
       },
       Pack{
           .rate_id = PhotoRxnLUT::k31,
           .usable_recipe = (my_chemistry.primordial_chemistry > 1),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::H2I_dissociation_rate,
           .external_name = "H2I_dissociation",
       },
       // metal photo-ionization/photo-dissociation rates. Each buffer holds
@@ -171,28 +161,24 @@ Expected<std::pair<RxnRateRecipes, FrozenKeyIdxBiMap>, Error> prepare_recipes(
           .rate_id = PhotoRxnLUT::kphCI,
           .usable_recipe = (my_chemistry.metal_chemistry == 1),
           .involves_metal = true,
-          .external_field_id = ExternalRadiativeLUT::CI_ionization_rate,
           .external_name = "CI_ionization",
       },
       Pack{
           .rate_id = PhotoRxnLUT::kphOI,
           .usable_recipe = (my_chemistry.metal_chemistry == 1),
           .involves_metal = true,
-          .external_field_id = ExternalRadiativeLUT::OI_ionization_rate,
           .external_name = "OI_ionization",
       },
       Pack{
           .rate_id = PhotoRxnLUT::kdissCO,
           .usable_recipe = (my_chemistry.metal_chemistry == 1),
           .involves_metal = false,
-          .external_field_id = ExternalRadiativeLUT::COI_dissociation_rate,
           .external_name = "COI_dissociation",
       },
       Pack{
           .rate_id = PhotoRxnLUT::kdissOH,
           .usable_recipe = (my_chemistry.metal_chemistry == 1),
           .involves_metal = true,
-          .external_field_id = ExternalRadiativeLUT::OHI_dissociation_rate,
           .external_name = "OHI_dissociation",
       },
       // TODO: the Leiden H2O cross section has two dissociation branches
@@ -202,7 +188,6 @@ Expected<std::pair<RxnRateRecipes, FrozenKeyIdxBiMap>, Error> prepare_recipes(
           .rate_id = PhotoRxnLUT::kdissH2O,
           .usable_recipe = (my_chemistry.metal_chemistry == 1),
           .involves_metal = true,
-          .external_field_id = ExternalRadiativeLUT::H2OI_dissociation_rate,
           .external_name = "H2OI_dissociation",
       },
   };
@@ -243,7 +228,7 @@ Expected<std::pair<RxnRateRecipes, FrozenKeyIdxBiMap>, Error> prepare_recipes(
     bool use_bkg = (param_val == 1) || (param_val == 3);
     int external_field_id = -1;
     if (param_val >= 2) {
-      external_field_id = pack.external_field_id;
+      external_field_id = static_cast<int>(external_field_names.size());
       external_field_names.push_back(pack.external_field_name());
     }
 
