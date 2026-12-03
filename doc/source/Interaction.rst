@@ -711,6 +711,20 @@ electron mass density in :c:data:`density_units` (see :ref:`density-note`).
    :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
    1.
 
+
+.. c:var:: gr_float *radiative_rxn_rates[]
+
+   Used to specify external fields of radiative rates (e.g. for ionization/detachment/dissociation).
+   Rates should be in units of 1/:c:data:`time_units`.
+
+   The expectations about the number of these densities, their names, and their order can be queried for a given solver-configuration by using the :c:macro:`GR_FIELD_CAT_EXT_RAD_RXNRATE` constant with the :c:func:`gr_get_field_id` and :c:func:`gr_get_field_name` functions.
+
+   .. todo::
+
+      Provide more context about how each field is enabled (this needs to wait until after we update the parameters).
+
+   .. versionadded:: 3.5
+
 .. c:var:: gr_float *H2_self_shielding_length
 
    Pointer to a field containing lengths to be used for
