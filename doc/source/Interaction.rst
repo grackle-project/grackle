@@ -630,86 +630,54 @@ electron mass density in :c:data:`density_units` (see :ref:`density-note`).
    Used when :c:data:`use_radiative_transfer` is set to 1.
 
 .. c:var:: gr_float *RT_HI_ionization_rate
+           gr_float *RT_HeI_ionization_rate
+           gr_float *RT_HeII_ionization_rate
+           gr_float *RT_H2_dissociation_rate
 
-   Pointer to the HI photo-ionization rate field used with
-   radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1.
+   .. versionremoved:: 3.5
+ 
+      These data members were replaced by the :c:data:`radiative_rxn_rates` data member.
+      While removal of this feature is technically backwards incompatible, we're confident that Enzo is the only code affected by this change.
 
-.. c:var:: gr_float *RT_HeI_ionization_rate
+.. c:var:: gr_float *radiative_rxn_rates[]
 
-   Pointer to the HeI photo-ionization rate field used with
-   radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1.
+   Used to specify external fields of radiative rates (e.g. for ionization/detachment/dissociation).
+   Rates should be in units of 1/:c:data:`time_units`.
+   The precise length of this array is considered an implementation detail.
 
-.. c:var:: gr_float *RT_HeII_ionization_rate
+   At the time of writing, the names of field that can be tracked by this array-of-pointers include:
 
-   Pointer to the HeII photo-ionization rate field used with
-   radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1.
+   * ``"HI_ionization_rate"``
+   * ``"HeII_ionization_rate"``
+   * ``"HeI_ionization_rate"``
+   * ``"HM_detachment_rate"``
+   * ``"H2II_dissociation_rate"``
+   * ``"H2I_ionization_rate"``
+   * ``"H2II_dissociative_ionization_rate"``
+   * ``"H2I_dissociation_rate"``
+   * ``"CI_ionization_rate"``
+   * ``"OI_ionization_rate"``
+   * ``"COI_dissociation_rate"``
+   * ``"OHI_dissociation_rate"``
+   * ``"H2OI_dissociation_rate"``
 
-.. c:var:: gr_float *RT_H2_dissociation_rate
+   The actual choice to enable the usage of a field is controlled by the associated parameter (if specified) or :c:data:`use_photo_fields`.
+   Fields can only be enabled if they model reactions that are part of the chemical network (see :c:data:`primordial_chemistry` and :c:data:`metal_chemistry`).
 
-   Pointer to the H\ :sub:`2`\  photo-dissociation rate field
-   used with radiative transfer.  Rates should be in units of
-   1/:c:data:`time_units`.  Used when
-   :c:data:`use_radiative_transfer` is set to 1 and
-   :c:data:`primordial_chemistry` > 1.
+   For concreteness, consider ``"HI_ionization_rate"``.
+   If explicitly set, the :c:data:`use_HI_ionization` parameter controls whether the field is enabled.
+   Otherwise, the :c:data:`use_photo_fields` parameter controls whether the field is enabled.
+   The field can only be enabled if :c:data:`primordial_chemistry` exceeds 0.
 
-.. c:var:: gr_float *RT_HDI_dissociation_rate
+   .. todo::
 
-   Pointer to the HD photo-dissociation rate field enabled by setting
-   :c:data:`radiative_transfer_HDI_dissociation` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1 and
-   :c:data:`primordial_chemistry` > 2.
+      Currently the description provided here and for the relevant parameters feels a little unsatisfying for explaining how to use external radiation fields.
+      It probably makes sense to dedicate a section (or perhaps a page) of narrative docs to explain how this works and link to it from here.
 
-.. c:var:: gr_float *RT_CI_ionization_rate
+   Expectations about the number of these fields that are used, their names, and their order can be queried for a given solver-configuration by using the :c:macro:`GR_FIELD_CAT_EXT_RAD_RXNRATE` constant with the :c:func:`gr_get_field_id` and :c:func:`gr_get_field_name` functions.
+   More details can be found :ref:`here <aggregated-field-collection>`.
 
-   Pointer to the CI photo-ionization rate field enabled by setting
-   :c:data:`radiative_transfer_metal_ionization` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_OI_ionization_rate
-
-   Pointer to the OI photo-ionization rate field enabled by setting
-   :c:data:`radiative_transfer_metal_ionization` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_CO_dissociation_rate
-
-   Pointer to the CO photo-dissociation rate field enabled by setting
-   :c:data:`radiative_transfer_metal_dissociation` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_OH_dissociation_rate
-
-   Pointer to the OH photo-dissociation rate field enabled by setting
-   :c:data:`radiative_transfer_metal_dissociation` to 1. Rates should be
-   in units of 1/:c:data:`time_units`. Also requires
-   :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
-
-.. c:var:: gr_float *RT_H2O_dissociation_rate
-
-   Pointer to the H\ :sub:`2`:\ O photo-dissociation rate field
-   enabled by setting :c:data:`radiative_transfer_metal_dissociation`
-   to 1. Rates should be in units of 1/:c:data:`time_units`. Also
-   requires :c:data:`use_radiative_transfer` = 1,
-   :c:data:`primordial_chemistry` > 1, and :c:data:`metal_chemistry` =
-   1.
+   .. versionadded:: 3.5
 
 .. c:var:: gr_float *H2_self_shielding_length
 
@@ -933,16 +901,17 @@ electron mass density in :c:data:`density_units` (see :ref:`density-note`).
 
 .. c:var:: gr_float *inject_pathway_metal_density[]
 
-   .. versionadded:: 3.5
-
    Used to specify the injection pathway metal densities for each injection pathway used with metal chemistry.
    The precise length of this array is considered an implementation detail.
 
    The expectations about the number of these densities, their names, and their order can be queried for a given solver-configuration by using the :c:macro:`GR_FIELD_CAT_INJ_PATHWAY` constant with the :c:func:`gr_get_field_id` and :c:func:`gr_get_field_name` functions.
 
-   .. note::
+   .. todo::
 
-      **TODO:** Update this description after we allow the metal chemistry network to be run without the injection pathway machinery.
+      Update this description after we allow the metal chemistry network to be run without the injection pathway machinery.
+      We should 
+
+   .. versionadded:: 3.5
 
 It is not necessary to attach a pointer to any field that you do
 not intend to use.
@@ -1003,19 +972,185 @@ not intend to use.
   my_fields.specific_heating_rate = new gr_float[field_size];
   // heating rate from radiative transfer calculations (provide in units [erg s^-1 cm^-3]
   my_fields.RT_heating_rate = new gr_float[field_size];
-  // HI ionization rate from radiative transfer calculations (provide in units of [ 1/time_units ]
-  my_fields.RT_HI_ionization_rate = new gr_float[field_size];
-  // HeI ionization rate from radiative transfer calculations (provide in units of [1/time_units]
-  my_fields.RT_HeI_ionization_rate = new gr_float[field_size];
-  // HeII ionization rate from radiative transfer calculations (provide in units of [1/time_units]
-  my_fields.RT_HeII_ionization_rate = new gr_float[field_size];
-  // H2 dissociation rate from radiative transfer calculations (provide in units of [1/time_units]
-  my_fields.RT_H2_dissociation_rate = new gr_float[field_size];
 
+  // handling of fields in my_fields.radiative_rxn_rates is omitted
+  // -> these fields are provided in units of [1/time_units]
 
 .. note:: The electron mass density should be scaled by the ratio of the
    proton mass to the electron mass such that the electron density in the
    code is the electron number density times the **proton** mass.
+
+
+.. _aggregated-field-collection:
+
+Aggregated Field Collection
+---------------------------
+
+Many of the fields introduced in Version 3.5 of Grackle have been aggregated into distinct arrays-of-pointers.
+Examples of these arrays-of-pointers include the :c:data:`inject_pathway_metal_density` and :c:data:`radiative_rxn_rates`.
+Each array-of-pointers is used to track a well-defined category of fields (e.g. externally specified photo-reaction rates are specified via :c:data:`radiative_rxn_rates`)
+
+The precise set of fields (and their relative ordering) specified through an array-of-pointers depends on the configuration of Grackle's solver.
+The :c:func:`gr_get_field_id` and :c:func:`gr_get_field_name` functions (or :c:func:`gr_global_get_field_id` and :c:func:`gr_global_get_field_name`) make it possible to query:
+
+* the number of fields that a given Grackle configuration expects in a given array-of-pointers
+* the mapping between a field name and its index in its associated array-of-pointers (or if that field-name is even used by the currrent Grackle configuration)
+
+To use these functions, you need to pass the :ref:`constant <category_constants>` associated with an array-of-pointers (the docstring for a array-of-pointers specifies its associated constant).
+
+.. warning::
+
+   The relative ordering of fields in an array-of-pointers for different Grackle configurations is an implementation detail that can change at any time between ANY versions of Grackle.
+
+Let's walk through some examples for how you would handle certain operations.
+For the sake of example, we'll consider the :c:data:`radiative_rxn_rates` array of pointers; its associated category is specified by the :c:macro:`GR_FIELD_CAT_EXT_RAD_RXNRATE` constant.
+These examples can be generalized to any array-of-pointers.
+For each example, we provide sample code snippets assuming usage of the Primary Functions and the Local Functions.
+In all cases, we assume Grackle has been fully initialized for a given configuration. 
+
+.. tabs::
+
+   .. group-tab:: Primary Functions
+
+      Calls to :c:func:`gr_global_get_field_id` and :c:func:`gr_global_get_field_name` can **ONLY** be made **AFTER** a call to :c:func:`initialize_chemistry_data`.
+      The pair of functions are querying information in the global :c:type:`chemistry_data_storage` object that is tracked behind the scenes and was created by :c:func:`initialize_chemistry_data`.
+
+   .. group-tab:: Local Functions
+
+      Calls to :c:func:`gr_get_field_id` and :c:func:`gr_get_field_name` must each be passed a fully initialized :c:type:`chemistry_data_storage` pointer (i.e. that was initialized via :c:func:`local_initialize_chemistry_data`).
+      Our example snippets assume that this pointer has already been created and is stored in a variable named ``my_grackle_rates``.
+
+**How do I query the index associated with a field-name (or if the field name is even used)?**
+
+For a given field name, let's query its index in ``grackle_field_data::radiative_rxn_rates``.
+We'll store the result in a variable called ``idx``.
+If the specified field name isn't tracked by the specified array-of-pointers variables (in the current configuration), ``idx`` will be negative.
+
+For this particular scenario, we'll consider the field named ``"HI_ionization_rate"``.
+
+.. tabs::
+
+   .. group-tab:: Primary Functions
+
+      .. code-block:: c++
+      
+         int64_t idx;
+         if (gr_global_get_field_id(GR_FIELD_CAT_EXT_RAD_RXNRATE, "HI_ionization_rate",
+                                    &idx) != GR_SUCCESS){
+           fprintf(stderr, "Error in gr_global_get_field_id.\n");
+           exit(EXIT_FAILURE);
+         }
+
+   .. group-tab:: Local Functions
+
+      .. code-block:: c++
+
+         int64_t idx;
+         if (gr_get_field_id(&my_grackle_rates, GR_FIELD_CAT_EXT_RAD_RXNRATE,
+                             "HI_ionization_rate", &idx) != GR_SUCCESS) {
+           fprintf(stderr, "Error in gr_get_field_id.\n");
+           exit(EXIT_FAILURE);
+         }
+
+
+
+**How do I query the number of expected fields in an array-of-pointers?**
+
+Let's illustrate how to query the number of pointers that a Grackle configuration expects ``grackle_field_data::radiative_rxn_rates`` and store the result in a variable called ``n_rad_rxn_rate_fields``.
+A value of ``0`` is a well-defined result.
+
+.. tabs::
+
+   .. group-tab:: Primary Functions
+
+      .. code-block:: c++
+      
+         int64_t n_rad_rxn_rate_fields;
+         if (gr_global_get_field_id(GR_FIELD_CAT_EXT_RAD_RXNRATE, NULL,
+                                    &n_rad_rxn_rate_fields) != GR_SUCCESS){
+           fprintf(stderr, "Error in gr_global_get_field_id.\n");
+           exit(EXIT_FAILURE);
+         }
+
+   .. group-tab:: Local Functions
+
+      .. code-block:: c++
+
+         int64_t n_rad_rxn_rate_fields;
+         if (gr_get_field_id(&my_grackle_rates, GR_FIELD_CAT_EXT_RAD_RXNRATE, NULL,
+                             &n_rad_rxn_rate_fields) != GR_SUCCESS) {
+           fprintf(stderr, "Error in gr_get_field_id.\n");
+           exit(EXIT_FAILURE);
+         }
+
+**How do I query the name of the ith field in a collection?**
+
+Let's illustrate how to query the name of the field expected at index ``idx`` in ``grackle_field_data::radiative_rxn_rates``.
+Unspecified behavior occurs if ``idx`` doesn't satisfy :c:expr:`0 <= idx && idx < hi`, where ``hi`` is the number of expected fields in the given array-of-pointers (unspecified behavior always occurs if ``hi`` is ``0``).
+The preceeding snippet computes the value of ``hi`` for :c:data:`radiative_rxn_rates` (i.e. it's the value stored within ``n_rad_rxn_rate_fields``).
+For this particular scenario, we'll consider an ``idx`` of 2.
+
+The snippet will update the ``name`` variable to point to a string holding the field name.
+Do **NOT** attempt to mutate the string.
+
+
+.. tabs::
+
+   .. group-tab:: Primary Functions
+
+      The lifetime of the resulting string is tied to the lifetime the global :c:type:`chemistry_data_storage` object that is tracked behind the scenes and was created by :c:func:`initialize_chemistry_data`.
+      In other words, when that object is destroyed (via :c:func:`free_chemistry_data`), the string will no longer be valid.
+
+      .. code-block:: c++
+      
+         const char* name;
+         if (gr_global_get_field_name(GR_FIELD_CAT_EXT_RAD_RXNRATE, 2,
+                                      &name) != GR_SUCCESS) {
+           fprintf(stderr, "Error in gr_global_get_field_name.\n");
+           exit(EXIT_FAILURE);
+         }
+
+   .. group-tab:: Local Functions
+
+      The lifetime of the resulting string is tied to the lifetime of the object tracked by ``my_grackle_rates``.
+      In other words, when that object is destroyed (via :c:func:`local_free_chemistry_data`), the string will no longer be valid.
+
+      .. code-block:: c++
+
+         const char* name;
+         if (gr_get_field_name(&my_grackle_rates, GR_FIELD_CAT_EXT_RAD_RXNRATE, 2,
+                               &name) != GR_SUCCESS) {
+           fprintf(stderr, "Error in gr_get_field_name.\n");
+           exit(EXIT_FAILURE);
+         }
+
+
+
+
+.. admonition:: Design Rationale
+
+   3 aspects of the fields models/configurations introduced with in Version 3.5 forced us to revisit field-handling:
+   
+   1. These new models/configurations require dozens of additional fields.
+   2. The relationship between enabling features and required fields have changed.
+      Historically, this relationship was additive.
+      Turning on a feature (or using more sophisticated models) means that Grackle requires a few more fields
+      The newer models/configurations (and anticipated improvements) are different.
+      Different configurations may involve different subsets of fields.
+   3. In some cases, the names of fields may not be known at compile-time (they may eventually be determined by contents of a data-file)
+
+   These factors pose challenges the classic approach of storing each field known to grackle as a separate member of :c:data:`grackle_field_data`
+
+   * These factors make it **MUCH** easier for end-users to make mistakes when specifying the fields (and there isn't a robust backwards compatible way for Grackle to check it under the classic approach) 
+   * Relatedly, the logic for determining which fields Grackle uses would be duplicated inside of Grackle and inside of gracklepy (and inside any simulation code that supports a variety of Grackle configurations)
+   * Internally, it's much more convenient for Grackle to track all of these new fields inside of arrays.
+     If these fields are stored as individual members of :c:data:`grackle_field_data` extra code will be required to copy the pointers into arrays
+   * the classic approach is completely incompatible with handling fields whose names aren't known at compile time.
+      
+   Although the aggregated field collection machinery is a little clunky, it seemed like the simplest way to address all of these considerations while retaining backwards compatability.
+
+   (Longer term, the optimal solution probably involves a new map-interface for specifying field data.
+   However, getting that "right" involves quite a bit of effort)
 
 .. _functions:
 

@@ -514,28 +514,40 @@ static void set_subcycle_dt_from_chemistry_scheme_(
 /// Updates the iteration mask in the case where the user has specified that we
 /// are using grackle as a part of a coupled radiative transfer calculation
 ///
+/// For historical consistency, this only modifies the mask if
+/// `my_chemistry->radiative_transfer_coupled_rate_solver == 1` **AND** grackle
+/// is configured to use an external HI ionization rate field.
+///
+/// In the near future, the plan is to allow external users to specify an
+/// arbitrary mask.
+///
 /// @param[out] itmask the mask that will be overriden
 /// @param[in] idx_range specifies the index-range
 /// @param[in] my_chemistry specifies grackle settings (we probably don't need
 ///     to pass in everything)
+/// @param[in] my_rates holds assorted rate data.
 /// @param[in] my_fields used to access HI photo-ionization rate field
-
 static inline void coupled_rt_modify_itmask_(
   gr_mask_type* itmask,
   GRIMPL_NS::IndexRange idx_range,
   const chemistry_data* my_chemistry,
+  const chemistry_data_storage* my_rates,
   grackle_field_data* my_fields
 )
 {
-  FortranView<const gr_float***> kphHI(my_fields->HI_ionization_rate,
-                                               my_fields->grid_dimension[0],
-                                               my_fields->grid_dimension[1],
-                                               my_fields->grid_dimension[2]);
+  int external_field_id =
+      my_rates->opaque_storage->kph_recipes.try_external_HI_ionization_rate_field_id();
+  bool has_external_HI_ionize_field = (external_field_id >= 0);
 
   // adjust iteration mask if the caller indicates that they're using
   // Grackle in a coupled radiative-transfer/chemistry-energy calculation
   // (that has intermediate steps)
-  if (my_chemistry->radiative_transfer_coupled_rate_solver == 1)  {
+  if (has_external_HI_ionize_field &&
+      my_chemistry->radiative_transfer_coupled_rate_solver == 1 )  {
+    FortranView<const gr_float***> kphHI(
+        my_fields->radiative_rxn_rates[external_field_id],
+        my_fields->grid_dimension[0], my_fields->grid_dimension[1],
+        my_fields->grid_dimension[2]);
     // we only define behavior for radiative_transfer_intermediate_step
     // values of 0 or 1
 
@@ -674,7 +686,7 @@ void drop_SpeciesRateSolverScratchBuf(SpeciesRateSolverScratchBuf* ptr) {
 int solve_rate_cool(
   double dt, InternalGrUnits internalu,
   chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-  grackle_field_data* my_fields, photo_rate_storage* my_uvb_rates
+  grackle_field_data* my_fields, const PhotoRateStorage* my_uvb_rates
 )
 {
 
@@ -834,7 +846,7 @@ int solve_rate_cool(
       // adjust iteration mask (but only if using Grackle in a coupled
       // radiative-transfer calculation)
       coupled_rt_modify_itmask_(itmask.data(), idx_range, my_chemistry,
-                                my_fields);
+                                my_rates, my_fields);
 
       // Set time elapsed to zero for each cell in 1D section
 

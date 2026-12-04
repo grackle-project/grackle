@@ -15,8 +15,9 @@
 #include "grackle.h"
 #include "cool_multi_time.hpp"
 #include "internal_units.hpp"
+#include "radiative/photo_rate_storage.hpp"
+#include "radiative/update_UVbackground_rates.hpp"
 #include "self_shielding_err_check.hpp"
-#include "update_UVbackground_rates.hpp"
 
 extern "C" int local_calculate_cooling_time(chemistry_data *my_chemistry,
                                             chemistry_data_storage *my_rates,
@@ -30,18 +31,9 @@ extern "C" int local_calculate_cooling_time(chemistry_data *my_chemistry,
   if (!my_chemistry->use_grackle)
     return GR_SUCCESS;
 
-  /* Update UV background rates. */
-  photo_rate_storage my_uvb_rates;
-
-  my_uvb_rates.k24 = my_uvb_rates.k25 = my_uvb_rates.k26 =
-    my_uvb_rates.k27 = my_uvb_rates.k28 = my_uvb_rates.k29 =
-    my_uvb_rates.k30 = my_uvb_rates.k31 =
-    my_uvb_rates.kphCI_bg = my_uvb_rates.kphOI_bg =
-    my_uvb_rates.kdissCO_bg = my_uvb_rates.kdissOH_bg =
-    my_uvb_rates.kdissH2O_bg = my_uvb_rates.piHI =
-    my_uvb_rates.piHeI = my_uvb_rates.piHeII = my_uvb_rates.crsHI =
-    my_uvb_rates.crsHeI = my_uvb_rates.crsHeII =
-    my_uvb_rates.comp_xray = my_uvb_rates.temp_xray = 0.;
+  // Update UV background rates (if applicable) & copy values into my_uvb_rates
+  // -> the default constructor for my_uvb_rates sets each rate to 0
+  GRIMPL_NS::PhotoRateStorage my_uvb_rates;
 
   if (my_chemistry->UVbackground == 1) {
     if (grackle::impl::update_UVbackground_rates(
@@ -49,29 +41,8 @@ extern "C" int local_calculate_cooling_time(chemistry_data *my_chemistry,
       std::fprintf(stderr, "Error in update_UVbackground_rates.\n");
       return GR_FAIL;
     }
-  }
-  else {
-    my_uvb_rates.k24       = my_rates->k24;
-    my_uvb_rates.k25       = my_rates->k25;
-    my_uvb_rates.k26       = my_rates->k26;
-    my_uvb_rates.k27       = my_rates->k27;
-    my_uvb_rates.k28       = my_rates->k28;
-    my_uvb_rates.k29       = my_rates->k29;
-    my_uvb_rates.k30       = my_rates->k30;
-    my_uvb_rates.k31       = my_rates->k31;
-    my_uvb_rates.kphCI_bg  = my_rates->kphCI_bg;
-    my_uvb_rates.kphOI_bg  = my_rates->kphOI_bg;
-    my_uvb_rates.kdissCO_bg = my_rates->kdissCO_bg;
-    my_uvb_rates.kdissOH_bg = my_rates->kdissOH_bg;
-    my_uvb_rates.kdissH2O_bg = my_rates->kdissH2O_bg;
-    my_uvb_rates.piHI      = my_rates->piHI;
-    my_uvb_rates.piHeI     = my_rates->piHeI;
-    my_uvb_rates.piHeII    = my_rates->piHeII;
-    my_uvb_rates.crsHI     = my_rates->crsHI;
-    my_uvb_rates.crsHeI    = my_rates->crsHeI;
-    my_uvb_rates.crsHeII   = my_rates->crsHeII;
-    my_uvb_rates.comp_xray = my_rates->comp_xray;
-    my_uvb_rates.temp_xray = my_rates->temp_xray;
+  } else {
+    my_uvb_rates.update_with_rates_from_storage(*my_rates);
   }
 
   GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);

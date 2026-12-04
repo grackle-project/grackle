@@ -16,14 +16,16 @@
 #include "hdf5.h"
 #include "grackle.h"
 #include "grackle_macros.h"  // FLOAT_UNDEFINED
+#include "LUT.hpp"
+#include "ratequery.hpp"
+#include "support/expected.hpp"
 #include "support/h5io.hpp"
 
-#include "initialize_UVbackground_data.hpp"
+#include "./initialize_UVbackground_data.hpp"
 
-namespace { // stuff inside an anonymous namespace is only used in this file
 
 /// Initializes an empty #UVBtable struct with zeros and nullptrs.
-void initialize_empty_UVBtable_struct(UVBtable *table)
+static void initialize_empty_UVBtable_struct(UVBtable *table)
 {
   table->Nz     = 0LL;
   table->z      = nullptr;
@@ -48,11 +50,11 @@ void initialize_empty_UVBtable_struct(UVBtable *table)
   table->crsHeI = nullptr;
 }
 
-} // anonymous namespace
+namespace GRIMPL_NAMESPACE_DECL {
 
 // Initialize UV Background data
-int grackle::impl::initialize_UVbackground_data(chemistry_data *my_chemistry,
-                                                chemistry_data_storage *my_rates)
+int initialize_UVbackground_data(chemistry_data *my_chemistry,
+                                 chemistry_data_storage *my_rates)
 {
   initialize_empty_UVBtable_struct(&my_rates->UVbackground_table);
 
@@ -137,7 +139,7 @@ int grackle::impl::initialize_UVbackground_data(chemistry_data *my_chemistry,
 
   // Now read everything.
 
-  using ::grackle::impl::h5io::read_dataset;
+  using h5io::read_dataset;
 
   // *** Redshift ***
   if(! read_dataset(file_id, "/UVBRates/z",
@@ -371,7 +373,7 @@ int grackle::impl::initialize_UVbackground_data(chemistry_data *my_chemistry,
   return GR_SUCCESS;
 }
 
-void grackle::impl::free_UVBtable(UVBtable *table)
+void free_UVBtable(UVBtable *table)
 {
   // define a function that loosely approximates GRACKLE_FREE
   auto cleanup_fn = [](double*& ptr) {
@@ -402,3 +404,85 @@ void grackle::impl::free_UVBtable(UVBtable *table)
   cleanup_fn(table->crsHeII);
   cleanup_fn(table->crsHeI);
 }
+
+/// @brief specifies algorithm for looking up the `i`th pointer holding a
+///     photo reaction rate from an instance of `chemistry_data_storage`.
+///
+/// This is intended to be registered with RegBuilder in order to provide
+/// access to the various photo reaction rates.
+///
+/// @param my_rates The object from which the rate Entry is loaded
+/// @param i the index of the queried rate
+///
+/// @todo
+/// We should give some thought to either:
+/// - generalizing this to also apply to uvbkg cooling rates
+/// - or making a separate function for uvbkg cooling rates
+///
+/// @todo
+/// We should also give thought to creating an analogous function for accessing
+/// the rate tables
+static ratequery::Entry get_PhotoRxn_Entry(chemistry_data_storage* my_rates,
+                                           int i) {
+  // NOTE: we have explicitly opted NOT to make use of ``offsetof`` to access
+  // arbitrary values within a struct.
+  // -> I'm VERY skeptical that valid C++ code can make use of ``offsetof`` for
+  //    this fashion. In fact C++ provides the pointer-to-member machinery to
+  //    try to accomplish this sort of thing
+  // -> Long term, I think the robust thing to do is to start tracking the
+  //    photo rxn rates in an array, rather than as members of a struct
+  //    (this makes even more sense since we currently track the list of
+  //    photo-rxn rates in 3 different kinds of structs)
+
+  using ratequery::mk_invalid_Entry;
+  using ratequery::new_Entry;
+
+  if (my_rates == nullptr) {  // <- shouldn't come up
+    return ratequery::mk_invalid_Entry();
+  }
+  switch (i) {
+    case PhotoRxnLUT::k24:
+      return new_Entry(&my_rates->k24, "k24");
+    case PhotoRxnLUT::k25:
+      return new_Entry(&my_rates->k25, "k25");
+    case PhotoRxnLUT::k26:
+      return new_Entry(&my_rates->k26, "k26");
+    case PhotoRxnLUT::k27:
+      return new_Entry(&my_rates->k27, "k27");
+    case PhotoRxnLUT::k28:
+      return new_Entry(&my_rates->k28, "k28");
+    case PhotoRxnLUT::k29:
+      return new_Entry(&my_rates->k29, "k29");
+    case PhotoRxnLUT::k30:
+      return new_Entry(&my_rates->k30, "k30");
+    case PhotoRxnLUT::k31:
+      return new_Entry(&my_rates->k31, "k31");
+    case PhotoRxnLUT::kphCI:
+      return new_Entry(&my_rates->kphCI_bg, "kphCI_bg");
+    case PhotoRxnLUT::kphOI:
+      return new_Entry(&my_rates->kphOI_bg, "kphOI_bg");
+    case PhotoRxnLUT::kdissCO:
+      return new_Entry(&my_rates->kdissCO_bg, "kdissCO_bg");
+    case PhotoRxnLUT::kdissOH:
+      return new_Entry(&my_rates->kdissOH_bg, "kdissOH_bg");
+    case PhotoRxnLUT::kdissH2O:
+      return new_Entry(&my_rates->kdissH2O_bg, "kdissH2O_bg");
+    default: {
+      return mk_invalid_Entry();
+    }
+  }
+}
+
+Expected<void, Error> add_UVbkg_recipies_to_RegBuilder(
+    ratequery::RegBuilder& builder, const chemistry_data& my_chemistry) {
+  if (my_chemistry.primordial_chemistry != 0) {
+    if (builder.recipe_scalar(PhotoRxnLUT::NUM_ENTRIES, &get_PhotoRxn_Entry)
+        != GR_SUCCESS) {
+      return Unexpected(Error::msg_literal(
+          "error in call to builder.recipe_scalar"));
+    }
+  }
+  return Expected<void, Error>();
+}
+
+}  // namespace GRIMPL_NAMESPACE_DECL
