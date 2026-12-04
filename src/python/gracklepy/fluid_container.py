@@ -289,34 +289,7 @@ def _required_radiation_transfer_fields(my_chemistry):
     return my_fields
 
 def _required_photo_rate_fields(my_chemistry):
-    my_fields = []
-    if my_chemistry.use_HI_ionization > 1:
-        my_fields.append("HI_ionization_rate")
-    if my_chemistry.use_HeII_ionization > 1:
-        my_fields.append("HeII_ionization_rate")
-    if my_chemistry.use_HeI_ionization > 1:
-        my_fields.append("HeI_ionization_rate")
-    if my_chemistry.use_HM_detachment > 1:
-        my_fields.append("HM_detachment_rate")
-    if my_chemistry.use_H2II_dissociation > 1:
-        my_fields.append("H2II_dissociation_rate")
-    if my_chemistry.use_H2I_ionization > 1:
-        my_fields.append("H2I_ionization_rate")
-    if my_chemistry.use_H2II_dissociative_ionization > 1:
-        my_fields.append("H2II_dissociative_ionization_rate")
-    if my_chemistry.use_H2I_dissociation > 1:
-        my_fields.append("H2I_dissociation_rate")
-    if my_chemistry.use_CI_ionization > 1:
-        my_fields.append("CI_ionization_rate")
-    if my_chemistry.use_OI_ionization > 1:
-        my_fields.append("OI_ionization_rate")
-    if my_chemistry.use_COI_dissociation > 1:
-        my_fields.append("COI_dissociation_rate")
-    if my_chemistry.use_OHI_dissociation > 1:
-        my_fields.append("OHI_dissociation_rate")
-    if my_chemistry.use_H2OI_dissociation > 1:
-        my_fields.append("H2OI_dissociation_rate")
-    return my_fields
+    return my_chemistry._external_rad_rxn_rate_field_names()
 
 def _required_extra_fields(my_chemistry):
     my_fields = _base_extra_fields.copy()
@@ -403,16 +376,26 @@ class FluidContainer(dict):
         else:
             self.n_vals = int(n_vals)
 
-        # first, allocate any injection pathway density fields so we can efficiently
-        # iterate over the fields' pointers in the order expected by the Grackle solver
-        # -> this works properly even when there are 0 injection pathways
-        inj_pathway_density_fields = self.inject_pathway_density_yield_fields
-        _shape = (len(inj_pathway_density_fields), self.n_vals)
-        self._inj_path_density_arrays = np.zeros(shape=_shape, dtype=self.dtype)
-        for i, field in enumerate(inj_pathway_density_fields):
-            self[field] = self._inj_path_density_arrays[i, :]
+        # first we'll allocate packs of fields that the grackle solver expects
+        # to be specified in a particular order
+        # -> the choice to allocate these fields in contiguous 2d numpy arrays
+        #    is purely done out of convenience (this is *NOT* a requirement of
+        #    the core grackle solver)
+        # -> care is taken so that this works even if there are 0 fields in a
+        #    field_pack
+        pairs = [
+            ("_inj_path_density_arrays",
+             self.inject_pathway_density_yield_fields),
+            ("_rad_rxn_rates", _required_photo_rate_fields(chemistry_data))
+        ]
+        for attr_name, fields_in_pack in pairs:
+            _shape = (len(fields_in_pack), self.n_vals)
+            arr = np.zeros(shape=_shape, dtype=self.dtype)
+            for i, field_name in enumerate(fields_in_pack):
+                self[field_name] = arr[i, :]
+            setattr(self, attr_name, arr)
 
-        # allocate all other fields
+        # now, we allocate all other fields
         for field in self.input_fields + _required_calculated_fields(chemistry_data):
             if field in self:
                 continue
