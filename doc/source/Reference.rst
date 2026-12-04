@@ -533,6 +533,7 @@ The preceeding constant(s) are used by the following functions.
 
       Unspecified behavior occurs if ``id`` doesn't satisfy :c:expr:`0 <= id && id < hi`.
       ``hi`` can be found by calling :c:expr:`gr_get_field_id(my_rates, category, NULL, &hi)`.
+      If ``hi`` is ``0``, then any ``id`` value produces unspecified behavior.
 
    :param my_rates: encodes current grackle configuration
    :param category: a :ref:`constant <category_constants>` denoting the relevant category
@@ -559,7 +560,7 @@ The preceeding constant(s) are used by the following functions.
    .. versionadded:: 3.5
 
 
-.. c:function:: int gr_global_get_field_name(const chemistry_data_storage* my_rates, int64_t category, int64_t id, const char** out);
+.. c:function:: int gr_global_get_field_name(int64_t category, int64_t id, const char** out);
 
    Counterpart of :c:func:`gr_get_field_name` the field name associated with the specified ``id`` for a grackle configuration tracked in global variables (that was configured by the :ref:`primary_functions`).
 
