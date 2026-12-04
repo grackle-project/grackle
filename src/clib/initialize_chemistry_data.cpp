@@ -24,11 +24,11 @@
 #include "dust/grain_species_info.hpp"
 #include "init_misc_species_cool_rates.hpp"  // free_misc_species_cool_rates
 #include "initialize_rates.hpp"
-#include "initialize_UVbackground_data.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "internal_types.hpp" // drop_CollisionalRxnRateCollection
 #include "opaque_storage.hpp" // gr_opaque_storage
 #include "phys_constants.hpp"
+#include "radiative/initialize_UVbackground_data.hpp"
 #include "ratequery.hpp"
 #include "step_rate_gauss_seidel.hpp"
 #include "support/expected.hpp"
@@ -580,21 +580,25 @@ extern "C" int local_initialize_chemistry_data(
   }
 
   /* Initialize UV Background data. */
-  if (grackle::impl::initialize_UVbackground_data(my_chemistry, my_rates)
+  if (GRIMPL_NS::initialize_UVbackground_data(my_chemistry, my_rates)
       != GR_SUCCESS) {
     fprintf(stderr, "Error in initialize_UVbackground_data.\n");
     return GR_FAIL;
   }
 
+  {
+    Expected<void, Error> rslt = GRIMPL_NS::add_UVbkg_recipies_to_RegBuilder(
+        reg_builder, *my_chemistry);
+    if (!rslt.has_value()) {
+      rslt.error()
+          .context_literal("Error in add_UVbkg_recipies_to_RegBuilder")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
+
   /* store a copy of the initial units */
   my_rates->initial_units = *my_units;
-
-  // add some miscellaneous recipes for looking up rates to reg_builder
-  if (GRIMPL_NS::ratequery::add_misc_recipies_to_RegBuilder(&reg_builder,
-                                                            my_chemistry)
-      != GR_SUCCESS){
-    return GrPrintAndReturnErr("error in add_misc_recipies_to_RegBuilder");
-  }
 
   // initialize the registry
   my_rates->opaque_storage->registry = new GRIMPL_NS::ratequery::Registry(

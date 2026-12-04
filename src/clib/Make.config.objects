@@ -42,7 +42,6 @@ OBJS_CONFIG_LIB = \
         tabulated/initialize_cloudy_data.lo \
         init_misc_species_cool_rates.lo \
         initialize_rates.lo \
-        initialize_UVbackground_data.lo \
         inject_model/load_data.lo \
         inject_model/raw_data.lo \
         lnT_prep.lo \
@@ -52,12 +51,13 @@ OBJS_CONFIG_LIB = \
         scale_fields.lo \
         math/gaussj.lo \
         math/solve_eqn.lo \
+        radiative/initialize_UVbackground_data.lo \
+        radiative/update_UVbackground_rates.lo \
         solve_rate_cool.lo \
         step_rate_gauss_seidel.lo \
         support/error.lo \
         support/formatf.lo \
         support/status_reporting.lo \
-        update_UVbackground_rates.lo \
         rate_functions.lo \
         ratequery.lo \
         support/h5io.lo \
