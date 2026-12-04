@@ -16,13 +16,14 @@
 #ifndef COOL1D_MULTI_G_HPP
 #define COOL1D_MULTI_G_HPP
 
-#include "grackle.h"                 // gr_float
-#include "field_adaptor.hpp"         // SpeciesMultiView
-#include "fortran_func_decls.h"      // gr_mask_int
-#include "internal_units.hpp"        // InternalGrUnits
-#include "internal_types.hpp"        // GrainSpeciesCollection
-#include "lnT_prep.hpp"              // LnTLinInterpBuf
-#include "support/index_helper.hpp"  // IndexRange
+#include "grackle.h"                         // gr_float
+#include "field_adaptor.hpp"                 // SpeciesMultiView
+#include "fortran_func_decls.h"              // gr_mask_int
+#include "internal_units.hpp"                // InternalGrUnits
+#include "internal_types.hpp"                // GrainSpeciesCollection
+#include "lnT_prep.hpp"                      // LnTLinInterpBuf
+#include "radiative/photo_rate_storage.hpp"  // PhotoRateStorage
+#include "support/index_helper.hpp"          // IndexRange
 
 namespace grackle::impl {
 
@@ -80,7 +81,7 @@ void cool1d_multi_g(
     const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> sp_densities,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu,
     IndexRange idx_range, grackle::impl::LnTLinInterpBuf logTlininterp_buf,
     grackle::impl::CoolHeatScratchBuf coolingheating_buf);
 

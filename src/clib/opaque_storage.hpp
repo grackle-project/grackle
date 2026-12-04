@@ -21,6 +21,7 @@
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "internal_types.hpp"
 #include "interp_grid.hpp"
+#include "radiative/rxn_rate_recipes.hpp"
 #include "ratequery.hpp"
 #include "support/FrozenKeyIdxBiMap.hpp"
 #include "step_rate_gauss_seidel.hpp"
@@ -86,6 +87,9 @@ struct gr_opaque_storage {
   /// length of used_kcol_rate_indices
   int n_kcol_rate_indices = 0;
   ///@}
+
+  /// holds recipes for computing radiative reaction rates
+  GRIMPL_NS::radiative::RxnRateRecipes kph_recipes;
 
   /// tracks the grid of values used for interpolating grain-species specific
   /// coefficients for computing rates of H2 formation on dust grains. (At the

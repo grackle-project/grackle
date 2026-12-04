@@ -18,6 +18,7 @@
 
 #include "grackle.h"  // gr_float
 #include "internal_units.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "support/config.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -34,7 +35,7 @@ void cool_multi_time(gr_float* cooltime_data_, InternalGrUnits internalu,
                      chemistry_data* my_chemistry,
                      chemistry_data_storage* my_rates,
                      grackle_field_data* my_fields,
-                     photo_rate_storage my_uvb_rates);
+                     const PhotoRateStorage& my_uvb_rates);
 }  // namespace GRIMPL_NAMESPACE_DECL
 
 #endif /* COOL_MULTI_TIME_HPP */
