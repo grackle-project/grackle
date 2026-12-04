@@ -1128,7 +1128,6 @@ Do **NOT** attempt to mutate the string.
 
 
 .. admonition:: Design Rationale
-   :collapsible: closed
 
    3 aspects of the fields models/configurations introduced with in Version 3.5 forced us to revisit field-handling:
    
