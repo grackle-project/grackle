@@ -18,7 +18,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 SizeIncrementCalc::SizeIncrementCalc(IndexRange idx_range,
                                      const gr_mask_type* itmask,
                                      const chemistry_data* my_chemistry,
-                                     grackle_field_data* my_fields,
+                                     const grackle_field_data* my_fields,
                                      int n_pathways,
                                      double* state_scratch_buf) {
   // Identify the set of pathways for which the max ratio b/t the

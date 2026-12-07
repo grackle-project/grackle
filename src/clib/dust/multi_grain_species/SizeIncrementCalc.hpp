@@ -72,7 +72,7 @@ public:
   /// constructed object has been destroyed
   SizeIncrementCalc(IndexRange idx_range, const gr_mask_type* itmask,
                     const chemistry_data* my_chemistry,
-                    grackle_field_data* my_fields, int n_pathways,
+                    const grackle_field_data* my_fields, int n_pathways,
                     double* state_scratch_buf);
 
   /// Calculates properties that are derived from the grain size increment
