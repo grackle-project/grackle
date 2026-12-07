@@ -11,7 +11,7 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "dust/multi_grain_species/calc_grain_size_increment_1d.hpp"
+#include "dust/multi_grain_species/SizeIncrementCalc.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 

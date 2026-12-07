@@ -11,8 +11,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef CALC_GRAIN_SIZE_INCREMENT_1D_HPP
-#define CALC_GRAIN_SIZE_INCREMENT_1D_HPP
+#ifndef SIZE_INCREMENT_CALC_HPP
+#define SIZE_INCREMENT_CALC_HPP
 
 // This file was initially generated automatically during conversion of the
 // calc_grain_size_increment_1d function from FORTRAN to C++
@@ -30,7 +30,6 @@
 #include "support/index_helper.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "inject_model/misc.hpp"
-#include "LUT.hpp"
 #include "math/solve_eqn.hpp"
 #include "support/config.hpp"  // GRIMPL_NAMESPACE_DECL
 #include "utils-cpp.hpp"
@@ -444,4 +443,4 @@ inline void calc_grain_size_increment_1d(
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif  // CALC_GRAIN_SIZE_INCREMENT_1D_HPP
+#endif  // SIZE_INCREMENT_CALC_HPP

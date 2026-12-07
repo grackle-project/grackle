@@ -16,7 +16,7 @@
 #include "dust/calc_all_tdust_gasgr_1d.hpp"
 #include "dust/gas_heat_cool.hpp"
 #include "dust/grain_species_info.hpp"
-#include "dust/multi_grain_species/calc_grain_size_increment_1d.hpp"
+#include "dust/multi_grain_species/SizeIncrementCalc.hpp"
 #include "dust/solver.hpp"
 #include "field_adaptor.hpp"
 #include "internal_types.hpp"
