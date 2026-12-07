@@ -349,14 +349,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
 
 /// Calculate various dust related properties
 ///
-/// @todo
-/// consider accepting `rhoH` instead of @p nH and computing the value of `nH`
-/// just when we need it (to be clear, there's a chance that this plan may
-/// not be entirely viable).
-///
 /// @param[in] anydust Whether dust chemistry is enabled
-/// @param[in] tgas 1d array of gas temperature
-/// @param[in] nH 1d array of Hydrogen number densities
 /// @param[in] metallicity 1d array of metallicities
 /// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
 ///     for this calculation.
@@ -370,44 +363,18 @@ void DustSolver::lookup_dust_rxn_rates1d(
 ///     that Grackle evolves (if any) in a format that allows the values to be
 ///     accessed with the index lookup table. Wherever possible, data should be
 ///     be accessed through this argument, rather than with @p my_fields
-/// @param[in] internalu Specifies Grackle's internal unit-system
 /// @param[in] idx_range Specifies the current index-range
-/// @param[in] logTlininterp_buf hold values for each location in @p idx_range
-///     that are used to linearly interpolate tables with respect to the
-///     natural log of @p tgas.
-/// @param[in] trad Holds the CMB temperature at the current redshift
 /// @param[out] dust2gas Holds the computed dust-to-gas ratio at each
 ///     location in the index range. In other words, this holds the dust mass
 ///     per unit gas mass (only used in certain configuration)
-/// @param[out] tdust 2D view to hold the computed dust temperatures. In a
-///     configuration where no dust temperatures are computed, this is an empty
-///     view. Otherwise this be a view onto a buffer, and in that case, the
-///     value of `tdust.extent(0)` depends on configuration:
-///     - for a single-species dust-model this is `1`
-///     - for a multi-grain species dust-model, this is the number of different
-///       dust temperatures that are computed per cell
-/// @param[out] gasgr, gas_grainsp_heatrate Grain/gas energy transfer rates may
-///     be written to one of these variables, based on configuration
-/// @param[out] kappa_tot, grain_kappa Opacity-related information may be
-///     written to one of these variables, based on configuration
-/// @param[in,out] gasgr_tdust A 1D array of that acts as a scratch buffer
-///     (with some refactoring, this can probably be removed)
-/// @param[in,out] myisrf a scratch buffer that may be used to temporarily
-///     record the interstellar radiation field
+/// @param[out] myisrf a scratch buffer that may be used to record the
+///     interstellar radiation field
 static void dust_related_props(
-    gr_mask_type anydust, const double* tgas, const double* nH,
-    const double* metallicity, const gr_mask_type* itmask,
+    gr_mask_type anydust, const double* metallicity, const gr_mask_type* itmask,
     const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    const SpeciesMultiView<const gr_float> sp_densities,
-    InternalGrUnits internalu, IndexRange idx_range,
-    LnTLinInterpBuf logTlininterp_buf, double trad, double* dust2gas,
-    View<double**> tdust, double* gasgr,
-    GrainSpeciesCollection gas_grainsp_heatrate, double* kappa_tot,
-    GrainSpeciesCollection grain_kappa, double* gasgr_tdust, double* myisrf) {
-  // get relevant unit values
-  double coolunit = internalu.coolunit;
-
+    const SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
+    double* dust2gas, double* myisrf) {
   // Calculate dust to gas ratio AND interstellar radiation field
   // -> an earlier version of this logic would store values @ indices
   //    where `itmask_metal(i) .ne. MASK_FALSE`
@@ -478,15 +445,6 @@ static void dust_related_props(
         myisrf[i] = my_chemistry->interstellar_radiation_field;
       }
     }
-  }
-
-  // compute dust temperature and cooling due to dust
-  if (anydust != MASK_FALSE) {
-    calc_all_tdust_gasgr_1d(trad, tgas, tdust, metallicity, dust2gas, nH,
-                            gasgr_tdust, itmask_metal, coolunit, gasgr, myisrf,
-                            kappa_tot, my_chemistry, my_rates, my_fields,
-                            sp_densities, idx_range, gas_grainsp_heatrate,
-                            logTlininterp_buf, grain_kappa);
   }
 }
 
@@ -572,12 +530,19 @@ void DustSolver::calc_Tdust_and_chem_contrib(
   std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
 
   // compute various dust properties
-  dust_related_props(anydust, tgas, nH.data(), metallicity, itmask,
-                     itmask_metal, my_chemistry, my_rates, my_fields,
-                     sp_densities, internalu, idx_range, logTlininterp_buf,
-                     rad_T, dust2gas, tdust, gasgr.data(), gas_grainsp_heatrate,
-                     kappa_tot.data(), grain_kappa, gasgr_tdust.data(),
+  dust_related_props(anydust, metallicity, itmask, itmask_metal, my_chemistry,
+                     my_rates, my_fields, sp_densities, idx_range, dust2gas,
                      myisrf.data());
+
+  // compute dust temperature and cooling due to dust
+  if (anydust != MASK_FALSE) {
+    calc_all_tdust_gasgr_1d(rad_T, tgas, tdust, metallicity, dust2gas,
+                            nH.data(), gasgr_tdust.data(), itmask_metal,
+                            internalu.coolunit, gasgr.data(), myisrf.data(),
+                            kappa_tot.data(), my_chemistry, my_rates, my_fields,
+                            sp_densities, idx_range, gas_grainsp_heatrate,
+                            logTlininterp_buf, grain_kappa);
+  }
 
   // Add contributions from dust opacity to alpha_continuum, the continuum
   // linear absorption coefficient
