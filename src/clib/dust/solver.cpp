@@ -76,7 +76,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> sp_densities,
     LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
-    InternalDustPropBuf internal_dust_prop_scratch_buf) const {
+    GrainSpeciesCollection grain_sigma_per_gas_mass) const {
   const double dlogTdust =
       (std::log(my_chemistry->DustTemperatureEnd) -
        std::log(my_chemistry->DustTemperatureStart)) /
@@ -151,13 +151,6 @@ void DustSolver::lookup_dust_rxn_rates1d(
     // (we are just making it more explicit)
     GRIMPL_REQUIRE(my_chemistry->metal_chemistry == 1, "sanity-check!");
 
-    // Compute grain size increment
-    calc_grain_size_increment_1d(dom, idx_range, itmask_metal, my_chemistry,
-                                 my_rates->opaque_storage->grain_species_info,
-                                 my_rates->opaque_storage->inject_pathway_props,
-                                 my_fields, sp_densities,
-                                 internal_dust_prop_scratch_buf);
-
     FortranView<const gr_float***> d(
         my_fields->density, my_fields->grid_dimension[0],
         my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
@@ -167,6 +160,42 @@ void DustSolver::lookup_dust_rxn_rates1d(
     GRIMPL_REQUIRE(gsp_info != nullptr, "sanity check!");
 
     int n_grain_species = gsp_info->n_species();
+
+    // Compute grain size increment (ideally, these values would be cached)
+    {
+      const GrainMetalInjectPathways* inject_pathway_props =
+          my_rates->opaque_storage->inject_pathway_props;
+      const int n_pathways = inject_pathway_props->n_pathways;
+
+      int state_scratch_size = SizeIncrementCalc::num_state_scratch_buf_entries(
+          my_fields->grid_dimension[0]);
+      int tot_scratch_size = SizeIncrementCalc::num_calc_scratch_buf_entries(
+                                 my_fields->grid_dimension[0]) +
+                             state_scratch_size;
+
+      std::vector<double> scratch_buf(tot_scratch_size);
+
+      // Step 1: construct the size increment calculator
+      SizeIncrementCalc size_incr_calculator(idx_range, itmask_metal,
+                                             my_chemistry, my_fields,
+                                             n_pathways, scratch_buf.data());
+      double* calc_scratch_buf = scratch_buf.data() + state_scratch_size;
+
+      for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
+        const GrainSpeciesInfoEntry& cur_gsp_info =
+            gsp_info->species_info()[gsp_idx];
+        double bulk_density = cur_gsp_info.bulk_density_cgs;
+        const gr_float* grsp_density =
+            sp_densities.contig1d_ptr(cur_gsp_info.species_idx);
+
+        size_incr_calculator.calc_props<false>(
+            my_chemistry->grain_growth, itmask_metal,
+            inject_pathway_props->n_pathways, my_fields->grid_dimension,
+            idx_range, my_fields->density, grsp_density, bulk_density, gsp_idx,
+            *inject_pathway_props, grain_sigma_per_gas_mass.data[gsp_idx],
+            nullptr, calc_scratch_buf);
+      }
+    }
 
     // Look-up rate for H2 formation on dust
     // -------------------------------------
@@ -214,9 +243,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
               logTdust, logTlininterp_buf.logtem[i], interp_props.dimension,
               interp_props.parameters[0], dlogTdust, interp_props.parameters[1],
               dlogtem, interp_props.data_size, coef_table);
-          double sigma_per_gas_mass =
-              internal_dust_prop_scratch_buf.grain_sigma_per_gas_mass
-                  .data[gsp_idx][i];
+          double sigma_per_gas_mass = grain_sigma_per_gas_mass.data[gsp_idx][i];
           summed_h2dust += coef * sigma_per_gas_mass;
         }
         h2dust[i] = summed_h2dust;
@@ -287,9 +314,8 @@ void DustSolver::lookup_dust_rxn_rates1d(
         }
 
         // preload the grain species's grain_sigma_per_gas_mass
-        const double* grain_sigma_per_gas_mass =
-            internal_dust_prop_scratch_buf.grain_sigma_per_gas_mass
-                .data[gsp_idx];
+        const double* sigma_per_gas_mass =
+            grain_sigma_per_gas_mass.data[gsp_idx];
 
         // compute the growth rate at each location in idx_range
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
@@ -311,7 +337,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
                 interp_props.parameters[1], dlogtem, nratec_single_elem_arr[0],
                 my_rates->grain_growth_rate);
 
-            grain_growth_rates[gsp_idx][i] = kd * grain_sigma_per_gas_mass[i] *
+            grain_growth_rates[gsp_idx][i] = kd * sigma_per_gas_mass[i] *
                                              d(i, idx_range.j, idx_range.k) *
                                              limiting_factor;
           }
@@ -617,7 +643,7 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     lookup_dust_rxn_rates1d(idx_range, tdust, dust2gas, dom, itmask_metal,
                             my_chemistry, my_rates, my_fields, sp_densities,
                             logTlininterp_buf, *rxn_rate_buf,
-                            internal_dust_prop_buf);
+                            internal_dust_prop_buf.grain_sigma_per_gas_mass);
   }
 
   // Free memory

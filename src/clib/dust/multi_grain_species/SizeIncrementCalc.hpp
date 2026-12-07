@@ -107,6 +107,7 @@ public:
   /// @par History
   /// modified: February, 2026 by Christopher Bignamini & Matthew Abruzzo; port
   /// to C++
+  template <bool CalcKappa = true>
   void calc_props(int igrgr, const gr_mask_type* itmask, int n_inj_pathways,
                   const int* grid_dimensions, IndexRange idx_range,
                   const gr_float* density_data,
@@ -336,28 +337,29 @@ public:
         //    mass)
         // -> I'm pretty confident that the units are independent of code units
         //    (I think the units are cm^2/g)
-        for (iTd = 0; iTd < n_log10Tdust_vals; iTd++) {
-          iTd0 = iTd * n_opac_poly_coef;
-          kappa(iTd, i) = 0.e0;
-          for (int iSN : selected_inj_path_idx_l) {
-            if (initial_species_yield[iSN] > 0.e0) {
-              SN_kpsp = 4.e0 * pi_local_var / 3.e0 * bulk_density *
-                        (opac_coef_table(iTd0 + 3, iSN) +
-                         3.e0 * opac_coef_table(iTd0 + 2, iSN) * drsp[i] +
-                         3.e0 * opac_coef_table(iTd0 + 1, iSN) *
-                             std::pow(drsp[i], 2) +
-                         opac_coef_table(iTd0 + 0, iSN) * std::pow(drsp[i], 3));
-            } else {
-              SN_kpsp = 0.e0;
+        if constexpr (CalcKappa) {
+          for (iTd = 0; iTd < n_log10Tdust_vals; iTd++) {
+            iTd0 = iTd * n_opac_poly_coef;
+            kappa(iTd, i) = 0.e0;
+            for (int iSN : selected_inj_path_idx_l) {
+              if (initial_species_yield[iSN] > 0.e0) {
+                SN_kpsp =
+                    4.e0 * pi_local_var / 3.e0 * bulk_density *
+                    (opac_coef_table(iTd0 + 3, iSN) +
+                     3.e0 * opac_coef_table(iTd0 + 2, iSN) * drsp[i] +
+                     3.e0 * opac_coef_table(iTd0 + 1, iSN) *
+                         std::pow(drsp[i], 2) +
+                     opac_coef_table(iTd0 + 0, iSN) * std::pow(drsp[i], 3));
+              } else {
+                SN_kpsp = 0.e0;
+              }
+              kappa(iTd, i) = kappa(iTd, i) + SN_nsp0[iSN] * SN_kpsp;
             }
-            kappa(iTd, i) = kappa(iTd, i) + SN_nsp0[iSN] * SN_kpsp;
+            kappa(iTd, i) = kappa(iTd, i) / d(i, idx_range.j, idx_range.k);
           }
-          kappa(iTd, i) = kappa(iTd, i) / d(i, idx_range.j, idx_range.k);
         }
       }
     }
-
-    return;
   }
 };
 

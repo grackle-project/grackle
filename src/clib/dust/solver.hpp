@@ -151,9 +151,9 @@ public:
   ///    tables with respect to logT (the natural log of the gas temperature).
   /// @param[out] rxn_rate_buf output buffers to be filled with computed
   ///    reaction rates for @p idx_range
-  /// @param[inout] internal_dust_prop_scratch_buf Scratch space used to hold
-  ///     temporary grain species properties (only used in certain
-  ///     configurations)
+  /// @param[inout] sigma_per_gas_mass Scratch space used to temporarily hold
+  ///     geometric cross-section per unit gas mass of dynamically evolved dust
+  ///     species (only used in certain configurations)
   void lookup_dust_rxn_rates1d(
       IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
       double dom, const gr_mask_type* itmask_metal,
@@ -161,7 +161,7 @@ public:
       grackle_field_data* my_fields,
       SpeciesMultiView<const gr_float> sp_densities,
       LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
-      InternalDustPropBuf internal_dust_prop_scratch_buf) const;
+      GrainSpeciesCollection grain_sigma_per_gas_mass) const;
 
   /// @brief compute Tdust and other dust contributions to the chemistry network
   ///

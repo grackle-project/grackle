@@ -471,7 +471,7 @@ inline void derivatives(
           &pack.fields, sp_densities,
           pack.main_scratch_buf.logTlininterp_buf,
           pack.main_scratch_buf.rxn_rate_buf,
-          pack.main_scratch_buf.internal_dust_prop_scratch_buf);
+          pack.main_scratch_buf.internal_dust_prop_scratch_buf.grain_sigma_per_gas_mass);
     }
   } else {
     // compute gas properties (tgas, mmw, rhoH, metallicity, nelec_times_mH)
