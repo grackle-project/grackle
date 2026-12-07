@@ -19,7 +19,8 @@ SizeIncrementCalc::SizeIncrementCalc(IndexRange idx_range,
                                      const gr_mask_type* itmask,
                                      const chemistry_data* my_chemistry,
                                      grackle_field_data* my_fields,
-                                     int n_pathways) {
+                                     int n_pathways,
+                                     double* state_scratch_buf) {
   // Identify the set of pathways for which the max ratio b/t the
   // pathway's metal density and the total metal density exceeds a threshold.
   //
@@ -58,47 +59,41 @@ SizeIncrementCalc::SizeIncrementCalc(IndexRange idx_range,
   // to be updated with the number of selected injection pathways
   n_selected_inj_paths_ = 0;
 
-  // to be filled with the metal densities for the selected injection paths
-  contig_inj_path_metal_densities_.resize(my_fields->grid_dimension[0] *
-                                          n_pathways);
+  FortranView<gr_float**> SN_metal(state_scratch_buf,
+                                   my_fields->grid_dimension[0], n_pathways);
 
-  // do the work
-  {
-    FortranView<gr_float**> SN_metal(contig_inj_path_metal_densities_.data(),
-                                     my_fields->grid_dimension[0], n_pathways);
+  FortranView<const gr_float***> metal(
+      const_cast<const gr_float*>(my_fields->metal_density),
+      my_fields->grid_dimension[0], my_fields->grid_dimension[1],
+      my_fields->grid_dimension[2]);
 
-    FortranView<const gr_float***> metal(
-        const_cast<const gr_float*>(my_fields->metal_density),
-        my_fields->grid_dimension[0], my_fields->grid_dimension[1],
-        my_fields->grid_dimension[2]);
+  const gr_float* const* inject_pathway_metal_densities =
+      get_inject_pathway_metal_density(my_chemistry, my_fields);
 
-    const gr_float* const* inject_pathway_metal_densities =
-        get_inject_pathway_metal_density(my_chemistry, my_fields);
+  // make arrays
+  for (int count = 0; count < n_pathways; count++) {
+    // when my_chemistry->multi_metals == 0, inj_path_metal_dens wraps
+    // the same pointer as `metal`
 
-    // make arrays
-    for (int count = 0; count < n_pathways; count++) {
-      // when my_chemistry->multi_metals == 0, inj_path_metal_dens wraps
-      // the same pointer as `metal`
+    FortranView<const gr_float***> inj_path_metal_dens(
+        inject_pathway_metal_densities[count], my_fields->grid_dimension[0],
+        my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
 
-      FortranView<const gr_float***> inj_path_metal_dens(
-          inject_pathway_metal_densities[count], my_fields->grid_dimension[0],
-          my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+    // calculate the max ratio between inj_path_metal_dens and metal
+    gr_float max_ratio = std::numeric_limits<gr_float>::lowest();
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+      gr_float cur_ratio = (inj_path_metal_dens(i, idx_range.j, idx_range.k) /
+                            metal(i, idx_range.j, idx_range.k));
+      max_ratio = std::fmax(cur_ratio, max_ratio);
+      SN_metal(i, count) = inj_path_metal_dens(i, idx_range.j, idx_range.k);
+    }
 
-      // calculate the max ratio between inj_path_metal_dens and metal
-      gr_float max_ratio = std::numeric_limits<gr_float>::lowest();
-      for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        gr_float cur_ratio = (inj_path_metal_dens(i, idx_range.j, idx_range.k) /
-                              metal(i, idx_range.j, idx_range.k));
-        max_ratio = std::fmax(cur_ratio, max_ratio);
-        SN_metal(i, count) = inj_path_metal_dens(i, idx_range.j, idx_range.k);
-      }
-
-      if (max_ratio > threshold) {
-        selected_inj_path_idx_l_[n_selected_inj_paths_] = count;
-        n_selected_inj_paths_++;
-      }
+    if (max_ratio > threshold) {
+      selected_inj_path_idx_l_[n_selected_inj_paths_] = count;
+      n_selected_inj_paths_++;
     }
   }
+  inj_path_metal_dens_ = SN_metal;
 }
 
 }  // namespace GRIMPL_NAMESPACE_DECL

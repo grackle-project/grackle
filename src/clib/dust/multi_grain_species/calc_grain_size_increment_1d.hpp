@@ -26,6 +26,7 @@
 #include "dust/multi_grain_species/dust_props.hpp"
 #include "field_adaptor.hpp"
 #include "fortran_func_decls.h"
+#include "support/View.hpp"
 #include "support/index_helper.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "inject_model/misc.hpp"
@@ -52,15 +53,32 @@ private:
   /// idx_range. This is a 2d array where the contiguous axis holds
   /// ``grid_dimensions[0]`` elements and the other axis has space for
   /// ``n_inj_pathways`` entries.
-  std::vector<gr_float> contig_inj_path_metal_densities_;
+  ///
+  /// @note
+  /// This wraps scratch space passed to the constructor
+  FortranView<const double**> inj_path_metal_dens_;
 
 public:
   SizeIncrementCalc() = delete;
 
+  /// upper bound on the scratch space needed to be passed to constructor
+  /// to encode the state of an object
+  constexpr static int num_state_scratch_buf_entries(int nelem) {
+    return nelem * max_num_pathways;
+  }
+
+  /// upper bound on the scratch space needed to calculate properties
+  constexpr static int num_calc_scratch_buf_entries(int nelem) { return nelem; }
+
   /// @brief Primary Constructor
+  ///
+  /// @warning
+  /// The @p state_scratch_buf argument should **NOT** be modified until the
+  /// constructed object has been destroyed
   SizeIncrementCalc(IndexRange idx_range, const gr_mask_type* itmask,
                     const chemistry_data* my_chemistry,
-                    grackle_field_data* my_fields, int n_pathways);
+                    grackle_field_data* my_fields, int n_pathways,
+                    double* state_scratch_buf);
 
   /// Calculates properties that are derived from the grain size increment
   /// for a single grain species.
@@ -82,8 +100,10 @@ public:
   ///     pathways for all of the grain species.
   /// @param[out] sigma_per_gas_mass 1D buffer to hold the computed geometric
   ///     cross-section of the current grain species per unit gas mass
-  /// @param[in,out] kappa_data Pointer to the table of values related to
-  /// opacity for the current grain species
+  /// @param[out] kappa_data Pointer to the table of values related to
+  ///     opacity for the current grain species
+  /// @param[in,out] scratch_buf Pointer to a scratch buffer (this should be
+  ///     distinct from the state scratch buffer)
   ///
   /// @par History
   /// modified: February, 2026 by Christopher Bignamini & Matthew Abruzzo; port
@@ -94,7 +114,8 @@ public:
                   const gr_float* grain_species_density, double bulk_density,
                   int grsp_i,
                   const GrainMetalInjectPathways& inject_pathway_props,
-                  double* sigma_per_gas_mass, double* kappa_data) const {
+                  double* sigma_per_gas_mass, double* kappa_data,
+                  double* scratch_buf) const {
     // we use a std::span is so that we can make use of range-based for-loops
     // -> in more detail, writing
     //       `for (int iSN: selected_inj_path_idx_l) { /* ... */ }`
@@ -113,9 +134,6 @@ public:
     FortranView<const gr_float***> dsp(grain_species_density,
                                        grid_dimensions[0], grid_dimensions[1],
                                        grid_dimensions[2]);
-    FortranView<const gr_float**> SN_metal(
-        contig_inj_path_metal_densities_.data(), grid_dimensions[0],
-        n_inj_pathways);
 
     // initial fractions of the injected mass density contributed by the
     // current grain species
@@ -140,9 +158,9 @@ public:
     double coef0, coef1, coef2, coef3;
     double dsp_inject_sum;
     double SN_sigma_per_gas_mass, SN_kpsp;
-    std::vector<double> SN_dsp0(n_inj_pathways);
-    std::vector<double> SN_nsp0(n_inj_pathways);
-    std::vector<double> drsp(grid_dimensions[0]);
+    double SN_dsp0[max_num_pathways];
+    double SN_nsp0[max_num_pathways];
+    double* drsp = scratch_buf;
     const double pi_local_var = constants::pi_fortran_val;
     int iTd, iTd0;
 
@@ -153,7 +171,8 @@ public:
         //         injection pathway)
         for (int iSN : selected_inj_path_idx_l) {
           if (initial_species_yield[iSN] > 0.e0) {
-            SN_dsp0[iSN] = initial_species_yield[iSN] * SN_metal(i, iSN);
+            SN_dsp0[iSN] =
+                initial_species_yield[iSN] * inj_path_metal_dens_(i, iSN);
           }
         }
 
@@ -390,9 +409,19 @@ inline void calc_grain_size_increment_1d(
     InternalDustPropBuf internal_dust_prop_buf) {
   const int n_pathways = inject_pathway_props->n_pathways;
 
+  int state_scratch_size = SizeIncrementCalc::num_state_scratch_buf_entries(
+      my_fields->grid_dimension[0]);
+  int tot_scratch_size = SizeIncrementCalc::num_calc_scratch_buf_entries(
+                             my_fields->grid_dimension[0]) +
+                         state_scratch_size;
+
+  std::vector<double> scratch_buf(tot_scratch_size);
+
   // Step 1: construct the size increment calculator
   SizeIncrementCalc size_incr_calculator(idx_range, itmask, my_chemistry,
-                                         my_fields, n_pathways);
+                                         my_fields, n_pathways,
+                                         scratch_buf.data());
+  double* calc_scratch_buf = scratch_buf.data() + state_scratch_size;
 
   // Step 2: Compute the output quantities for each individual species
   for (int grsp_i = 0; grsp_i < grain_species_info->n_species(); grsp_i++) {
@@ -408,7 +437,8 @@ inline void calc_grain_size_increment_1d(
         my_fields->grid_dimension, idx_range, my_fields->density, grsp_density,
         bulk_density, grsp_i, *inject_pathway_props,
         internal_dust_prop_buf.grain_sigma_per_gas_mass.data[grsp_i],
-        internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i]);
+        internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i],
+        calc_scratch_buf);
   }
 }
 
