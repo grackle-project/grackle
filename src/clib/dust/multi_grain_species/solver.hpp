@@ -14,10 +14,15 @@
 #define DUST_MULTI_GRAIN_SPECIES_SOLVER_HPP
 
 #include "dust/grain_species_info.hpp"
+#include "field_adaptor.hpp"
+#include "full_rxn_rate_buf.hpp"
 #include "grackle.h"
+#include "lnT_prep.hpp"
 #include "support/config.hpp"
 #include "support/error.hpp"
 #include "support/expected.hpp"
+#include "support/index_helper.hpp"
+#include "support/View.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 namespace dust::multi_grain_species {
@@ -46,6 +51,15 @@ public:
 
   bool any_dust_rxn_rates() const noexcept { return true; }
   int n_dust_temps() const noexcept { return n_dust_species_; }
+
+  void lookup_dust_rxn_rates1d(
+      IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
+      double dom, const gr_mask_type* itmask_metal,
+      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+      grackle_field_data* my_fields,
+      SpeciesMultiView<const gr_float> sp_densities,
+      LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
+      GrainSpeciesCollection grain_sigma_per_gas_mass) const;
 };
 
 }  // namespace dust::multi_grain_species

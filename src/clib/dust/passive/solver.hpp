@@ -13,7 +13,12 @@
 #ifndef DUST_PASSIVE_SOLVER_HPP
 #define DUST_PASSIVE_SOLVER_HPP
 
+#include "field_adaptor.hpp"
+#include "full_rxn_rate_buf.hpp"
+#include "lnT_prep.hpp"
 #include "support/config.hpp"
+#include "support/index_helper.hpp"
+#include "support/View.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 namespace dust::passive {
@@ -24,6 +29,15 @@ struct Solver {
 
   bool any_dust_rxn_rates() const noexcept { return true; }
   int n_dust_temps() const noexcept { return 1; }
+
+  void lookup_dust_rxn_rates1d(
+      IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
+      double dom, const gr_mask_type* itmask_metal,
+      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+      grackle_field_data* my_fields,
+      SpeciesMultiView<const gr_float> sp_densities,
+      LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
+      GrainSpeciesCollection grain_sigma_per_gas_mass) const;
 };
 
 }  // namespace dust::passive

@@ -231,7 +231,14 @@ public:
       grackle_field_data* my_fields,
       SpeciesMultiView<const gr_float> sp_densities,
       LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
-      GrainSpeciesCollection grain_sigma_per_gas_mass) const;
+      GrainSpeciesCollection grain_sigma_per_gas_mass) const {
+    visit_([&](const auto& s) -> void {
+      s.lookup_dust_rxn_rates1d(idx_range, tdust, dust2gas, dom, itmask_metal,
+                                my_chemistry, my_rates, my_fields, sp_densities,
+                                logTlininterp_buf, rxn_rate_buf,
+                                grain_sigma_per_gas_mass);
+    });
+  }
 
   /// @brief compute Tdust and other dust contributions to the chemistry network
   ///
