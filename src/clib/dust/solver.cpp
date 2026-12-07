@@ -12,6 +12,7 @@
 
 #include <cfloat>  // DBL_MAX
 
+#include "dust/common/misc.hpp"
 #include "dust/passive/solver.hpp"
 #include "dust/multi_grain_species/solver.hpp"
 #include "grackle.h"
@@ -138,22 +139,6 @@ static void dust_related_props(
       }
     }
   }
-
-  if ((anydust != MASK_FALSE) || (my_chemistry->photoelectric_heating > 1)) {
-    if (my_chemistry->use_isrf_field > 0) {
-      FortranView<const gr_float***> isrf_habing(
-          my_fields->isrf_habing, my_fields->grid_dimension[0],
-          my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-
-      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        myisrf[i] = isrf_habing(i, idx_range.j, idx_range.k);
-      }
-    } else {
-      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        myisrf[i] = my_chemistry->interstellar_radiation_field;
-      }
-    }
-  }
 }
 
 void DustSolver::calc_Tdust_and_chem_contrib(
@@ -219,6 +204,10 @@ void DustSolver::calc_Tdust_and_chem_contrib(
 
   // holds values of the interstellar radiation field
   std::vector<double> myisrf(my_fields->grid_dimension[0]);
+
+  if ((anydust != MASK_FALSE) || (my_chemistry->photoelectric_heating > 1)) {
+    fill_isrf_buf(*my_chemistry, *my_fields, idx_range, myisrf.data());
+  }
 
   // 1d array of Hydrogen number densities
   // TODO: get rid of this buffer
