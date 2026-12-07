@@ -12,6 +12,8 @@
 
 #include <cfloat>  // DBL_MAX
 
+#include "dust/passive/solver.hpp"
+#include "dust/multi_grain_species/solver.hpp"
 #include "grackle.h"
 #include "dust/calc_all_tdust_gasgr_1d.hpp"
 #include "dust/gas_heat_cool.hpp"
@@ -32,33 +34,30 @@ namespace GRIMPL_NAMESPACE_DECL {
 Expected<DustSolver, Error> DustSolver::create(
     const chemistry_data& my_chemistry,
     const GrainSpeciesInfo* grain_species_info) {
-  bool any_dust_rxn_rates = my_chemistry.dust_chemistry > 0;
-
   // this may check may be overly defensive
   if (my_chemistry.dust_chemistry != 2 && grain_species_info != nullptr) {
     return Unexpected(Error::msg_literal(
         "grain_species_info should be a nullptr unless dust_chemistry = 2"));
   }
 
-  if (!any_dust_rxn_rates) {
-    return DustSolver();  // <- dustless mode!
-  }
-
-  DustSolver out;
-  out.any_dust_rxn_rates_ = true;
-  if (my_chemistry.dust_chemistry == 1) {
-    out.n_dust_temps_ = 1;
-  } else if (my_chemistry.dust_chemistry == 2) {
-    if (grain_species_info == nullptr) {
-      return Unexpected(Error::msg_literal(
-          "grain_species_info must be provided for dust_chemistry = 2"));
+  switch (my_chemistry.dust_chemistry) {
+    case 0:
+      return DustSolver(dust::dustless::Solver());
+    case 1:
+      return DustSolver(dust::passive::Solver());
+    case 2: {
+      Expected<dust::multi_grain_species::Solver, Error> rslt =
+          dust::multi_grain_species::Solver::create(my_chemistry,
+                                                    grain_species_info);
+      if (rslt.has_value()) {
+        return DustSolver(std::move(rslt).value());
+      } else {
+        return Unexpected(rslt.error());
+      }
     }
-    out.n_dust_temps_ = grain_species_info->name_map().size();
-  } else {
-    return Unexpected(Error::msg_literal("unknown dust_chemistry value"));
+    default:
+      return Unexpected(Error::msg_literal("unknown dust_chemistry value"));
   }
-
-  return out;
 }
 
 // Some ideas for refactoring

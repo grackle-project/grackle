@@ -13,6 +13,13 @@
 #ifndef DUST_SOLVER_HPP
 #define DUST_SOLVER_HPP
 
+#include <concepts>
+#include <type_traits>  // std::invoke_result_t, std::is_same_v
+
+#include "./dustless/solver.hpp"
+#include "./multi_grain_species/solver.hpp"
+#include "./passive/solver.hpp"
+
 #include "../field_adaptor.hpp"
 #include "../full_rxn_rate_buf.hpp"
 #include "../internal_types.hpp"
@@ -23,6 +30,7 @@
 #include "../support/expected.hpp"
 #include "../support/index_helper.hpp"
 #include "fortran_func_decls.h"
+#include "support/status_reporting.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
@@ -61,27 +69,86 @@ class GrainSpeciesInfo;
 ///   reasons, this becomes less important)
 /// We should obviously revisit this choice in the future!
 class DustSolver {
-  // in the future, we'll add some configuration data
-  // - example: when using the Chiaki multi-grain-species-growth model, we may
-  //   track injection pathway information as part of this type (after we
-  //   decouple metal-chemistry from injection pathway information)
+  enum class CoreKind {
+    DUSTLESS,
+    PASSIVE,
+    MULTI_GRAIN_SPECIES,
+  };
 
-  /// indicates whether this solver computes any dust reaction rates
-  bool any_dust_rxn_rates_;
+  CoreKind kind_;
+  dust::dustless::Solver* dustless_s_ = nullptr;
+  dust::passive::Solver* passive_s_ = nullptr;
+  dust::multi_grain_species::Solver* multi_grain_sp_s_ = nullptr;
 
-  /// specifies the number of dust temperatures computed per cell
-  int n_dust_temps_;
+  // as we add new kinds of solvers make sure to update each of following:
+  // - the following constructor
+  // - the visit_ method
+  // - the destructor
+  // - the move assignment function
+
+  template <typename T>
+    requires(!std::same_as<T, DustSolver>)
+  explicit DustSolver(T&& s) {
+    if constexpr (std::is_same_v<T, dust::dustless::Solver>) {
+      kind_ = CoreKind::DUSTLESS;
+      dustless_s_ = new T(std::forward<T>(s));
+    } else if constexpr (std::is_same_v<T, dust::passive::Solver>) {
+      kind_ = CoreKind::PASSIVE;
+      passive_s_ = new T(std::forward<T>(s));
+    } else if constexpr (std::is_same_v<T, dust::multi_grain_species::Solver>) {
+      kind_ = CoreKind::MULTI_GRAIN_SPECIES;
+      multi_grain_sp_s_ = new T(std::forward<T>(s));
+    } else {
+      GR_INTERNAL_UNREACHABLE_ERROR();
+    }
+  }
+
+  // apply the function fn to the core-solver
+  template <typename F>
+  std::invoke_result_t<F, const dust::dustless::Solver&> visit_(F&& fn) const {
+    switch (kind_) {
+      case CoreKind::DUSTLESS:
+        return fn(*dustless_s_);
+      case CoreKind::PASSIVE:
+        return fn(*passive_s_);
+      case CoreKind::MULTI_GRAIN_SPECIES:
+        return fn(*multi_grain_sp_s_);
+      default:
+        GR_INTERNAL_UNREACHABLE_ERROR();
+    }
+  }
 
 public:
   /// @brief default constructor
   ///
   /// The constructed object operates in dustless-mode (i.e. it assumes no
   /// dust chemistry)
-  DustSolver() : any_dust_rxn_rates_(false), n_dust_temps_(0) {}
+  DustSolver() : DustSolver(dust::dustless::Solver()) {}
 
-  // as the implementation evolves, it will always be movable (but not copyable)
-  DustSolver(DustSolver&&) = default;
-  DustSolver& operator=(DustSolver&&) = default;
+  /// @brief destructor
+  ~DustSolver() {
+    // REMEMBER: keep this up to date with the list of data members
+    delete dustless_s_;
+    delete passive_s_;
+    delete multi_grain_sp_s_;
+  }
+
+  /// @brief Move constructor
+  DustSolver(DustSolver&& other) noexcept : DustSolver() {
+    *this = std::move(other);  // <- delegate to move assignment
+  }
+
+  /// @brief Move assignment
+  DustSolver& operator=(DustSolver&& other) noexcept {
+    // REMEMBER: keep this up to date with the list of data members
+    std::swap(kind_, other.kind_);
+    std::swap(dustless_s_, other.dustless_s_);
+    std::swap(passive_s_, other.passive_s_);
+    std::swap(multi_grain_sp_s_, other.multi_grain_sp_s_);
+    return *this;
+  }
+
+  // as the implementation evolves, we won't worry about mainint
   DustSolver(const DustSolver&) = delete;
   DustSolver& operator=(const DustSolver&) = delete;
 
@@ -100,10 +167,14 @@ public:
       const GrainSpeciesInfo* grain_species_info);
 
   /// @brief indicates whether this solver computes any dust reaction rates
-  bool any_dust_rxn_rates() const noexcept { return any_dust_rxn_rates_; }
+  bool any_dust_rxn_rates() const {
+    return visit_([](const auto& s) -> bool { return s.any_dust_rxn_rates(); });
+  }
 
   /// @brief specifies the number of dust temperatures computed per cell
-  int n_dust_temps() const noexcept { return n_dust_temps_; }
+  int n_dust_temps() const {
+    return visit_([](const auto& s) -> int { return s.n_dust_temps(); });
+  }
 
   /// @brief Look-up rate for H2 formation on dust & (in certain configurations)
   ///        the grain growth rates for each location in the index-range.

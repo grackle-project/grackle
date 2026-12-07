@@ -109,11 +109,14 @@ add_library(Grackle_Grackle
   dust/calc_all_tdust_gasgr_1d.cpp dust/calc_all_tdust_gasgr_1d.hpp
   dust/calc_tdust_1d.hpp
   dust/calc_tdust_3d.cpp dust/calc_tdust_3d.hpp
+  dust/dustless/solver.hpp
   dust/gas_heat_cool.hpp
   dust/grain_species_info.cpp dust/grain_species_info.hpp
-  dust/multi_grain_species/SizeIncrementCalc.cpp dust/multi_grain_species/SizeIncrementCalc.hpp
   dust/multi_grain_species/opac_calculator.hpp
+  dust/multi_grain_species/SizeIncrementCalc.cpp dust/multi_grain_species/SizeIncrementCalc.hpp
+  dust/multi_grain_species/solver.cpp dust/multi_grain_species/solver.hpp
   dust/passive/analytic_opac.hpp
+  dust/passive/solver.cpp dust/passive/solver.hpp
   dust/solver.cpp dust/solver.hpp
   dynamic_api.cpp
   enforce_species_floor.hpp
