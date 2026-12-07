@@ -535,10 +535,9 @@ void DustSolver::calc_Tdust_and_chem_contrib(
 
   // buffers of intermediate quantities used within dust-routines (for
   // calculating quantites related to heating/cooling)
-  InternalDustPropBuf internal_dust_prop_buf = new_InternalDustPropBuf(
-      my_fields->grid_dimension[0],
-      GrainMetalInjectPathways_get_n_log10Tdust_vals(
-          my_rates->opaque_storage->inject_pathway_props));
+  // holds the geometric cross section per gas mass for actively evolved species
+  GrainSpeciesCollection grain_sigma_per_gas_mass =
+      new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
 
   // opacity coefficients for each dust grain (the product of opacity
   // coefficient & gas mass density is the linear absortpion coefficient)
@@ -635,19 +634,18 @@ void DustSolver::calc_Tdust_and_chem_contrib(
   if (any_dust_rxn_rates() && rxn_rate_buf != nullptr) {
     // todo: we can do some refactoring when it comes to the chiaki mutlti
     //       grain growth model
-    // -> in the current implementation, lookup_dust_rates1d is needlessly
-    //    refilling internal_dust_prop_buf. At the very least, we should make
-    //    it possible to skip that
+    // -> in the current implementation, we are computing the values for the
+    //    grain_sigma_per_gas_mass buffers more than once
     // -> more generally, in order to reduce the size/number of temporary
     //    buffers, we should probably integrate the logic
     lookup_dust_rxn_rates1d(idx_range, tdust, dust2gas, dom, itmask_metal,
                             my_chemistry, my_rates, my_fields, sp_densities,
                             logTlininterp_buf, *rxn_rate_buf,
-                            internal_dust_prop_buf.grain_sigma_per_gas_mass);
+                            grain_sigma_per_gas_mass);
   }
 
   // Free memory
-  drop_InternalDustPropBuf(&internal_dust_prop_buf);
+  drop_GrainSpeciesCollection(&grain_sigma_per_gas_mass);
   drop_GrainSpeciesCollection(&grain_kappa);
   drop_GrainSpeciesCollection(&gas_grainsp_heatrate);
 }

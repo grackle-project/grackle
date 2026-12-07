@@ -18,7 +18,6 @@
 #include "../internal_types.hpp"
 #include "../internal_units.hpp"
 #include "../lnT_prep.hpp"
-#include "./multi_grain_species/dust_props.hpp"
 #include "../support/config.hpp"
 #include "../support/error.hpp"
 #include "../support/expected.hpp"

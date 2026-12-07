@@ -112,7 +112,6 @@ add_library(Grackle_Grackle
   dust/gas_heat_cool.hpp
   dust/grain_species_info.cpp dust/grain_species_info.hpp
   dust/multi_grain_species/SizeIncrementCalc.cpp dust/multi_grain_species/SizeIncrementCalc.hpp
-  dust/multi_grain_species/dust_props.hpp
   dust/multi_grain_species/opac_calculator.hpp
   dust/passive/analytic_opac.hpp
   dust/solver.cpp dust/solver.hpp

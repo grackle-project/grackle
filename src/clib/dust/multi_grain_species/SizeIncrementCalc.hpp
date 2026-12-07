@@ -19,12 +19,8 @@
 
 #include <cstdio>
 #include <span>
-#include <vector>
 
 #include "grackle.h"
-#include "dust/grain_species_info.hpp"
-#include "dust/multi_grain_species/dust_props.hpp"
-#include "field_adaptor.hpp"
 #include "fortran_func_decls.h"
 #include "support/View.hpp"
 #include "support/index_helper.hpp"
@@ -362,86 +358,6 @@ public:
     }
   }
 };
-
-/// For each grain species, compute quantities pertaining to the size
-/// distribution along the specified index range.
-///
-/// In slightly more detail, our model assumes that the a grain species's
-/// current differential size distribution is the weighted sum of the
-/// initial differential size distributions from each of the injection
-/// pathways that is translated by a value known as the "size increment."
-/// Internally, this function computes the size increment based on the amount
-/// of amount of mass that has been transferred to the grain species (compared
-/// to the initial injected amount) via grain growth. For context, if there
-/// hasn't been growth, the size increment is zero.
-///
-/// This function computes the size increment as an intermediate quantity.
-/// Then, it uses that information to compute
-/// - the current cross-section
-/// - a 1D table of opacity-related values (for various possible dust
-///   Temperatures).
-///
-/// @todo
-/// Consider writing some narrative documentation about the detailed model of
-/// the multi-grain species dust model and revising this docstring so that its
-/// less dense (and points the reader to the narrative docs for more details)
-///
-/// @param[in] dom a standard quantity used throughout the codebase
-/// @param[in] idx_range Specifies the current index-range
-/// @param[in] itmask_metal Specifies the `idx_range`'s iteration-mask
-/// @param[in] my_chemistry holds a number of configuration parameters
-/// @param[in] grain_species_info holds information about each grain species
-/// @param[in] inject_pathway_props holds data about the modelled injection
-///     pathways for all of the grain species.
-/// @param[in] my_fields specifies the field data
-/// @param[in] sp_densities Specifies the densities of the various species
-///     that Grackle evolves (if any) in a format that allows the values to be
-///     accessed with the index lookup table. Wherever possible, data should be
-///     be accessed through this argument, rather than with @p my_fields
-/// @param[in,out] internal_dust_prop_buf Holds dust-specific information that
-///     gets updated by this function
-inline void calc_grain_size_increment_1d(
-    double dom, IndexRange idx_range, const gr_mask_type* itmask,
-    const chemistry_data* my_chemistry,
-    const GrainSpeciesInfo* grain_species_info,
-    const GrainMetalInjectPathways* inject_pathway_props,
-    grackle_field_data* my_fields,
-    const SpeciesMultiView<const gr_float> sp_densities,
-    InternalDustPropBuf internal_dust_prop_buf) {
-  const int n_pathways = inject_pathway_props->n_pathways;
-
-  int state_scratch_size = SizeIncrementCalc::num_state_scratch_buf_entries(
-      my_fields->grid_dimension[0]);
-  int tot_scratch_size = SizeIncrementCalc::num_calc_scratch_buf_entries(
-                             my_fields->grid_dimension[0]) +
-                         state_scratch_size;
-
-  std::vector<double> scratch_buf(tot_scratch_size);
-
-  // Step 1: construct the size increment calculator
-  SizeIncrementCalc size_incr_calculator(idx_range, itmask, my_chemistry,
-                                         my_fields, n_pathways,
-                                         scratch_buf.data());
-  double* calc_scratch_buf = scratch_buf.data() + state_scratch_size;
-
-  // Step 2: Compute the output quantities for each individual species
-  for (int grsp_i = 0; grsp_i < grain_species_info->n_species(); grsp_i++) {
-    // now, actually calculate the size increment and subsequent quantities
-    const GrainSpeciesInfoEntry& cur_grsp_info =
-        grain_species_info->species_info()[grsp_i];
-    double bulk_density = cur_grsp_info.bulk_density_cgs;
-    const gr_float* grsp_density =
-        sp_densities.contig1d_ptr(cur_grsp_info.species_idx);
-
-    size_incr_calculator.calc_props(
-        my_chemistry->grain_growth, itmask, inject_pathway_props->n_pathways,
-        my_fields->grid_dimension, idx_range, my_fields->density, grsp_density,
-        bulk_density, grsp_i, *inject_pathway_props,
-        internal_dust_prop_buf.grain_sigma_per_gas_mass.data[grsp_i],
-        internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i],
-        calc_scratch_buf);
-  }
-}
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 

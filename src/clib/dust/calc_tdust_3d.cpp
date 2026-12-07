@@ -17,11 +17,10 @@
 
 #include "calc_tdust_3d.hpp"
 #include "dust/calc_all_tdust_gasgr_1d.hpp"
-#include "dust/multi_grain_species/dust_props.hpp"
-#include "dust/multi_grain_species/SizeIncrementCalc.hpp"
 #include "field_adaptor.hpp"
 #include "gas_props.hpp"
 #include "grackle.h"
+#include "opaque_storage.hpp"
 #include "phys_constants.hpp"
 #include "support/index_helper.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
