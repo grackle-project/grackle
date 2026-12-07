@@ -65,50 +65,36 @@ public:
   /// Calculates properties that are derived from the grain size increment
   /// for a single grain species.
   ///
-  /// @todo
-  /// The subroutine's name should be more descriptive
-  ///
   /// @param[in] igrgr Flag to solve grain growth reactions
   /// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
   ///     for this calculation.
-  /// @param[in] n_inj_pathways Number of modelled injection pathways
   /// @param[in] grid_dimensions 3-element array containing the dimensions of
   ///     the computational grid
   /// @param[in] idx_range Specifies the current index-range
   /// @param[in] density_data Pointer to the density field data
   /// @param[in] grain_species_density Pointer to the density field data for the
   ///     current grain species
-  /// @param[in] initial_species_yield Pointer to the array of values for the
-  /// initial fraction of the injected mass density of a given grain species
-  /// @param[in] initial_size_distribution_moments Pointer to the table of
-  /// values for the initial size distribution of a given grain species (1st,
-  /// 2nd, and 3rd order moments)
   /// @param[in] bulk_density The bulk density of the grain species (density of
   /// a single grain in units of g/cm^3)
+  /// @param[in] grsp_i Id of the current grain species (used to access values
+  ///     from @ref inject_pathway_props).
+  /// @param[in] inject_pathway_props holds data about the modelled injection
+  ///     pathways for all of the grain species.
   /// @param[out] sigma_per_gas_mass 1D buffer to hold the computed geometric
   ///     cross-section of the current grain species per unit gas mass
   /// @param[in,out] kappa_data Pointer to the table of values related to
   /// opacity for the current grain species
-  /// @param[in] inject_pathway_props holds data about the modelled injection
-  ///     pathways for all of the grain species.
   ///
   /// @par History
   /// modified: February, 2026 by Christopher Bignamini & Matthew Abruzzo; port
   /// to C++
-  ///
-  /// TODO:  replace gr_N with 2 arguments: the number of opacity coefficients
-  /// and the number of grain temperatures. In fact, the number of opacity
-  /// coefficients could probably be a non-type template parameter and add a
-  /// static_assert to document that the function currently assumes that it is
-  /// always 4.
-  /// TODO: directly pass in the entire struct of size moment data rather than
-  /// needing to repack it.
   void calc_props(int igrgr, const gr_mask_type* itmask, int n_inj_pathways,
                   const int* grid_dimensions, IndexRange idx_range,
                   const gr_float* density_data,
                   const gr_float* grain_species_density, double bulk_density,
-                  double* sigma_per_gas_mass, double* kappa_data, int grsp_i,
-                  const GrainMetalInjectPathways& inject_pathway_props) const {
+                  int grsp_i,
+                  const GrainMetalInjectPathways& inject_pathway_props,
+                  double* sigma_per_gas_mass, double* kappa_data) const {
     // we use a std::span is so that we can make use of range-based for-loops
     // -> in more detail, writing
     //       `for (int iSN: selected_inj_path_idx_l) { /* ... */ }`
@@ -120,10 +106,7 @@ public:
     const int n_log10Tdust_vals = static_cast<int>(
         inject_pathway_props.log10Tdust_interp_props.dimension[0]);
     const int n_opac_poly_coef = inject_pathway_props.n_opac_poly_coef;
-    // NOTE: gr_N and gr_Size are historical names
-    // -> they are pretty uninformative and should be changed!
-    int gr_N[2] = {n_opac_poly_coef, n_log10Tdust_vals};
-    int gr_Size = gr_N[0] * gr_N[1];
+    const int gr_Size = n_opac_poly_coef * n_log10Tdust_vals;
 
     FortranView<const gr_float***> d(density_data, grid_dimensions[0],
                                      grid_dimensions[1], grid_dimensions[2]);
@@ -149,7 +132,8 @@ public:
         n_inj_pathways);
 
     // output
-    FortranView<double**> kappa(kappa_data, gr_N[1], grid_dimensions[0]);
+    FortranView<double**> kappa(kappa_data, n_log10Tdust_vals,
+                                grid_dimensions[0]);
 
     // local
     int i;
@@ -334,8 +318,8 @@ public:
         //    mass)
         // -> I'm pretty confident that the units are independent of code units
         //    (I think the units are cm^2/g)
-        for (iTd = 0; iTd < (gr_N[1]); iTd++) {
-          iTd0 = iTd * gr_N[0];
+        for (iTd = 0; iTd < n_log10Tdust_vals; iTd++) {
+          iTd0 = iTd * n_opac_poly_coef;
           kappa(iTd, i) = 0.e0;
           for (int iSN : selected_inj_path_idx_l) {
             if (initial_species_yield[iSN] > 0.e0) {
@@ -422,10 +406,9 @@ inline void calc_grain_size_increment_1d(
     size_incr_calculator.calc_props(
         my_chemistry->grain_growth, itmask, inject_pathway_props->n_pathways,
         my_fields->grid_dimension, idx_range, my_fields->density, grsp_density,
-        bulk_density,
+        bulk_density, grsp_i, *inject_pathway_props,
         internal_dust_prop_buf.grain_sigma_per_gas_mass.data[grsp_i],
-        internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i], grsp_i,
-        *inject_pathway_props);
+        internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i]);
   }
 }
 
