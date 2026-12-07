@@ -93,7 +93,7 @@ static void dust_related_props(
   //    later). Moreover, in most cases, these calculations will be
   //    faster when there is no branching
 
-  if ((anydust != MASK_FALSE) || (my_chemistry->photoelectric_heating > 0)) {
+  if (anydust != MASK_FALSE) {
     FortranView<const gr_float***> d(
         my_fields->density, my_fields->grid_dimension[0],
         my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
@@ -169,10 +169,8 @@ void DustSolver::calc_Tdust_and_chem_contrib(
 
   // Set flag for dust-related options
 
-  const gr_mask_type anydust = (my_chemistry->dust_chemistry > 0 ||
-                                my_chemistry->dust_recombination_cooling > 0)
-                                   ? MASK_TRUE
-                                   : MASK_FALSE;
+  const gr_mask_type anydust =
+      (my_chemistry->dust_chemistry > 0) ? MASK_TRUE : MASK_FALSE;
 
   const bool single_species_dust_model = my_chemistry->dust_chemistry == 1;
 
@@ -205,7 +203,7 @@ void DustSolver::calc_Tdust_and_chem_contrib(
   // holds values of the interstellar radiation field
   std::vector<double> myisrf(my_fields->grid_dimension[0]);
 
-  if ((anydust != MASK_FALSE) || (my_chemistry->photoelectric_heating > 1)) {
+  if (anydust != MASK_FALSE) {
     fill_isrf_buf(*my_chemistry, *my_fields, idx_range, myisrf.data());
   }
 
