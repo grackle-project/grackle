@@ -97,11 +97,8 @@ public:
   ///     cross-section of the current grain species per unit gas mass
   /// @param[in,out] kappa_data Pointer to the table of values related to
   /// opacity for the current grain species
-  /// @param[in] gr_N A 2-element array that helps describe the shape of
-  ///     \p opac_coef_table_data. The first element specifies the number of
-  ///     opacity polynomial coefficients provided at every dust Temperature and
-  ///     the second element specifies the number of dust Temperatures.
-  /// @param[in] opac_coef_table_data Tables of values for opacity calculations
+  /// @param[in] inject_pathway_props holds data about the modelled injection
+  ///     pathways for all of the grain species.
   ///
   /// @par History
   /// modified: February, 2026 by Christopher Bignamini & Matthew Abruzzo; port
@@ -117,14 +114,17 @@ public:
   void calc_props(int igrgr, const gr_mask_type* itmask, int n_inj_pathways,
                   const int* grid_dimensions, IndexRange idx_range,
                   const gr_float* density_data, int n_selected_inj_paths,
-                  const gr_float* grain_species_density,
-                  const double* initial_species_yield,
-                  const double* initial_size_distribution_moments,
-                  double bulk_density, double* sigma_per_gas_mass,
-                  double* kappa_data, int* gr_N,
-                  const double* opac_coef_table_data) const {
-    // input
+                  const gr_float* grain_species_density, double bulk_density,
+                  double* sigma_per_gas_mass, double* kappa_data, int grsp_i,
+                  const GrainMetalInjectPathways& inject_pathway_props) const {
     int iSN;
+
+    const int n_log10Tdust_vals = static_cast<int>(
+        inject_pathway_props.log10Tdust_interp_props.dimension[0]);
+    const int n_opac_poly_coef = inject_pathway_props.n_opac_poly_coef;
+    // NOTE: gr_N and gr_Size are historical names
+    // -> they are pretty uninformative and should be changed!
+    int gr_N[2] = {n_opac_poly_coef, n_log10Tdust_vals};
     int gr_Size = gr_N[0] * gr_N[1];
 
     FortranView<const gr_float***> d(density_data, grid_dimensions[0],
@@ -136,13 +136,19 @@ public:
         repacked_inj_path_metal_densities_.data(), grid_dimensions[0],
         n_inj_pathways);
 
-    // table
-    FortranView<const double**> SN_r0sp(initial_size_distribution_moments, 3,
-                                        n_inj_pathways);
+    // initial fractions of the injected mass density contributed by the
+    // current grain species
+    const double* initial_species_yield =
+        inject_pathway_props.grain_yields.data[grsp_i];
 
-    // opacity table
-    FortranView<const double**> opac_coef_table(opac_coef_table_data, gr_Size,
-                                                n_inj_pathways);
+    // table of moments for the initial size distribution
+    FortranView<const double**> SN_r0sp(
+        inject_pathway_props.size_moments.data[grsp_i], 3, n_inj_pathways);
+
+    // opacity coefficient table
+    FortranView<const double**> opac_coef_table(
+        inject_pathway_props.opacity_coef_table.data[grsp_i], gr_Size,
+        n_inj_pathways);
 
     // output
     FortranView<double**> kappa(kappa_data, gr_N[1], grid_dimensions[0]);
@@ -401,9 +407,6 @@ inline void calc_grain_size_increment_1d(
     const SpeciesMultiView<const gr_float> sp_densities,
     InternalDustPropBuf internal_dust_prop_buf) {
   const int n_pathways = inject_pathway_props->n_pathways;
-  const int n_log10Tdust_vals = static_cast<int>(
-      inject_pathway_props->log10Tdust_interp_props.dimension[0]);
-  const int n_opac_poly_coef = inject_pathway_props->n_opac_poly_coef;
 
   // Step 1: construct the size increment calculator
   SizeIncrementCalc size_incr_calculator(idx_range, itmask, my_chemistry,
@@ -411,47 +414,9 @@ inline void calc_grain_size_increment_1d(
 
   // to be filled with the indices of selected injection pathways
   int n_selected_inj_paths = size_incr_calculator.n_selected_inj_paths();
-  const int* selected_inj_path_idx_l =
-      size_incr_calculator.selected_inj_path_idx_l();
 
   // Step 2: Compute the output quantities for each individual species
-
-  // NOTE: gr_N and gr_Size are historical names
-  // -> they are pretty uninformative and should be changed!
-  int gr_N[2] = {n_opac_poly_coef, n_log10Tdust_vals};
-  int gr_Size = gr_N[0] * gr_N[1];
-
-  std::vector<double> repacked_yields(n_pathways);
-
-  std::vector<double> repacked_size_moments_data_(n_pathways * 3);
-  FortranView<double**> repacked_size_moments(
-      repacked_size_moments_data_.data(), 3, n_pathways);
-
-  std::vector<double> repacked_opac_table_data_(n_pathways * gr_Size);
-  FortranView<double**> repacked_opac_table(repacked_opac_table_data_.data(),
-                                            gr_Size, n_pathways);
-
-  // loop over grain species
   for (int grsp_i = 0; grsp_i < grain_species_info->n_species(); grsp_i++) {
-    // repack the selected injection pathways for the current grain species
-    FortranView<double**> orig_size_moments(
-        inject_pathway_props->size_moments.data[grsp_i], 3, n_pathways);
-    FortranView<double**> orig_opac_table(
-        inject_pathway_props->opacity_coef_table.data[grsp_i], gr_Size,
-        n_pathways);
-
-    for (int iSN = 0; iSN < n_selected_inj_paths; iSN++) {
-      int iSN0 = selected_inj_path_idx_l[iSN];
-      repacked_yields[iSN] =
-          inject_pathway_props->grain_yields.data[grsp_i][iSN0];
-      for (int idx = 0; idx < 3; idx++) {
-        repacked_size_moments(idx, iSN) = orig_size_moments(idx, iSN0);
-      }
-      for (int idx = 0; idx < gr_Size; idx++) {
-        repacked_opac_table(idx, iSN) = orig_opac_table(idx, iSN0);
-      }
-    }
-
     // now, actually calculate the size increment and subsequent quantities
     const GrainSpeciesInfoEntry& cur_grsp_info =
         grain_species_info->species_info()[grsp_i];
@@ -462,11 +427,10 @@ inline void calc_grain_size_increment_1d(
     size_incr_calculator.calc_props(
         my_chemistry->grain_growth, itmask, inject_pathway_props->n_pathways,
         my_fields->grid_dimension, idx_range, my_fields->density,
-        n_selected_inj_paths, grsp_density, repacked_yields.data(),
-        repacked_size_moments.data(), bulk_density,
+        n_selected_inj_paths, grsp_density, bulk_density,
         internal_dust_prop_buf.grain_sigma_per_gas_mass.data[grsp_i],
-        internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i], gr_N,
-        repacked_opac_table.data());
+        internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i], grsp_i,
+        *inject_pathway_props);
   }
 }
 

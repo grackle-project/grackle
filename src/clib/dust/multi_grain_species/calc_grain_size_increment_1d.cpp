@@ -92,14 +92,18 @@ SizeIncrementCalc::SizeIncrementCalc(IndexRange idx_range,
         max_ratio = std::fmax(cur_ratio, max_ratio);
       }
 
+      selected_inj_path_idx_l_[n_selected_inj_paths_] = count;
       if (max_ratio > threshold) {
-        selected_inj_path_idx_l_[n_selected_inj_paths_] = count;
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           SN_metal(i, n_selected_inj_paths_) =
               inj_path_metal_dens(i, idx_range.j, idx_range.k);
         }
-        n_selected_inj_paths_++;
+      } else {
+        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+          SN_metal(i, n_selected_inj_paths_) = 0.0;
+        }
       }
+      n_selected_inj_paths_++;
     }
   }
 }
