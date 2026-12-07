@@ -38,6 +38,37 @@ namespace GRIMPL_NAMESPACE_DECL {
 
 /// @brief calculates grain size increment & derived properties
 struct SizeIncrementCalc {
+  static constexpr int max_num_pathways = inj_model_input::N_Injection_Pathways;
+
+private:
+  /// Number of selected injection pathways
+  int n_selected_inj_paths_;
+
+  /// indices of the selected injection pathways (only the first
+  /// @ref n_selected_inj_paths_ values are meaningful)
+  int selected_inj_path_idx_l_[max_num_pathways];
+
+  /// Repacked selected injection pathway metal densities for the current
+  /// idx_range. This is a 2d array where the contiguous axis holds
+  /// ``grid_dimensions[0]`` elements and the other axis has space for
+  /// ``n_inj_pathways`` entries (in practice only the first
+  /// @ref n_selected_inj_paths_ indices along this axis are used).
+  std::vector<gr_float> repacked_inj_path_metal_densities_;
+
+public:
+  SizeIncrementCalc() = delete;
+
+  /// @brief Primary Constructor
+  SizeIncrementCalc(IndexRange idx_range, const gr_mask_type* itmask,
+                    const chemistry_data* my_chemistry,
+                    grackle_field_data* my_fields, int n_pathways);
+
+  int n_selected_inj_paths() const { return n_selected_inj_paths_; }
+
+  const int* selected_inj_path_idx_l() const {
+    return selected_inj_path_idx_l_;
+  }
+
   /// Calculates properties that are derived from the grain size increment
   /// for a single grain species.
   ///
@@ -55,12 +86,6 @@ struct SizeIncrementCalc {
   /// @param[in] n_selected_inj_paths Number of selected injection pathways
   /// @param[in] grain_species_density Pointer to the density field data for the
   ///     current grain species
-  /// @param[in] selected_inj_path_metal_densities Pointer to repacked selected
-  ///     injection pathway metal densities for the current @p idx_range. This
-  ///     is a 2d array where the contiguous axis holds @p grid_dimensions[0]
-  ///     elements and the other axis has space for @p n_inj_pathways entries
-  ///     (in practice only the first @p n_selected_inj_paths indices along this
-  ///     axis are used).
   /// @param[in] initial_species_yield Pointer to the array of values for the
   /// initial fraction of the injected mass density of a given grain species
   /// @param[in] initial_size_distribution_moments Pointer to the table of
@@ -93,7 +118,6 @@ struct SizeIncrementCalc {
                   const int* grid_dimensions, IndexRange idx_range,
                   const gr_float* density_data, int n_selected_inj_paths,
                   const gr_float* grain_species_density,
-                  gr_float* selected_inj_path_metal_densities,
                   const double* initial_species_yield,
                   const double* initial_size_distribution_moments,
                   double bulk_density, double* sigma_per_gas_mass,
@@ -108,8 +132,9 @@ struct SizeIncrementCalc {
     FortranView<const gr_float***> dsp(grain_species_density,
                                        grid_dimensions[0], grid_dimensions[1],
                                        grid_dimensions[2]);
-    FortranView<gr_float**> SN_metal(selected_inj_path_metal_densities,
-                                     grid_dimensions[0], n_inj_pathways);
+    FortranView<const gr_float**> SN_metal(
+        repacked_inj_path_metal_densities_.data(), grid_dimensions[0],
+        n_inj_pathways);
 
     // table
     FortranView<const double**> SN_r0sp(initial_size_distribution_moments, 3,
@@ -380,96 +405,14 @@ inline void calc_grain_size_increment_1d(
       inject_pathway_props->log10Tdust_interp_props.dimension[0]);
   const int n_opac_poly_coef = inject_pathway_props->n_opac_poly_coef;
 
-  SizeIncrementCalc size_incr_calculator;
-
-  // Step 1: Identify the set of pathways for which the max ratio b/t the
-  // pathway's metal density and the total metal density exceeds a threshold.
-  //
-  // -> the max ratio is taken along idx_range
-  // -> we repack the selected metal densities into a temporary buffer
-  //
-  // TODO: refactor calc_grain_size_increment_species_1d to directly accept the
-  // list of selected injection pathway indices so that we can skip the process
-  // of repacking.
-  // -> repacking is mostly done for historical reasons (i.e. this logic was
-  //    originally written in a Fortran dialect that didn't use pointers)
-  //
-  // TODO: for bitwise reproducibility, we should really be doing the same
-  // threshold checking within calc_grain_size_increment_species_1d.
-  // -> We want to ensure that a Grackle calculation **NEVER** gives
-  //    different results whether it process a bunch of zones or one zone at
-  //    a time.
-  // -> yes, for a low enough threshold, there won't be a physically meaningful
-  //    difference in the results, but we don't want Grackle to give slightly
-  //    different numbers based on how its called for a few reasons:
-  //    1. It can be EXTREMELY frustrating for someone trying to debug an error
-  //       in a simulation code.
-  //    2. It can be annoying for constructing automated Grackle tests
-  //    3. Slight differences in a calculation can be a fantasitc heuristic for
-  //       discovering memory errors and other bugs. But, that requires our
-  //       logic to provide bitwise reproducible results.
-
-  constexpr gr_float threshold = 0.01;
-  constexpr int max_num_pathways = inj_model_input::N_Injection_Pathways;
+  // Step 1: construct the size increment calculator
+  SizeIncrementCalc size_incr_calculator(idx_range, itmask, my_chemistry,
+                                         my_fields, n_pathways);
 
   // to be filled with the indices of selected injection pathways
-  int selected_inj_path_idx_l[max_num_pathways];
-
-  // loop avoids false-positives from clang-analyzer-core.uninitialized.Assign
-  // -> and if there is an error, it should trigger a segmentation fault (or
-  //    at least trigger a memory sanitizer error)
-  for (int i = 0; i < max_num_pathways; i++) {
-    selected_inj_path_idx_l[i] = 32767;
-  }
-
-  // to be updated with the number of selected injection pathways
-  int n_selected_inj_paths = 0;
-
-  // to be filled with the metal densities for the selected injection paths
-  std::vector<gr_float> repacked_inj_path_metal_densities(
-      my_fields->grid_dimension[0] * n_pathways);
-
-  // do the work
-  {
-    FortranView<gr_float**> SN_metal(repacked_inj_path_metal_densities.data(),
-                                     my_fields->grid_dimension[0],
-                                     inject_pathway_props->n_pathways);
-
-    FortranView<const gr_float***> metal(
-        const_cast<const gr_float*>(my_fields->metal_density),
-        my_fields->grid_dimension[0], my_fields->grid_dimension[1],
-        my_fields->grid_dimension[2]);
-
-    const gr_float* const* inject_pathway_metal_densities =
-        get_inject_pathway_metal_density(my_chemistry, my_fields);
-
-    // make arrays
-    for (int count = 0; count < n_pathways; count++) {
-      // when my_chemistry->multi_metals == 0, inj_path_metal_dens wraps
-      // the same pointer as `metal`
-
-      FortranView<const gr_float***> inj_path_metal_dens(
-          inject_pathway_metal_densities[count], my_fields->grid_dimension[0],
-          my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-
-      // calculate the max ratio between inj_path_metal_dens and metal
-      gr_float max_ratio = std::numeric_limits<gr_float>::lowest();
-      for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        gr_float cur_ratio = (inj_path_metal_dens(i, idx_range.j, idx_range.k) /
-                              metal(i, idx_range.j, idx_range.k));
-        max_ratio = std::fmax(cur_ratio, max_ratio);
-      }
-
-      if (max_ratio > threshold) {
-        selected_inj_path_idx_l[n_selected_inj_paths] = count;
-        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-          SN_metal(i, n_selected_inj_paths) =
-              inj_path_metal_dens(i, idx_range.j, idx_range.k);
-        }
-        n_selected_inj_paths++;
-      }
-    }
-  }
+  int n_selected_inj_paths = size_incr_calculator.n_selected_inj_paths();
+  const int* selected_inj_path_idx_l =
+      size_incr_calculator.selected_inj_path_idx_l();
 
   // Step 2: Compute the output quantities for each individual species
 
@@ -519,8 +462,7 @@ inline void calc_grain_size_increment_1d(
     size_incr_calculator.calc_props(
         my_chemistry->grain_growth, itmask, inject_pathway_props->n_pathways,
         my_fields->grid_dimension, idx_range, my_fields->density,
-        n_selected_inj_paths, grsp_density,
-        repacked_inj_path_metal_densities.data(), repacked_yields.data(),
+        n_selected_inj_paths, grsp_density, repacked_yields.data(),
         repacked_size_moments.data(), bulk_density,
         internal_dust_prop_buf.grain_sigma_per_gas_mass.data[grsp_i],
         internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i], gr_N,
