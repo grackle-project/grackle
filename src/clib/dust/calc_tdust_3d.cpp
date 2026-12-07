@@ -43,9 +43,6 @@ void calc_tdust_3d(
 
   const double mh_local_var = constants::mH_grflt;
 
-  // Set unit-related quantities
-  const double dom = internalu_calc_dom_(internalu);
-
   // Set CMB temperature
   const double zr = (gr_float)(1.)/(internalu.a_value*internalu.a_units) - (gr_float)(1.);
   const double trad = (gr_float)(2.73) * ((gr_float)(1.) + zr);
@@ -109,14 +106,6 @@ void calc_tdust_3d(
 
     LnTLinInterpBuf logTlininterp_buf =
       new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
-
-    InternalDustPropBuf internal_dust_prop_buf =
-      new_InternalDustPropBuf(
-        my_fields->grid_dimension[0],
-        GrainMetalInjectPathways_get_n_log10Tdust_vals(
-          my_rates->opaque_storage->inject_pathway_props
-        )
-      );
 
     // these next buffer variables hold values that are computed as side-effect
     // (we don't really care about them in the current context)
@@ -186,19 +175,6 @@ void calc_tdust_3d(
                               metallicity.data(), idx_range,
                               my_chemistry);
 
-      // Compute grain size increment
-
-      if (my_chemistry->dust_chemistry == 2) {
-
-        calc_grain_size_increment_1d (
-          dom, idx_range, itmask_metal.data(), my_chemistry,
-          my_rates->opaque_storage->grain_species_info,
-          my_rates->opaque_storage->inject_pathway_props,
-          my_fields, sp_densities, internal_dust_prop_buf
-        );
-
-      }
-
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         if(itmask_metal[i] != MASK_FALSE)  {
           // Calculate dust to gas ratio
@@ -260,8 +236,8 @@ void calc_tdust_3d(
           trad, tgas.data(), tdust, metallicity.data(), dust2gas.data(),
           nh.data(), gasgr_tdust.data(), itmask_metal.data(),
           internalu.coolunit, gasgr.data(), myisrf.data(), kappa_tot.data(),
-          my_chemistry, my_rates, idx_range, gas_grainsp_heatrate,
-          logTlininterp_buf, internal_dust_prop_buf, grain_kappa);
+          my_chemistry, my_rates, my_fields, sp_densities, idx_range,
+          gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
 
       // Copy slice values back to grid
 
@@ -304,7 +280,6 @@ void calc_tdust_3d(
     }
 
     drop_LnTLinInterpBuf(&logTlininterp_buf);
-    drop_InternalDustPropBuf(&internal_dust_prop_buf);
     drop_GrainSpeciesCollection(&grain_kappa);
     drop_GrainSpeciesCollection(&gas_grainsp_heatrate);
   }  // OMP_PRAGMA("omp parallel")

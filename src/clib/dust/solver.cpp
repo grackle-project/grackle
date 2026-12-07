@@ -368,8 +368,6 @@ void DustSolver::lookup_dust_rxn_rates1d(
 ///     (with some refactoring, this can probably be removed)
 /// @param[in,out] myisrf a scratch buffer that may be used to temporarily
 ///     record the interstellar radiation field
-/// @param[in,out] internal_dust_prop_buf Holds scratch-space for holding
-///     grain-specific information
 static void dust_related_props(
     gr_mask_type anydust, const double* tgas, const double* nH,
     const double* metallicity, const gr_mask_type* itmask,
@@ -380,20 +378,9 @@ static void dust_related_props(
     LnTLinInterpBuf logTlininterp_buf, double trad, double* dust2gas,
     View<double**> tdust, double* gasgr,
     GrainSpeciesCollection gas_grainsp_heatrate, double* kappa_tot,
-    GrainSpeciesCollection grain_kappa, double* gasgr_tdust, double* myisrf,
-    InternalDustPropBuf internal_dust_prop_buf) {
+    GrainSpeciesCollection grain_kappa, double* gasgr_tdust, double* myisrf) {
   // get relevant unit values
-  double dom = internalu_calc_dom_(internalu);
   double coolunit = internalu.coolunit;
-
-  // Compute grain size increment
-  if (my_chemistry->dust_chemistry == 2) {
-    grackle::impl::calc_grain_size_increment_1d(
-        dom, idx_range, itmask_metal, my_chemistry,
-        my_rates->opaque_storage->grain_species_info,
-        my_rates->opaque_storage->inject_pathway_props, my_fields, sp_densities,
-        internal_dust_prop_buf);
-  }
 
   // Calculate dust to gas ratio AND interstellar radiation field
   // -> an earlier version of this logic would store values @ indices
@@ -471,9 +458,9 @@ static void dust_related_props(
   if (anydust != MASK_FALSE) {
     calc_all_tdust_gasgr_1d(trad, tgas, tdust, metallicity, dust2gas, nH,
                             gasgr_tdust, itmask_metal, coolunit, gasgr, myisrf,
-                            kappa_tot, my_chemistry, my_rates, idx_range,
-                            gas_grainsp_heatrate, logTlininterp_buf,
-                            internal_dust_prop_buf, grain_kappa);
+                            kappa_tot, my_chemistry, my_rates, my_fields,
+                            sp_densities, idx_range, gas_grainsp_heatrate,
+                            logTlininterp_buf, grain_kappa);
   }
 }
 
@@ -565,7 +552,7 @@ void DustSolver::calc_Tdust_and_chem_contrib(
                      sp_densities, internalu, idx_range, logTlininterp_buf,
                      rad_T, dust2gas, tdust, gasgr.data(), gas_grainsp_heatrate,
                      kappa_tot.data(), grain_kappa, gasgr_tdust.data(),
-                     myisrf.data(), internal_dust_prop_buf);
+                     myisrf.data());
 
   // Add contributions from dust opacity to alpha_continuum, the continuum
   // linear absorption coefficient
