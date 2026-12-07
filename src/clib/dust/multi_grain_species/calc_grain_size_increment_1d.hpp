@@ -18,7 +18,7 @@
 // calc_grain_size_increment_1d function from FORTRAN to C++
 
 #include <cstdio>
-#include <limits>
+#include <span>
 #include <vector>
 
 #include "grackle.h"
@@ -51,9 +51,8 @@ private:
   /// Repacked selected injection pathway metal densities for the current
   /// idx_range. This is a 2d array where the contiguous axis holds
   /// ``grid_dimensions[0]`` elements and the other axis has space for
-  /// ``n_inj_pathways`` entries (in practice only the first
-  /// @ref n_selected_inj_paths_ indices along this axis are used).
-  std::vector<gr_float> repacked_inj_path_metal_densities_;
+  /// ``n_inj_pathways`` entries.
+  std::vector<gr_float> contig_inj_path_metal_densities_;
 
 public:
   SizeIncrementCalc() = delete;
@@ -62,12 +61,6 @@ public:
   SizeIncrementCalc(IndexRange idx_range, const gr_mask_type* itmask,
                     const chemistry_data* my_chemistry,
                     grackle_field_data* my_fields, int n_pathways);
-
-  int n_selected_inj_paths() const { return n_selected_inj_paths_; }
-
-  const int* selected_inj_path_idx_l() const {
-    return selected_inj_path_idx_l_;
-  }
 
   /// Calculates properties that are derived from the grain size increment
   /// for a single grain species.
@@ -83,7 +76,6 @@ public:
   ///     the computational grid
   /// @param[in] idx_range Specifies the current index-range
   /// @param[in] density_data Pointer to the density field data
-  /// @param[in] n_selected_inj_paths Number of selected injection pathways
   /// @param[in] grain_species_density Pointer to the density field data for the
   ///     current grain species
   /// @param[in] initial_species_yield Pointer to the array of values for the
@@ -113,11 +105,17 @@ public:
   /// needing to repack it.
   void calc_props(int igrgr, const gr_mask_type* itmask, int n_inj_pathways,
                   const int* grid_dimensions, IndexRange idx_range,
-                  const gr_float* density_data, int n_selected_inj_paths,
+                  const gr_float* density_data,
                   const gr_float* grain_species_density, double bulk_density,
                   double* sigma_per_gas_mass, double* kappa_data, int grsp_i,
                   const GrainMetalInjectPathways& inject_pathway_props) const {
-    int iSN;
+    // we use a std::span is so that we can make use of range-based for-loops
+    // -> in more detail, writing
+    //       `for (int iSN: selected_inj_path_idx_l) { /* ... */ }`
+    //    will set `iSN` equal to the first `n_selected_inj_paths_` entries of
+    //    `selected_inj_path_idx_l_`
+    std::span<const int> selected_inj_path_idx_l(selected_inj_path_idx_l_,
+                                                 n_selected_inj_paths_);
 
     const int n_log10Tdust_vals = static_cast<int>(
         inject_pathway_props.log10Tdust_interp_props.dimension[0]);
@@ -133,7 +131,7 @@ public:
                                        grid_dimensions[0], grid_dimensions[1],
                                        grid_dimensions[2]);
     FortranView<const gr_float**> SN_metal(
-        repacked_inj_path_metal_densities_.data(), grid_dimensions[0],
+        contig_inj_path_metal_densities_.data(), grid_dimensions[0],
         n_inj_pathways);
 
     // initial fractions of the injected mass density contributed by the
@@ -169,7 +167,7 @@ public:
         // Step 1: compute the total mass density of the current grain species
         //         that was injected (by summing the amounts injected by each
         //         injection pathway)
-        for (iSN = 0; iSN < n_selected_inj_paths; iSN++) {
+        for (int iSN : selected_inj_path_idx_l) {
           if (initial_species_yield[iSN] > 0.e0) {
             SN_dsp0[iSN] = initial_species_yield[iSN] * SN_metal(i, iSN);
           }
@@ -262,7 +260,7 @@ public:
           coef3 = 0.e0;
 
           // Loop over each injection pathway
-          for (iSN = 0; iSN < n_selected_inj_paths; iSN++) {
+          for (int iSN : selected_inj_path_idx_l) {
             if (initial_species_yield[iSN] > 0.e0) {
               // Calculate 4πζnⱼ/3 = ρⱼ/<r³>ⱼ
               // -> recall: that ζ is the mass density of a single grain of the
@@ -301,7 +299,7 @@ public:
 
         // Step 3: calculate number density (code_density / g)
 
-        for (iSN = 0; iSN < n_selected_inj_paths; iSN++) {
+        for (int iSN : selected_inj_path_idx_l) {
           if (initial_species_yield[iSN] > 0.e0) {
             SN_nsp0[iSN] = SN_dsp0[iSN] / (4.e0 * pi_local_var / 3.e0 *
                                            bulk_density * SN_r0sp(2, iSN));
@@ -313,7 +311,7 @@ public:
         // Step 4: calculate geometrical cross-section per unit gas mass
         // -> units of cm^2/g
         sigma_per_gas_mass[i] = 0.e0;
-        for (iSN = 0; iSN < n_selected_inj_paths; iSN++) {
+        for (int iSN : selected_inj_path_idx_l) {
           if (initial_species_yield[iSN] > 0.e0) {
             SN_sigma_per_gas_mass =
                 pi_local_var *
@@ -339,7 +337,7 @@ public:
         for (iTd = 0; iTd < (gr_N[1]); iTd++) {
           iTd0 = iTd * gr_N[0];
           kappa(iTd, i) = 0.e0;
-          for (iSN = 0; iSN < n_selected_inj_paths; iSN++) {
+          for (int iSN : selected_inj_path_idx_l) {
             if (initial_species_yield[iSN] > 0.e0) {
               SN_kpsp = 4.e0 * pi_local_var / 3.e0 * bulk_density *
                         (opac_coef_table(iTd0 + 3, iSN) +
@@ -412,9 +410,6 @@ inline void calc_grain_size_increment_1d(
   SizeIncrementCalc size_incr_calculator(idx_range, itmask, my_chemistry,
                                          my_fields, n_pathways);
 
-  // to be filled with the indices of selected injection pathways
-  int n_selected_inj_paths = size_incr_calculator.n_selected_inj_paths();
-
   // Step 2: Compute the output quantities for each individual species
   for (int grsp_i = 0; grsp_i < grain_species_info->n_species(); grsp_i++) {
     // now, actually calculate the size increment and subsequent quantities
@@ -426,8 +421,8 @@ inline void calc_grain_size_increment_1d(
 
     size_incr_calculator.calc_props(
         my_chemistry->grain_growth, itmask, inject_pathway_props->n_pathways,
-        my_fields->grid_dimension, idx_range, my_fields->density,
-        n_selected_inj_paths, grsp_density, bulk_density,
+        my_fields->grid_dimension, idx_range, my_fields->density, grsp_density,
+        bulk_density,
         internal_dust_prop_buf.grain_sigma_per_gas_mass.data[grsp_i],
         internal_dust_prop_buf.grain_dyntab_kappa.data[grsp_i], grsp_i,
         *inject_pathway_props);

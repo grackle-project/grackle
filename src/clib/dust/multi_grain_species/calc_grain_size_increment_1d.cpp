@@ -59,12 +59,12 @@ SizeIncrementCalc::SizeIncrementCalc(IndexRange idx_range,
   n_selected_inj_paths_ = 0;
 
   // to be filled with the metal densities for the selected injection paths
-  repacked_inj_path_metal_densities_.resize(my_fields->grid_dimension[0] *
-                                            n_pathways);
+  contig_inj_path_metal_densities_.resize(my_fields->grid_dimension[0] *
+                                          n_pathways);
 
   // do the work
   {
-    FortranView<gr_float**> SN_metal(repacked_inj_path_metal_densities_.data(),
+    FortranView<gr_float**> SN_metal(contig_inj_path_metal_densities_.data(),
                                      my_fields->grid_dimension[0], n_pathways);
 
     FortranView<const gr_float***> metal(
@@ -90,20 +90,13 @@ SizeIncrementCalc::SizeIncrementCalc(IndexRange idx_range,
         gr_float cur_ratio = (inj_path_metal_dens(i, idx_range.j, idx_range.k) /
                               metal(i, idx_range.j, idx_range.k));
         max_ratio = std::fmax(cur_ratio, max_ratio);
+        SN_metal(i, count) = inj_path_metal_dens(i, idx_range.j, idx_range.k);
       }
 
-      selected_inj_path_idx_l_[n_selected_inj_paths_] = count;
       if (max_ratio > threshold) {
-        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-          SN_metal(i, n_selected_inj_paths_) =
-              inj_path_metal_dens(i, idx_range.j, idx_range.k);
-        }
-      } else {
-        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-          SN_metal(i, n_selected_inj_paths_) = 0.0;
-        }
+        selected_inj_path_idx_l_[n_selected_inj_paths_] = count;
+        n_selected_inj_paths_++;
       }
-      n_selected_inj_paths_++;
     }
   }
 }
