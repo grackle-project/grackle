@@ -240,6 +240,60 @@ public:
     });
   }
 
+  /// Calculate all dust temperature(s) and the gas to grain heat
+  /// transfer rate(s) (the latter is commonly called gasgr)
+  ///
+  /// @note
+  /// In the near future, we'll probably refactor so that this function is no
+  /// longer necessary
+  ///
+  /// @param[in]  tgas 1D array to hold the computed gas temperatures
+  /// @param[out] tdust 2D view to hold the computed dust temperatures.
+  ///     The value of `tdust.extent(0)` depends on configuration:
+  ///     - for a single-species dust-model this is `1`
+  ///     - for a multi-grain species dust-model, this is the number of
+  ///     different
+  ///       dust temperatures that are computed per cell
+  /// @param[in]  metallicity 1D array to hold the computed metallicity
+  /// @param[in]  dust2gas Holds the pre-computed dust-to-gas ratio at each
+  ///     location in the index range. In other words, this holds the dust mass
+  ///     per unit gas mass (only used in certain configuration)
+  /// @param[in]  nh 1D array of hydrogen number densities
+  /// @param[in]  gasgr_tdust Array of gas-grain dust temperatures
+  /// @param[in]  itmask_metal Mask array indicating presence of metals
+  /// @param[in]  internalu Specifies Grackle's internal unit-system
+  /// @param[out] gasgr Array of gas-grain heat transfer rates
+  /// @param[in]  myisrf Array of interstellar radiation field strengths
+  /// @param[out] kptot Array of total grain opacities
+  /// @param[in]  my_chemistry Pointer to chemistry data structure
+  /// @param[in]  my_rates Pointer to chemistry data storage structure
+  /// @param[in] my_fields Specifies the field data.
+  /// @param[in] sp_densities Specifies the densities of the various species
+  ///     that Grackle evolves (if any) in a format that allows the values to be
+  ///     accessed with the index lookup table. Wherever possible, data should
+  ///     be be accessed through this argument, rather than with @p my_fields
+  /// @param[in]  idx_range Specifies the current index-range
+  /// @param[in]  gas_grainsp_heatrate Gas-grain species heat rate collection
+  /// @param[in]  logTlininterp_buf Scratch space used to temporarily hold
+  /// values
+  ///     for each location in @p idx_range .
+  /// @param[out]  grain_kappa Grain species opacity collection
+  ///
+  /// @par History
+  /// modified: January, 2026 by Christopher Bignamini & Matthew Abruzzo; C++
+  /// port
+  void calc_all_tdust_gasgr_1d(
+      const double* tgas, View<double**> tdust, const double* metallicity,
+      const double* dust2gas, const double* nh, double* gasgr_tdust,
+      const gr_mask_type* itmask_metal, InternalGrUnits internalu,
+      double* gasgr, const double* myisrf, double* kptot,
+      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+      const grackle_field_data* my_fields,
+      SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
+      GrainSpeciesCollection gas_grainsp_heatrate,
+      LnTLinInterpBuf logTlininterp_buf,
+      GrainSpeciesCollection grain_kappa) const;
+
   /// @brief compute Tdust and other dust contributions to the chemistry network
   ///
   /// This is intended to be the main entry-point for the dust model.
