@@ -23,7 +23,6 @@
 #include "full_rxn_rate_buf.hpp"
 #include "support/index_helper.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
-#include "inject_model/misc.hpp"
 #include "internal_types.hpp"
 #include "internal_units.hpp"
 #include "lookup_cool_rates1d.hpp"
@@ -37,7 +36,7 @@
 #include "visitor/common.hpp"
 #include "visitor/memory.hpp"
 
-#include "ceiling_species.hpp"
+#include "enforce_species_floor.hpp"
 #include "rate_timestep_g.hpp"
 #include "cool1d_multi_g.hpp"
 #include "scale_fields.hpp"
@@ -528,7 +527,7 @@ static inline void coupled_rt_modify_itmask_(
   grackle_field_data* my_fields
 )
 {
-  FortranView<const gr_float***> kphHI(my_fields->RT_HI_ionization_rate,
+  FortranView<const gr_float***> kphHI(my_fields->HI_ionization_rate,
                                                my_fields->grid_dimension[0],
                                                my_fields->grid_dimension[1],
                                                my_fields->grid_dimension[2]);
@@ -536,8 +535,7 @@ static inline void coupled_rt_modify_itmask_(
   // adjust iteration mask if the caller indicates that they're using
   // Grackle in a coupled radiative-transfer/chemistry-energy calculation
   // (that has intermediate steps)
-  if (my_chemistry->use_radiative_transfer == 1 &&
-      my_chemistry->radiative_transfer_coupled_rate_solver == 1)  {
+  if (my_chemistry->radiative_transfer_coupled_rate_solver == 1)  {
     // we only define behavior for radiative_transfer_intermediate_step
     // values of 0 or 1
 
@@ -605,11 +603,6 @@ struct SpeciesRateSolverScratchBuf {
   /// buffer specifying how the Newton-Raphson scheme handles energy evolution
   int* imp_eng;
 
-  // buffers in the following data structure are used to temporarily hold
-  // the evolved density of various species as we evolve over a subcycle
-  // (currently only used by step_rate_g)
-  grackle::impl::SpeciesCollection species_tmpdens;
-
   /// buffers in the following data structure are used to temporarily hold
   /// all reaction rates
   FullRxnRateBuf rxn_rate_buf;
@@ -626,7 +619,8 @@ struct SpeciesRateSolverScratchBuf {
 template <class BinaryVisitor>
 void visit_member_pair(SpeciesRateSolverScratchBuf& obj0,
                        SpeciesRateSolverScratchBuf& obj1,
-                       BinaryVisitor f) {
+                       BinaryVisitor f,
+                       bool managing_memory = false) {
   namespace vis = ::grackle::impl::visitor;
 
   vis::begin_visit("SpeciesRateSolverScratchBuf", f);
@@ -638,9 +632,6 @@ void visit_member_pair(SpeciesRateSolverScratchBuf& obj0,
   f(VIS_MEMBER_NAME("itmask_gs"), obj0.itmask_gs, obj1.itmask_gs, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("itmask_nr"), obj0.itmask_nr, obj1.itmask_nr, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("imp_eng"), obj0.imp_eng, obj1.imp_eng, vis::idx_range_len_multiple(1));
-
-  vis::previsit_struct_member(VIS_MEMBER_NAME("species_tmpdens"), f);
-  visit_member_pair(obj0.species_tmpdens, obj1.species_tmpdens, f);
 
   vis::previsit_struct_member(VIS_MEMBER_NAME("rxn_rate_buf"), f);
   visit_member_pair(obj0.rxn_rate_buf, obj1.rxn_rate_buf, f);
@@ -719,17 +710,6 @@ int solve_rate_cool(
     (double)(my_chemistry->NumberOfTemperatureBins-1 )
   );
 
-  // Convert densities from comoving to proper
-
-  if (internalu.extfields_in_comoving == 1)  {
-    gr_float factor = (gr_float)(std::pow(internalu.a_value,(-3)) );
-    grackle::impl::scale_fields(
-        factor, my_chemistry, my_fields,
-        grackle::impl::get_n_inject_pathway_density_ptrs(my_rates));
-  }
-
-  grackle::impl::ceiling_species(my_chemistry, my_fields);
-
   const IndexHelper idx_helper = build_index_helper_(my_fields);
 
   OMP_PRAGMA("omp parallel")
@@ -748,6 +728,14 @@ int solve_rate_cool(
 
     grackle::impl::CoolHeatScratchBuf coolingheating_buf =
       grackle::impl::new_CoolHeatScratchBuf(my_fields->grid_dimension[0]);
+
+    // buffers in the following data structure are used to temporarily hold
+    // the evolved density of various species as we evolve over a subcycle
+    // - currently only used by step_rate_gauss_seidel
+    // - this can't be part of SpeciesRateSolverScratchBuf because we depend on
+    //   allocating all memory in a single buffer (which currently doesn't work)
+    SpeciesCollection species_tmpdens =
+      new_SpeciesCollection(my_fields->grid_dimension[0]);
 
     // at the time of writing, the following scratch buffer is **ONLY** used
     // within lookup_cool_rates1d. In the future, we should really work on
@@ -822,6 +810,18 @@ int solve_rate_cool(
 
       SpeciesMultiView<gr_float> sp_densities
           = field_adaptor_mgr.get_species_data(idx_range);
+
+      // Convert densities from comoving to proper
+      if (internalu.extfields_in_comoving == 1)  {
+        gr_float factor = (gr_float)(std::pow(internalu.a_value,(-3)) );
+        scale_fields(factor, idx_range, my_chemistry, my_fields, sp_densities, 
+                     my_rates);
+      }
+
+
+      // enforce the species floor on the index range
+      enforce_species_floor(my_chemistry, my_fields, idx_range, sp_densities,
+          my_rates->opaque_storage->sp_kind_map);
 
       // `tolerance = 1.0e-06_DKIND * dt` was some commented logic in the
       // original fortran subroutine in this location
@@ -1007,11 +1007,13 @@ int solve_rate_cool(
           // Solve rate equations with one linearly implicit Gauss-Seidel
           // sweep of a backward Euler method (for all cells specified by
           // itmask_gs)
-          grackle::impl::step_rate_gauss_seidel(
+          step_rate_gauss_seidel(
             dtit.data(), idx_range, anydust, rhoH.data(),
             spsolvbuf.dedot_prev, spsolvbuf.HIdot_prev, spsolvbuf.itmask_gs,
-            itmask_metal.data(), my_chemistry, my_fields,
-            spsolvbuf.species_tmpdens, spsolvbuf.rxn_rate_buf
+            itmask_metal.data(), my_chemistry, my_fields, sp_densities,
+            species_tmpdens, spsolvbuf.rxn_rate_buf,
+            my_rates->opaque_storage->sp_kind_map,
+            *my_rates->opaque_storage->step_gs_dens_updater
           );
 
           // Solve rate equations with one linearly implicit Gauss-Seidel
@@ -1023,8 +1025,9 @@ int solve_rate_cool(
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
-            my_fields, *my_uvb_rates, internalu, grain_temperatures,
-            logTlininterp_buf, coolingheating_buf, spsolvbuf.chemheatrates_buf
+            my_fields, sp_densities, *my_uvb_rates, internalu,
+            grain_temperatures, logTlininterp_buf, coolingheating_buf,
+            spsolvbuf.chemheatrates_buf
           );
 
         }
@@ -1076,11 +1079,32 @@ int solve_rate_cool(
         }  // OMP_PRAGMA_CRITICAL
       }
 
-      if (iter > my_chemistry->max_iterations/2) { // WARNING_MESSAGE
-        OMP_PRAGMA_CRITICAL
-        {
-          eprintf("MULTI_COOL iter,j_0based,k_0based = %d %d %d\n",
-                  iter, idx_range.j, idx_range.k);
+      // perform some cleanup if we are exitting after success
+      if (iter <= my_chemistry->max_iterations ||
+          my_chemistry->exit_after_iterations_exceeded == 0) {
+
+        if (iter > my_chemistry->max_iterations/2) { // WARNING_MESSAGE
+          OMP_PRAGMA_CRITICAL
+          {
+            eprintf("MULTI_COOL iter,j_0based,k_0based = %d %d %d\n",
+                    iter, idx_range.j, idx_range.k);
+          }
+        }
+
+        // Convert densities back to comoving from proper
+        if (internalu.extfields_in_comoving == 1)  {
+          gr_float factor = (gr_float)(std::pow(internalu.a_value,3) );
+          scale_fields(factor, idx_range, my_chemistry, my_fields, sp_densities, 
+                       my_rates);
+        }
+
+        // Correct the species to ensure conservation of species densities
+        // (e.g. Hydrogen, Helium) and conservation of 0 net charge
+        if (my_chemistry->primordial_chemistry > 0)  {
+          make_consistent(idx_range, dom, my_chemistry,
+                          my_rates->opaque_storage->inject_pathway_props,
+                          my_fields, sp_densities);
+
         }
       }
 
@@ -1090,36 +1114,12 @@ int solve_rate_cool(
     grackle::impl::drop_GrainSpeciesCollection(&grain_temperatures);
     grackle::impl::drop_LnTLinInterpBuf(&logTlininterp_buf);
     grackle::impl::drop_CoolHeatScratchBuf(&coolingheating_buf);
+    drop_SpeciesCollection(&species_tmpdens);
     grackle::impl::drop_InternalDustPropBuf(&internal_dust_prop_scratch_buf);
 
     grackle::impl::drop_SpeciesRateSolverScratchBuf(&spsolvbuf);
 
   }  // OMP_PRAGMA("omp parallel")
-
-  // If an error has been produced, return now.
-
-  if (ierr != GR_SUCCESS)  {
-    return ierr;
-  }
-
-  // Convert densities back to comoving from proper
-
-  if (internalu.extfields_in_comoving == 1)  {
-    gr_float factor = (gr_float)(std::pow(internalu.a_value,3) );
-    grackle::impl::scale_fields(
-        factor, my_chemistry, my_fields,
-        grackle::impl::get_n_inject_pathway_density_ptrs(my_rates));
-  }
-
-  if (my_chemistry->primordial_chemistry > 0)  {
-
-    // Correct the species to ensure consistency (i.e. type conservation)
-
-    grackle::impl::make_consistent(
-        dom, my_chemistry,
-        my_rates->opaque_storage->inject_pathway_props, my_fields);
-
-  }
 
   return ierr;
 }

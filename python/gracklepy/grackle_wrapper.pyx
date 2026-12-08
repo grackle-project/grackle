@@ -202,6 +202,29 @@ cdef class chemistry_data:
             f"'{type(self).__name__}' object has no attribute '{name}'"
         )
 
+    def _inj_path_field_names(self) -> list[str]:
+        """Return the expected inject path field names for current configuration
+        """
+
+        # as we make more field names accessible through this machinery,
+        # we can factor out the following function into a helper method where
+        # category is the argument
+        cdef int64_t category = GR_FIELD_CAT_INJ_PATHWAY
+        # get number of fields
+        cdef int64_t n
+        cdef int ret = gr_get_field_id(&self.rates, category, NULL, &n)
+        if ret != GR_SUCCESS:
+            raise RuntimeError("unable to query number of inject path fields")
+
+        out = []
+        cdef char* str_tmp = NULL
+        for i in range(n):
+            ret = gr_get_field_name(&self.rates, category, i, &str_tmp)
+            if ret != GR_SUCCESS:
+                raise RuntimeError(f"inj path field query failed for {i=}")
+            out.append(str_tmp.decode('UTF-8'))
+        return out
+
     def _experimental_nuclide_gas_inj_path_yields(
         self
     ) -> MappingProxyType[str, np.ndarray]:
@@ -789,22 +812,22 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
     my_fields.temperature_floor = get_field(fc, "temperature_floor")
 
     my_fields.RT_heating_rate = get_field(fc, "RT_heating_rate")
-    my_fields.RT_HI_ionization_rate = get_field(fc, "RT_HI_ionization_rate")
-    my_fields.RT_HeI_ionization_rate = get_field(fc, "RT_HeI_ionization_rate")
-    my_fields.RT_HeII_ionization_rate = get_field(fc, "RT_HeII_ionization_rate")
-    my_fields.RT_H2_dissociation_rate = get_field(fc, "RT_H2_dissociation_rate")
 
-    my_fields.RT_HDI_dissociation_rate = get_field(fc, "RT_HDI_dissociation_rate")
-
-    my_fields.RT_CI_ionization_rate = get_field(fc, "RT_CI_ionization_rate")
-    my_fields.RT_OI_ionization_rate = get_field(fc, "RT_OI_ionization_rate")
-
-    my_fields.RT_CO_dissociation_rate = get_field(fc, "RT_CO_dissociation_rate")
-    my_fields.RT_OH_dissociation_rate = get_field(fc, "RT_OH_dissociation_rate")
-    my_fields.RT_H2O_dissociation_rate = get_field(fc, "RT_H2O_dissociation_rate")
+    my_fields.HI_ionization_rate = get_field(fc, "HI_ionization_rate")
+    my_fields.HeII_ionization_rate = get_field(fc, "HeII_ionization_rate")
+    my_fields.HeI_ionization_rate = get_field(fc, "HeI_ionization_rate")
+    my_fields.HM_detachment_rate = get_field(fc, "HM_detachment_rate")
+    my_fields.H2II_dissociation_rate = get_field(fc, "H2II_dissociation_rate")
+    my_fields.H2I_ionization_rate = get_field(fc, "H2I_ionization_rate")
+    my_fields.H2II_dissociative_ionization_rate = get_field(fc, "H2II_dissociative_ionization_rate")
+    my_fields.H2I_dissociation_rate = get_field(fc, "H2I_dissociation_rate")
+    my_fields.CI_ionization_rate = get_field(fc, "CI_ionization_rate")
+    my_fields.OI_ionization_rate = get_field(fc, "OI_ionization_rate")
+    my_fields.COI_dissociation_rate = get_field(fc, "COI_dissociation_rate")
+    my_fields.OHI_dissociation_rate = get_field(fc, "OHI_dissociation_rate")
+    my_fields.H2OI_dissociation_rate = get_field(fc, "H2OI_dissociation_rate")
 
     my_fields.H2_self_shielding_length = get_field(fc, "H2_self_shielding_length")
-    my_fields.H2_custom_shielding_factor = get_field(fc, "H2_custom_shielding_factor")
     my_fields.isrf_habing = get_field(fc, "isrf_habing")
 
     my_fields.SiM_dust_temperature = get_field(fc, "SiM_dust_temperature")

@@ -89,17 +89,23 @@ add_library(Grackle_Grackle
   api/calculate_cooling_time.cpp
   api/calculate_dust_temperature.cpp
   api/calculate_T_related.cpp
+  api/field_id.cpp
   api/set_default_chemistry_parameters.cpp
   api/solve_chemistry.cpp
   api/units.cpp
-  ceiling_species.hpp
+  chem_model/chemsp_props.cpp chem_model/chemsp_props.hpp
+  chem_model/counter.hpp
   chem_model/nuclide_model.cpp chem_model/nuclide_model.hpp
+  chem_model/parse.cpp chem_model/parse.hpp
+  chem_model/rxn_eqn_props.cpp chem_model/rxn_eqn_props.hpp
+  chem_model/species_builder.cpp chem_model/species_builder.hpp
+  chem_model/species.cpp chem_model/species.hpp
   cie_thin_cooling_rate_tables.hpp
   collisional_rate_props.cpp collisional_rate_props.hpp
   cool1d_multi_g.cpp cool1d_multi_g.hpp
   cool_multi_time.cpp cool_multi_time.hpp
   dust/calc_all_tdust_gasgr_1d.cpp dust/calc_all_tdust_gasgr_1d.hpp
-  dust/calc_tdust_1d.cpp dust/calc_tdust_1d.hpp
+  dust/calc_tdust_1d.hpp
   dust/calc_tdust_3d.cpp dust/calc_tdust_3d.hpp
   dust/gas_heat_cool.hpp
   dust/grain_species_info.cpp dust/grain_species_info.hpp
@@ -111,6 +117,7 @@ add_library(Grackle_Grackle
   dust/passive/analytic_opac.hpp
   dust/solver.cpp dust/solver.hpp
   dynamic_api.cpp
+  enforce_species_floor.hpp
   field_adaptor.hpp
   full_rxn_rate_buf.hpp
   gas_props.hpp
@@ -132,7 +139,8 @@ add_library(Grackle_Grackle
   mask.hpp
   math/gaussj.cpp math/gaussj.hpp
   math/integrate.hpp
-  math/solve_cubic_equation.cpp math/solve_cubic_equation.hpp
+  math/solve_eqn.cpp math/solve_eqn.hpp
+  math/misc.hpp
   opaque_storage.cpp opaque_storage.hpp
   phys_constants.hpp
   ratequery.cpp ratequery.hpp
@@ -141,14 +149,18 @@ add_library(Grackle_Grackle
   scale_fields.cpp scale_fields.hpp
   self_shielding_err_check.hpp
   solve_rate_cool.cpp solve_rate_cool.hpp
-  step_rate_gauss_seidel.hpp
+  step_rate_gauss_seidel.cpp step_rate_gauss_seidel.hpp
   step_rate_newton_raphson.hpp
   support/config.hpp
+  support/error.cpp support/error.hpp
+  support/error_detail.hpp
+  support/formatf.cpp support/formatf.hpp
   support/FrozenKeyIdxBiMap.hpp
   support/FrozenKeyIdxBiMap_detail.hpp
   support/fnv1a_hash.hpp
   support/h5io.cpp support/h5io.hpp
   support/index_helper.hpp
+  support/inplace_vector.hpp
   support/PartMap.hpp
   support/status_reporting.cpp support/status_reporting.hpp
   support/View.hpp
