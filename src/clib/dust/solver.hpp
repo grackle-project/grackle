@@ -446,7 +446,15 @@ public:
       chemistry_data_storage* my_rates, grackle_field_data* my_fields,
       const SpeciesMultiView<const gr_float> sp_densities,
       InternalGrUnits internalu, IndexRange idx_range,
-      LnTLinInterpBuf logTlininterp_buf) const;
+      LnTLinInterpBuf logTlininterp_buf) const {
+    visit_([&](const auto& s) -> void {
+      s.calc_Tdust_and_chem_contrib(
+          edot, alpha_continuum, rxn_rate_buf, dust2gas, tdust, tgas, rhoH,
+          nelec_times_mH, metallicity, itmask, itmask_metal, my_chemistry,
+          my_rates, my_fields, sp_densities, internalu, idx_range,
+          logTlininterp_buf);
+    });
+  }
 };
 
 }  // namespace GRIMPL_NAMESPACE_DECL

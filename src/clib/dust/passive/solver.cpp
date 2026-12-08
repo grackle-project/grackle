@@ -11,6 +11,8 @@
 //===----------------------------------------------------------------------===//
 
 #include "dust/calc_tdust_1d.hpp"
+#include "dust/common/misc.hpp"
+#include "dust/gas_heat_cool.hpp"
 #include "dust/passive/solver.hpp"
 #include "dust/passive/analytic_opac.hpp"
 
@@ -18,6 +20,40 @@ namespace GRIMPL_NAMESPACE_DECL {
 namespace dust::passive {
 
 Solver::Solver() = default;
+
+/// Calculate the dust-to-gas ratio for the passive/classic dust model
+///
+/// @param[in] metallicity 1d array of metallicities
+/// @param[in] itmask The iteration-mask of the @p idx_range
+/// @param[in] my_chemistry holds a number of configuration parameters.
+/// @param[in] my_fields Specifies the field data.
+/// @param[in] idx_range Specifies the current index-range
+/// @param[out] dust2gas output buffer
+static void fill_dust2gas_passive(const double* metallicity,
+                                  const gr_mask_type* itmask,
+                                  const chemistry_data& my_chemistry,
+                                  const grackle_field_data& my_fields,
+                                  IndexRange idx_range, double* dust2gas) {
+  if (my_chemistry.use_dust_density_field == 1) {
+    FortranView<const gr_float***> d(
+        my_fields.density, my_fields.grid_dimension[0],
+        my_fields.grid_dimension[1], my_fields.grid_dimension[2]);
+    FortranView<const gr_float***> dust(
+        my_fields.dust_density, my_fields.grid_dimension[0],
+        my_fields.grid_dimension[1], my_fields.grid_dimension[2]);
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+      if (itmask[i] != MASK_FALSE) {
+        // it may be faster to remove this branching
+        dust2gas[i] =
+            dust(i, idx_range.j, idx_range.k) / d(i, idx_range.j, idx_range.k);
+      }
+    }
+  } else {
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+      dust2gas[i] = my_chemistry.local_dust_to_gas_ratio * metallicity[i];
+    }
+  }
+}
 
 void Solver::lookup_dust_rxn_rates1d(
     IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
@@ -132,6 +168,98 @@ void Solver::calc_all_tdust_gasgr_1d(
   calc_tdust_1d(tdust.contig1d_ptr(0), tgas, nh, gasgr_tdust, mygisrf.data(),
                 myisrf, itmask_metal, trad, buf_len, kptot, idx_range,
                 calculator);
+}
+
+void Solver::calc_Tdust_and_chem_contrib(
+    double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
+    double* dust2gas, View<double**> tdust, const double* tgas,
+    const double* rhoH, const double* nelec_times_mH, const double* metallicity,
+    const gr_mask_type* itmask, const gr_mask_type* itmask_metal,
+    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+    grackle_field_data* my_fields,
+    const SpeciesMultiView<const gr_float> sp_densities,
+    InternalGrUnits internalu, IndexRange idx_range,
+    LnTLinInterpBuf logTlininterp_buf) const {
+  const double dom = internalu_calc_dom_(internalu);
+  const double dom_inv = 1. / dom;
+
+  // a scratch buffer (with some refactoring, this can probably be removed)
+  std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
+
+  // holds values of the interstellar radiation field
+  std::vector<double> myisrf(my_fields->grid_dimension[0]);
+  fill_isrf_buf(*my_chemistry, *my_fields, idx_range, myisrf.data());
+
+  FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
+                             my_fields->grid_dimension[1],
+                             my_fields->grid_dimension[2]);
+
+  // 1d array of Hydrogen number densities
+  // TODO(gold-standard): get rid of this buffer
+  // -> accessing this buffer vs recomputing the value each time has a very
+  //    small impact on rruntime
+  // -> Getting rid of the buffer reduces cache complexity and simplifies logic
+  //    (in fact, its plausible that getting rid of this could speed things up)
+  std::vector<double> nH(my_fields->grid_dimension[0]);
+  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+    if (itmask[i] != MASK_FALSE) {
+      nH[i] = rhoH[i] * dom;
+    }
+  }
+
+  // declare unused dummy variables
+  GrainSpeciesCollection grain_sigma_per_gas_mass;
+  GrainSpeciesCollection grain_kappa;
+  GrainSpeciesCollection gas_grainsp_heatrate;
+
+  // opacity coefficient for the dust
+  std::vector<double> kappa_tot(my_fields->grid_dimension[0]);
+  // holds the gas/dust heat transfer rates
+  std::vector<double> gasgr(my_fields->grid_dimension[0]);
+
+  // the use `itmask` over `itmask_metal` is currently required by
+  // Photo-electric heating
+  fill_dust2gas_passive(metallicity, itmask, *my_chemistry, *my_fields,
+                        idx_range, dust2gas);
+
+  // compute dust temperature and cooling due to dust
+  calc_all_tdust_gasgr_1d(
+      tgas, tdust, metallicity, dust2gas, nH.data(), gasgr_tdust.data(),
+      itmask_metal, internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
+      my_chemistry, my_rates, my_fields, sp_densities, idx_range,
+      gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
+
+  // this is the place where we would add dust opacity to alpha_continuum,
+  // the continuum linear absorption coefficient
+  // -> we explicitly don't add opacity in this solver. When Gen Chiaki was
+  //    initially added the ability to add dust opacity for his
+  //    multi-grain-species he added a comment regarding this mode:
+  //    "dust opacity is overestimated at Td > 50 K. We better not include
+  //    dust opacity."
+  // -> if we do decide to add dust opacity to alpha_continuum in the future,
+  //    we should be sure to double-check whether the opacity needs to be
+  //    multiplied by the gas mass density or dust mass density
+
+  // add edot contributions
+  if (edot != nullptr) {
+    // in the near future, we're probably going to hoist the relevant loop
+    // out of the following function and place it right here
+    dust_gas_edot::update_edot_dust_cooling_rate(
+        edot, tgas, tdust, dust2gas, rhoH, itmask_metal, my_chemistry,
+        idx_range, d, gasgr.data(), gas_grainsp_heatrate);
+
+    dust_gas_edot::update_edot_dustsp_indepenent_rates(
+        edot, dust2gas, tgas, rhoH, nelec_times_mH, itmask, my_chemistry,
+        my_rates, idx_range, logTlininterp_buf, dom_inv, myisrf.data());
+  }
+
+  // try to compute chemical reaction rates (namely H2-formation on dust)
+  if (rxn_rate_buf != nullptr) {
+    lookup_dust_rxn_rates1d(idx_range, tdust, dust2gas, dom, itmask_metal,
+                            my_chemistry, my_rates, my_fields, sp_densities,
+                            logTlininterp_buf, *rxn_rate_buf,
+                            grain_sigma_per_gas_mass);
+  }
 }
 
 }  // namespace dust::passive
