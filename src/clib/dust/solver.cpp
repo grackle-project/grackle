@@ -56,88 +56,78 @@ Expected<DustSolver, Error> DustSolver::create(
   }
 }
 
-/// Calculate various dust related properties
+/// Calculate the dust-to-gas ratio for the passive/classic dust model
 ///
-/// @param[in] anydust Whether dust chemistry is enabled
 /// @param[in] metallicity 1d array of metallicities
-/// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
-///     for this calculation.
-/// @param[in] itmask_metal Specifies the metal/dust-specific iteration-mask of
-///     the @p idx_range for this calculation.
+/// @param[in] itmask The iteration-mask of the @p idx_range
 /// @param[in] my_chemistry holds a number of configuration parameters.
+/// @param[in] my_fields Specifies the field data.
+/// @param[in] idx_range Specifies the current index-range
+/// @param[out] dust2gas output buffer
+static void fill_dust2gas_passive(const double* metallicity,
+                                  const gr_mask_type* itmask,
+                                  const chemistry_data& my_chemistry,
+                                  const grackle_field_data& my_fields,
+                                  IndexRange idx_range, double* dust2gas) {
+  if (my_chemistry.use_dust_density_field == 1) {
+    FortranView<const gr_float***> d(
+        my_fields.density, my_fields.grid_dimension[0],
+        my_fields.grid_dimension[1], my_fields.grid_dimension[2]);
+    FortranView<const gr_float***> dust(
+        my_fields.dust_density, my_fields.grid_dimension[0],
+        my_fields.grid_dimension[1], my_fields.grid_dimension[2]);
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+      if (itmask[i] != MASK_FALSE) {
+        // it may be faster to remove this branching
+        dust2gas[i] =
+            dust(i, idx_range.j, idx_range.k) / d(i, idx_range.j, idx_range.k);
+      }
+    }
+  } else {
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+      dust2gas[i] = my_chemistry.local_dust_to_gas_ratio * metallicity[i];
+    }
+  }
+}
+
+/// Calculate the dust-to-gas ratio for the chiaki multi-species dust model
+///
 /// @param[in] my_rates Holds assorted rate data and other internal
 ///     configuration info.
 /// @param[in] my_fields Specifies the field data.
 /// @param[in] sp_densities Specifies the densities of the various species
-///     that Grackle evolves (if any) in a format that allows the values to be
-///     accessed with the index lookup table. Wherever possible, data should be
+///     that Grackle evolves in a format that allows the values to be accessed
+///     with the index lookup table. Wherever possible, data should be
 ///     be accessed through this argument, rather than with @p my_fields
 /// @param[in] idx_range Specifies the current index-range
-/// @param[out] dust2gas Holds the computed dust-to-gas ratio at each
-///     location in the index range. In other words, this holds the dust mass
-///     per unit gas mass (only used in certain configuration)
-/// @param[out] myisrf a scratch buffer that may be used to record the
-///     interstellar radiation field
-static void dust_related_props(
-    gr_mask_type anydust, const double* metallicity, const gr_mask_type* itmask,
-    const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+/// @param[out] dust2gas output buffer
+static void fill_dust2gas_chiaki(
+    const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
     const SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
-    double* dust2gas, double* myisrf) {
-  // Calculate dust to gas ratio AND interstellar radiation field
-  // -> an earlier version of this logic would store values @ indices
-  //    where `itmask_metal(i) .ne. MASK_FALSE`
-  // -> this was undesirable, b/c these quantities are required for
-  //    photo-electric heating, which can occur when
-  //    `itmask_metal(i) .eq. MASK_FALSE` (we can revisit this choice
-  //    later). Moreover, in most cases, these calculations will be
-  //    faster when there is no branching
+    double* dust2gas) {
+  // Add up all dust mass densities
+  for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    dust2gas[i] = 0.0;
+  }
 
-  if (anydust != MASK_FALSE) {
-    FortranView<const gr_float***> d(
-        my_fields->density, my_fields->grid_dimension[0],
-        my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<const gr_float***> dust(
-        my_fields->dust_density, my_fields->grid_dimension[0],
-        my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  const GrainSpeciesInfo* grain_species_info =
+      my_rates.opaque_storage->grain_species_info;
+  for (int grsp_i = 0; grsp_i < grain_species_info->n_species(); grsp_i++) {
+    const GrainSpeciesInfoEntry& cur_grsp_info =
+        grain_species_info->species_info()[grsp_i];
+    const gr_float* grsp_density =
+        sp_densities.contig1d_ptr(cur_grsp_info.species_idx);
 
-    if (my_chemistry->dust_chemistry == 2) {
-      // Add up all dust mass densities
-      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        dust2gas[i] = 0.0;
-      }
-
-      const GrainSpeciesInfo* grain_species_info =
-          my_rates->opaque_storage->grain_species_info;
-      for (int grsp_i = 0; grsp_i < grain_species_info->n_species(); grsp_i++) {
-        const GrainSpeciesInfoEntry& cur_grsp_info =
-            grain_species_info->species_info()[grsp_i];
-        const gr_float* grsp_density =
-            sp_densities.contig1d_ptr(cur_grsp_info.species_idx);
-
-        for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-          dust2gas[i] += grsp_density[i];
-        }
-      }
-
-      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        dust2gas[i] /= d(i, idx_range.j, idx_range.k);
-      }
-    } else if (my_chemistry->use_dust_density_field == 1) {
-      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        // REMINDER: use of `itmask` over `itmask_metal` is
-        //   currently required by Photo-electric heating
-        if (itmask[i] != MASK_FALSE) {
-          // it may be faster to remove this branching
-          dust2gas[i] = dust(i, idx_range.j, idx_range.k) /
-                        d(i, idx_range.j, idx_range.k);
-        }
-      }
-    } else {
-      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        dust2gas[i] = my_chemistry->local_dust_to_gas_ratio * metallicity[i];
-      }
+    for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+      dust2gas[i] += grsp_density[i];
     }
+  }
+
+  FortranView<const gr_float***> d(
+      my_fields.density, my_fields.grid_dimension[0],
+      my_fields.grid_dimension[1], my_fields.grid_dimension[2]);
+  for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    dust2gas[i] /= d(i, idx_range.j, idx_range.k);
   }
 }
 
@@ -220,13 +210,19 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     }
   }
 
+  // fill dust2gas
+  if (my_chemistry->dust_chemistry == 1) {
+    // the use `itmask` over `itmask_metal` is currently required by
+    // Photo-electric heating
+    fill_dust2gas_passive(metallicity, itmask, *my_chemistry, *my_fields,
+                          idx_range, dust2gas);
+  } else if (my_chemistry->dust_chemistry == 2) {
+    fill_dust2gas_chiaki(*my_rates, *my_fields, sp_densities, idx_range,
+                         dust2gas);
+  }
+
   // a scratch buffer (with some refactoring, this can probably be removed)
   std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
-
-  // compute various dust properties
-  dust_related_props(anydust, metallicity, itmask, itmask_metal, my_chemistry,
-                     my_rates, my_fields, sp_densities, idx_range, dust2gas,
-                     myisrf.data());
 
   // compute dust temperature and cooling due to dust
   if (anydust != MASK_FALSE) {
