@@ -271,18 +271,9 @@ void DustSolver::calc_Tdust_and_chem_contrib(
           idx_range, d, gasgr.data(), gas_grainsp_heatrate);
     }
 
-    // Photo-electric heating by UV-irradiated dust
-    dust_gas_edot::update_edot_photoelectric_heat(
-        edot, tgas, dust2gas, rhoH, nelec_times_mH, myisrf.data(), itmask,
-        my_chemistry, my_rates->gammah, idx_range, dom_inv);
-
-    // Electron recombination onto dust grains (eqn. 9 of Wolfire 1995)
-    if (my_chemistry->dust_recombination_cooling > 0) {
-      dust_gas_edot::update_edot_dust_recombination(
-          edot, tgas, dust2gas, rhoH, nelec_times_mH, myisrf.data(), itmask,
-          my_chemistry->local_dust_to_gas_ratio, logTlininterp_buf,
-          my_rates->regr, idx_range, dom_inv);
-    }
+    dust_gas_edot::update_edot_dustsp_indepenent_rates(
+        edot, dust2gas, tgas, rhoH, nelec_times_mH, itmask, my_chemistry,
+        my_rates, idx_range, logTlininterp_buf, dom_inv, myisrf.data());
   }
 
   if (any_dust_rxn_rates() && rxn_rate_buf != nullptr) {
