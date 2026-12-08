@@ -485,7 +485,6 @@ void DustSolver::calc_Tdust_and_chem_contrib(
 
   const double dom = internalu_calc_dom_(internalu);
   const double dom_inv = 1. / dom;
-  const double rad_T = internalu_calc_Tcmb_(internalu);
 
   FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
                              my_fields->grid_dimension[1],
@@ -536,12 +535,11 @@ void DustSolver::calc_Tdust_and_chem_contrib(
 
   // compute dust temperature and cooling due to dust
   if (anydust != MASK_FALSE) {
-    calc_all_tdust_gasgr_1d(rad_T, tgas, tdust, metallicity, dust2gas,
-                            nH.data(), gasgr_tdust.data(), itmask_metal,
-                            internalu.coolunit, gasgr.data(), myisrf.data(),
-                            kappa_tot.data(), my_chemistry, my_rates, my_fields,
-                            sp_densities, idx_range, gas_grainsp_heatrate,
-                            logTlininterp_buf, grain_kappa);
+    calc_all_tdust_gasgr_1d(
+        tgas, tdust, metallicity, dust2gas, nH.data(), gasgr_tdust.data(),
+        itmask_metal, internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
+        my_chemistry, my_rates, my_fields, sp_densities, idx_range,
+        gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
   }
 
   // Add contributions from dust opacity to alpha_continuum, the continuum

@@ -21,6 +21,7 @@
 #include "grackle.h"
 #include "support/index_helper.hpp"
 #include "internal_types.hpp"
+#include "internal_units.hpp"
 #include "lnT_prep.hpp"
 #include "support/config.hpp"
 
@@ -37,7 +38,6 @@ namespace GRIMPL_NAMESPACE_DECL {
 ///  We could significantly reduce the amount of buffer space allocated
 ///  within the routine.
 ///
-/// @param[in]  trad CMB ratiation temperature
 /// @param[in]  tgas 1D array to hold the computed gas temperatures
 /// @param[out] tdust 2D view to hold the computed dust temperatures.
 ///     The value of `tdust.extent(0)` depends on configuration:
@@ -51,7 +51,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[in]  nh 1D array of hydrogen number densities
 /// @param[in]  gasgr_tdust Array of gas-grain dust temperatures
 /// @param[in]  itmask_metal Mask array indicating presence of metals
-/// @param[in]  coolunit Cooling unit conversion factor
+/// @param[in]  internalu Specifies Grackle's internal unit-system
 /// @param[out] gasgr Array of gas-grain heat transfer rates
 /// @param[in]  myisrf Array of interstellar radiation field strengths
 /// @param[out] kptot Array of total grain opacities
@@ -71,12 +71,11 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @par History
 /// modified: January, 2026 by Christopher Bignamini & Matthew Abruzzo; C++ port
 void calc_all_tdust_gasgr_1d(
-    double trad, const double* tgas, View<double**> tdust,
-    const double* metallicity, const double* dust2gas, const double* nh,
-    double* gasgr_tdust, const gr_mask_type* itmask_metal, double coolunit,
-    double* gasgr, const double* myisrf, double* kptot,
-    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-    const grackle_field_data* my_fields,
+    const double* tgas, View<double**> tdust, const double* metallicity,
+    const double* dust2gas, const double* nh, double* gasgr_tdust,
+    const gr_mask_type* itmask_metal, InternalGrUnits internalu, double* gasgr,
+    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
+    chemistry_data_storage* my_rates, const grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
     GrainSpeciesCollection gas_grainsp_heatrate,
     LnTLinInterpBuf logTlininterp_buf, GrainSpeciesCollection grain_kappa);

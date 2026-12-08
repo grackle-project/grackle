@@ -42,10 +42,6 @@ void calc_tdust_3d(
 
   const double mh_local_var = constants::mH_grflt;
 
-  // Set CMB temperature
-  const double zr = (gr_float)(1.)/(internalu.a_value*internalu.a_units) - (gr_float)(1.);
-  const double trad = (gr_float)(2.73) * ((gr_float)(1.) + zr);
-
   // Loop over zones, and do an entire i-column in one go
   const IndexHelper idx_helper = build_index_helper_(my_fields);
 
@@ -232,9 +228,9 @@ void calc_tdust_3d(
 
       // Compute dust temperature(s) in the index-range
       calc_all_tdust_gasgr_1d(
-          trad, tgas.data(), tdust, metallicity.data(), dust2gas.data(),
+          tgas.data(), tdust, metallicity.data(), dust2gas.data(),
           nh.data(), gasgr_tdust.data(), itmask_metal.data(),
-          internalu.coolunit, gasgr.data(), myisrf.data(), kappa_tot.data(),
+          internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
           my_chemistry, my_rates, my_fields, sp_densities, idx_range,
           gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
 

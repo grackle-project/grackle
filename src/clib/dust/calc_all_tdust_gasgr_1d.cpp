@@ -20,6 +20,7 @@
 #include "calc_tdust_1d.hpp"
 #include "calc_all_tdust_gasgr_1d.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
+#include "internal_units.hpp"
 #include "opaque_storage.hpp"
 #include "support/config.hpp"
 #include "multi_grain_species/opac_calculator.hpp"
@@ -30,16 +31,17 @@
 namespace GRIMPL_NAMESPACE_DECL {
 
 void calc_all_tdust_gasgr_1d(
-    double trad, const double* tgas, View<double**> tdust,
-    const double* metallicity, const double* dust2gas, const double* nh,
-    double* gasgr_tdust, const gr_mask_type* itmask_metal, double coolunit,
-    double* gasgr, const double* myisrf, double* kptot,
-    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-    const grackle_field_data* my_fields,
+    const double* tgas, View<double**> tdust, const double* metallicity,
+    const double* dust2gas, const double* nh, double* gasgr_tdust,
+    const gr_mask_type* itmask_metal, InternalGrUnits internalu, double* gasgr,
+    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
+    chemistry_data_storage* my_rates, const grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
     GrainSpeciesCollection gas_grainsp_heatrate,
     LnTLinInterpBuf logTlininterp_buf, GrainSpeciesCollection grain_kappa) {
   const double mh_local_var = constants::mH_grflt;
+  const double trad = internalu_calc_Tcmb_(internalu);
+  const double coolunit = internalu.coolunit;
   const int buf_len = tdust.extent(1);
   std::vector<double> mygisrf(buf_len);
 
