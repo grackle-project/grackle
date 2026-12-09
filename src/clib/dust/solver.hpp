@@ -36,39 +36,71 @@ namespace GRIMPL_NAMESPACE_DECL {
 
 class GrainSpeciesInfo;
 
-/// @brief Provides a standard interface for computing the contributions of
-///     dust chemistry to the overall chemistry solve
+/// @brief wrapper of a dust solver.
 ///
-/// The basic premise is that:
-/// - while performing the full chemistry calculation, the rest of grackle
-///   doesn't need to know anything at all about the dust model beyond this
-///   object (this is somewhat aspirational, right now make_consistent and
-///   the step_rate_ functions still require some knowledge, but we're moving
-///   away from that)
-/// - objects of this type are immutable. After they are created, they have no
-///   mutable state (any scratch buffers will need to be passed in)
+/// This is a polymorphic wrapper of an object of a `DustSolverType`. A
+/// `DustSolverType` implements a common set of interface functions used for
+/// computing dust chemistry contributions to the overall chemistry solve
+/// (we'll provide more details shortly).
 ///
-/// @note
-/// It's not immediately obvious how we should handle the case when grackle is
-/// solved without modelling dust. There are essentially 2 options:
-/// 1. Treat the case without modelling dust as a choice of dust model (and
-///    explicitly model that choice internally)
-/// 2. Simply skip creation of objects of this type when not modelling dust
-///    (e.g. track a nullptr in place of an object)
-/// For now, I'm inclined to go with the first option since:
-/// - most importantly, it would be easier to migrate from option 1 to option 2
-///   in the future than vice-versa
-/// - it feels slightly more consistent with Grackle's historical implementation
-/// - it slighty simplifies the way external code interacts with the solver
-///   (i.e. it doesn't have to have to check whether there is a solver before
-///   calling a method)
-/// - the dustless-mode becomes the natural mode that should be constructed via
-///   default-constructor. For now, this is convenient since it means we don't
-///   *need* to track objects of this type via pointer/optional (however, if
-///   we choose to track objects of this type via pointer/optional for other
-///   reasons, this becomes less important)
-/// We should obviously revisit this choice in the future!
+/// The public methods of this type, other than constructors/factory methods
+/// are dispatched to the methods of the wrapped object. The types that the
+/// wrapped object can have is a closed set, defined at compile-time.
+///
+/// This class and its documentation serve a secondary, expositionary: it
+/// serves as the source of truth the definition of a `DustSolverType`. The
+/// interface methods of a `DustSolverType` are defined and described by the
+/// public methods of this type (other than constructors/factory methods) and
+/// their associated docstrings.
+///
+/// > [!note]
+/// > At the time of writing, @ref calc_Tdust_and_chem_contrib doesn't work
+/// > this way, but this will be changed in a followup PR (this decision was
+/// > made to reduce the size of the pull request that refactors this logic).
+/// > This will be changed in the followup PR
+///
+/// More about `DustSolverType`s
+/// ----------------------------
+/// As we have already noted, a `DustSolverType` is a type used for
+/// implementing a set of interface functions used for computing dust chemistry
+/// contributions to the overall chemistry solve.
+///
+/// The basic premise is that: while performing the full chemistry calculation,
+/// the rest of grackle doesn't need to know anything at all about the dust
+/// model beyond this object (this statement is somewhat aspirational, right now
+/// make_consistent and the step_rate_ functions still require some knowledge,
+/// but we're moving away from that)
+///
+/// Requirments of a `DustSolverType`:
+/// 1. it must implement each of the public methods of this type (other than
+///    constructors/factory methods)
+/// 2. the type CANNOT have any virtual methods
+/// 3. an object of a `DustSolverType` is immutable. After creation, the object
+///    has no mutable state (any scratch buffers will need to be passed in).
+/// (requirements 2 & 3 are necessary for eventually supporting GPUs)
+///
+/// General Guidelines for making a new type:
+/// - while different `DustSolverTypes` will be constructed out common
+///   components, that's not a hard requirement
+/// - the interfaces aren't exposed publicly -- they can be changed
+///
+/// Design Thoughts
+/// ---------------
+/// `DustSolver` represents a dust-free model by wrapping a distinct solver
+/// because it was convenient. We can revisit this choice in the future.
+///
+/// Inheritance can't be used to implement the polymorphism modelled by this
+/// class because it is incompatible with GPUs
 class DustSolver {
+  // this type is a kind of tagged union.
+  // -> to be able to use this on GPUs, we can't use std::variant for this
+  //    purpose
+  // -> at the moment this is implemented by holding a pointer to each of the
+  //    possible variant types (sometimes called a "core solver" in comments)
+  // -> in the future, we're going to need start using a regular `union`. This
+  //    is a little complex (it's easy to unintentionally introduce undefined
+  //    behavior), but it will bear a lot of similarities to the strategy
+  //    involving pointers (we'll be able to reuse a bunch of code)
   enum class CoreKind {
     DUSTLESS,
     PASSIVE,
@@ -103,7 +135,7 @@ class DustSolver {
     }
   }
 
-  // apply the function fn to the core-solver
+  // apply the function fn to the wrapped solver
   template <typename F>
   std::invoke_result_t<F, const dust::dustless::Solver&> visit_(F&& fn) const {
     switch (kind_) {
@@ -166,6 +198,16 @@ public:
       const chemistry_data& my_chemistry,
       const GrainSpeciesInfo* grain_species_info);
 
+  // Methods of the DustSolverType Interface
+  // ---------------------------------------
+  // -> Each of the following methods is a part of the DustSolverType interface
+  // -> in the future, it might be nice to stop passing my_chemistry to these
+  //    methods (that will require copying configuration details into the dust
+  //    DustSolverType during initialization)
+  // -> rather than internally allocating scratch space in various methods, we
+  //    should eventually plan to add a new interface method to query the
+  //    amount of required scratch space and pass in a scratch-space buffer
+
   /// @brief indicates whether this solver computes any dust reaction rates
   bool any_dust_rxn_rates() const {
     return visit_([](const auto& s) -> bool { return s.any_dust_rxn_rates(); });
@@ -188,10 +230,6 @@ public:
   /// questionable) assumption of constant dust temperatures. In other words,
   /// this function can be eliminated if/when @ref calc_Tdust_and_chem_contrib
   /// becomes capable of computing analytic derivatives.
-  ///
-  /// > [!note]
-  /// > This function should not be invoked unless @ref any_dust_rxn_rates
-  /// > returns ``true``.
   ///
   /// @param[in] idx_range Specifies the current index-range
   /// @param[in] tdust 2D view holding precomputed dust temperatures at each
@@ -243,17 +281,24 @@ public:
   /// Calculate all dust temperature(s) and the gas to grain heat
   /// transfer rate(s) (the latter is commonly called gasgr)
   ///
-  /// @note
-  /// In the near future, we'll probably refactor so that this function is no
-  /// longer necessary
+  /// **PURPOSE:** This interface primarily exists to help implement implement
+  /// the @ref calculate_dust_temperature API function. (It's also currently
+  /// used to help implement @ref calc_Tdust_and_chem_contrib, but that will
+  /// change in the immediate future, once each DustSolverType directly
+  /// implements that method)
+  ///
+  /// Future Thoughts
+  /// ---------------
+  /// In the near future, the plan is to replace this with an interface method
+  /// that just computes the ``i``th dust temperature (where ``0 <=i`` and
+  /// ``i < n_dust_temps()``).
   ///
   /// @param[in]  tgas 1D array to hold the computed gas temperatures
-  /// @param[out] tdust 2D view to hold the computed dust temperatures.
-  ///     The value of `tdust.extent(0)` depends on configuration:
-  ///     - for a single-species dust-model this is `1`
-  ///     - for a multi-grain species dust-model, this is the number of
-  ///     different
-  ///       dust temperatures that are computed per cell
+  /// @param[out] tdust 2D view to hold the computed dust temperatures. In a
+  ///     configuration where no dust temperatures are computed (i.e. the
+  ///     @ref n_dust_temp() method returns `0`), this should be an empty view.
+  ///     Otherwise, the value of `tdust.extent(0)` should match the value be
+  ///     the value returned by @ref n_dust_temp()
   /// @param[in]  metallicity 1D array to hold the computed metallicity
   /// @param[in]  dust2gas Holds the pre-computed dust-to-gas ratio at each
   ///     location in the index range. In other words, this holds the dust mass
@@ -301,6 +346,9 @@ public:
           grain_kappa);
     });
   }
+
+  // the following function has not yet been converted to be part of the
+  // DustSolverType interface. This will be changed in the followup PR
 
   /// @brief compute Tdust and other dust contributions to the chemistry network
   ///

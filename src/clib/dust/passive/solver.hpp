@@ -25,8 +25,16 @@ namespace GRIMPL_NAMESPACE_DECL {
 namespace dust::passive {
 
 /// @brief core solver for the classic passive-scalar dust model
+///
+/// This is a `DustSolverType`. For a more details, see the docstring of
+/// @ref DustSolver
 struct Solver {
   Solver();
+
+  // Methods of the DustSolverType Interface
+  // ---------------------------------------
+  // The source of truth for the interfaces and documentation of these methods
+  // can found within the declaration of DustSolver
 
   bool any_dust_rxn_rates() const noexcept { return true; }
   int n_dust_temps() const noexcept { return 1; }

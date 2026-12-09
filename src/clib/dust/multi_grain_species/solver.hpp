@@ -29,7 +29,12 @@ namespace GRIMPL_NAMESPACE_DECL {
 namespace dust::multi_grain_species {
 
 /// @brief core solver for chiaki multi-grain-species-solver
+///
+/// This is a `DustSolverType`. For a more details, see the docstring of
+/// @ref DustSolver
 class Solver {
+  // in the future, we'll probably track additional configuration data
+
   /// number of dynamically evolved grain species
   int n_dust_species_;
 
@@ -49,6 +54,11 @@ public:
   static Expected<Solver, Error> create(
       const chemistry_data& my_chemistry,
       const GrainSpeciesInfo* grain_species_info);
+
+  // Methods of the DustSolverType Interface
+  // ---------------------------------------
+  // The source of truth for the interfaces and documentation of these methods
+  // can found within the declaration of DustSolver
 
   bool any_dust_rxn_rates() const noexcept { return true; }
   int n_dust_temps() const noexcept { return n_dust_species_; }
