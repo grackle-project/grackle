@@ -134,16 +134,21 @@ struct SingleSpeciesScratchPack_ {
   }
 };
 
-/// helper function
+/// helper function dedicated to computing properties (namely dust temperature)
+/// for the dust species with index @p gsp_idx
+///
+/// Longer term, the plan is to gradually refactor this function in order to
+/// have it add contributions to continuum linear absorption coefficient, edot,
+/// and reaction rates (in order to reduce the amount of scratch memory used by
+/// this dust-model). This will involve breaking the gold-standard
 static void calc_single_tdust_gasgr_(
-    int gsp_idx, const double* tgas, View<double**> tdust, const double* nh,
+    int gsp_idx, double* tdust, double* gasgr, double* kappa_out,
+    double* sigma_per_gas_mass, const double* tgas, const double* nh,
     const gr_mask_type* itmask_metal, const double* myisrf,
     chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
     const grackle_field_data* my_fields,
     SpeciesMultiView<const double> sp_densities, IndexRange idx_range,
-    GrainSpeciesCollection gas_grainsp_heatrate,
-    LnTLinInterpBuf logTlininterp_buf, GrainSpeciesCollection grain_kappa,
-    const InternalGrUnits& internalu, std::vector<double> sigma_per_gas_mass,
+    LnTLinInterpBuf logTlininterp_buf, const InternalGrUnits& internalu,
     const SizeIncrementCalc& size_incr_calculator,
     SingleSpeciesScratchPack_& scratch_pack) {
   const double mh_local_var = constants::mH_grflt;
@@ -177,7 +182,7 @@ static void calc_single_tdust_gasgr_(
       my_fields->grid_dimension, idx_range, my_fields->density,
       sp_densities.contig1d_ptr(cur_gsp_info.species_idx),
       cur_gsp_info.bulk_density_cgs, gsp_idx, inject_pathway_props,
-      sigma_per_gas_mass.data(), scratch_pack.kappa.data(),
+      sigma_per_gas_mass, scratch_pack.kappa.data(),
       scratch_pack.size_incr_calc_scratchbuf);
 
   // Calculate heating from interstellar radiation field
@@ -188,7 +193,6 @@ static void calc_single_tdust_gasgr_(
   }
 
   // Look up gas to grain heat transfer rates
-  double* gasgr_sp = gas_grainsp_heatrate.data[gsp_idx];
   double fac = coolunit / mh_local_var;
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
@@ -198,8 +202,8 @@ static void calc_single_tdust_gasgr_(
               (my_rates->gas_grain2[logTlininterp_buf.indixe[i] + 1 - 1] -
                my_rates->gas_grain2[logTlininterp_buf.indixe[i] - 1]);
 
-      gasgr_sp[i] = fv2k * sigma_per_gas_mass[i];
-      scratch_pack.gasgr_tdust_sp[i] = gasgr_sp[i] * fac;
+      gasgr[i] = fv2k * sigma_per_gas_mass[i];
+      scratch_pack.gasgr_tdust_sp[i] = gasgr[i] * fac;
     }
   }
 
@@ -217,10 +221,9 @@ static void calc_single_tdust_gasgr_(
                                            dlog10Tdust, log10Tdust_vals,
                                            scratch_pack.log10kappa.data());
 
-  calc_tdust_1d(tdust.contig1d_ptr(gsp_idx), tgas, nh,
-                scratch_pack.gasgr_tdust_sp, scratch_pack.mygisrf, myisrf,
-                itmask_metal, trad, buf_len, grain_kappa.data[gsp_idx],
-                idx_range, opac_calculator);
+  calc_tdust_1d(tdust, tgas, nh, scratch_pack.gasgr_tdust_sp,
+                scratch_pack.mygisrf, myisrf, itmask_metal, trad, buf_len,
+                kappa_out, idx_range, opac_calculator);
 }
 
 void Solver::lookup_dust_rxn_rates1d(
@@ -481,11 +484,12 @@ void Solver::calc_all_tdust_gasgr_1d(
       scratch_buf.data() + state_scratch_size, buf_len, *my_rates);
 
   for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
-    calc_single_tdust_gasgr_(gsp_idx, tgas, tdust, nh, itmask_metal, myisrf,
-                             my_chemistry, my_rates, my_fields, sp_densities,
-                             idx_range, gas_grainsp_heatrate, logTlininterp_buf,
-                             grain_kappa, internalu, sigma_per_gas_mass,
-                             size_incr_calculator, scratch_pack);
+    calc_single_tdust_gasgr_(
+        gsp_idx, tdust.contig1d_ptr(gsp_idx),
+        gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
+        sigma_per_gas_mass.data(), tgas, nh, itmask_metal, myisrf, my_chemistry,
+        my_rates, my_fields, sp_densities, idx_range, logTlininterp_buf,
+        internalu, size_incr_calculator, scratch_pack);
   }
 }
 
