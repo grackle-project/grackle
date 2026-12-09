@@ -18,6 +18,7 @@
 #include "dust/multi_grain_species/opac_calculator.hpp"
 #include "dust/multi_grain_species/solver.hpp"
 #include "dust/multi_grain_species/SizeIncrementCalc.hpp"
+#include "grackle.h"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "interpolate.hpp"
 
@@ -78,6 +79,74 @@ static void fill_dust2gas_chiaki(
   }
 }
 
+class SingleSpeciesScratchPack_ {
+  std::vector<double> data_;
+
+public:
+  double* size_incr_calc_scratchbuf;
+  double* mygisrf;
+  double* gasgr_tdust_sp;
+
+  /// kappa and log10kappa are 2D arrays:
+  /// - each is composed of `buf_len` "contiguous rows" (i.e. there's a row for
+  ///   each cell in the current index-range)
+  /// - each contiguous "row" is composed of `n_log10Tdust_vals` values of
+  ///   `kappa` & `log10(kappa)` for a single species. To compute the opacity,
+  ///   we'll be interpolating these values with respect to the
+  ///   `log10Tdust_vals`
+  ///
+  /// @todo we can refactor to use one view (rather than kappa & log10kappa)
+  View<double**> kappa, log10kappa;
+
+private:
+  static int num_scratch_buf_elem(int nelem,
+                                  const chemistry_data_storage& my_rates) {
+    const GrainMetalInjectPathways* inject_pathway_props =
+        my_rates.opaque_storage->inject_pathway_props;
+    int n_log10Tdust_vals = static_cast<int>(
+        inject_pathway_props->log10Tdust_interp_props.dimension[0]);
+
+    int size_incr_calc_scratchbuf_sz =
+        SizeIncrementCalc::num_calc_scratch_buf_entries(nelem);
+    int mygisrf_sz = nelem;
+    int gasgr_tdust_sp_sz = nelem;
+    int kappa_sz = n_log10Tdust_vals * nelem;
+    int log10kappa_sz = kappa_sz;
+    return (size_incr_calc_scratchbuf_sz + mygisrf_sz + gasgr_tdust_sp_sz +
+            kappa_sz + log10kappa_sz);
+  }
+
+public:
+  SingleSpeciesScratchPack_() = delete;
+  SingleSpeciesScratchPack_(const SingleSpeciesScratchPack_&) = delete;
+  SingleSpeciesScratchPack_& operator=(const SingleSpeciesScratchPack_&) =
+      delete;
+  SingleSpeciesScratchPack_(SingleSpeciesScratchPack_&&) = delete;
+  SingleSpeciesScratchPack_& operator=(SingleSpeciesScratchPack_&) = delete;
+
+  SingleSpeciesScratchPack_(int nelem, const chemistry_data_storage& my_rates) {
+    int total_sz = num_scratch_buf_elem(nelem, my_rates);
+    data_.resize(total_sz);
+    double* ptr = data_.data();
+
+    const GrainMetalInjectPathways* inject_pathway_props =
+        my_rates.opaque_storage->inject_pathway_props;
+    int n_log10Tdust_vals = static_cast<int>(
+        inject_pathway_props->log10Tdust_interp_props.dimension[0]);
+    int kappa_sz = n_log10Tdust_vals * nelem;
+
+    size_incr_calc_scratchbuf = ptr;
+    ptr += SizeIncrementCalc::num_calc_scratch_buf_entries(nelem);
+    mygisrf = ptr;
+    ptr += nelem;
+    gasgr_tdust_sp = ptr;
+    ptr += nelem;
+    kappa = View<double**>(ptr, nelem, n_log10Tdust_vals);
+    ptr += kappa_sz;
+    log10kappa = View<double**>(ptr, nelem, n_log10Tdust_vals);
+  }
+};
+
 /// helper function
 static void calc_single_tdust_gasgr_(
     int gsp_idx, const double* tgas, View<double**> tdust, const double* nh,
@@ -88,9 +157,9 @@ static void calc_single_tdust_gasgr_(
     GrainSpeciesCollection gas_grainsp_heatrate,
     LnTLinInterpBuf logTlininterp_buf, GrainSpeciesCollection grain_kappa,
     const InternalGrUnits& internalu, std::vector<double>& mygisrf,
-    std::vector<double> sigma_per_gas_mass, View<double**> kappa,
-    View<double**> log10kappa, std::vector<double> gasgr_tdust_sp,
-    const SizeIncrementCalc& size_incr_calculator, double* calc_scratch_buf) {
+    std::vector<double> sigma_per_gas_mass,
+    const SizeIncrementCalc& size_incr_calculator,
+    SingleSpeciesScratchPack_& scratch_pack) {
   const double mh_local_var = constants::mH_grflt;
   // currently, recomputing cmb Temperature is negligible compared to the rest
   // of the cost of this function
@@ -122,7 +191,8 @@ static void calc_single_tdust_gasgr_(
       my_fields->grid_dimension, idx_range, my_fields->density,
       sp_densities.contig1d_ptr(cur_gsp_info.species_idx),
       cur_gsp_info.bulk_density_cgs, gsp_idx, inject_pathway_props,
-      sigma_per_gas_mass.data(), kappa.data(), calc_scratch_buf);
+      sigma_per_gas_mass.data(), scratch_pack.kappa.data(),
+      scratch_pack.size_incr_calc_scratchbuf);
 
   // Calculate heating from interstellar radiation field
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
@@ -143,7 +213,7 @@ static void calc_single_tdust_gasgr_(
                my_rates->gas_grain2[logTlininterp_buf.indixe[i] - 1]);
 
       gasgr_sp[i] = fv2k * sigma_per_gas_mass[i];
-      gasgr_tdust_sp[i] = gasgr_sp[i] * fac;
+      scratch_pack.gasgr_tdust_sp[i] = gasgr_sp[i] * fac;
     }
   }
 
@@ -152,18 +222,19 @@ static void calc_single_tdust_gasgr_(
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
       for (int j = 0; j < n_log10Tdust_vals; j++) {
-        log10kappa(i, j) = std::log10(kappa(i, j));
+        scratch_pack.log10kappa(i, j) = std::log10(scratch_pack.kappa(i, j));
       }
     }
   }
 
   MultiGrainGrowthOpacCalc opac_calculator(buf_len, n_log10Tdust_vals,
                                            dlog10Tdust, log10Tdust_vals,
-                                           log10kappa.data());
+                                           scratch_pack.log10kappa.data());
 
-  calc_tdust_1d(tdust.contig1d_ptr(gsp_idx), tgas, nh, gasgr_tdust_sp.data(),
-                mygisrf.data(), myisrf, itmask_metal, trad, buf_len,
-                grain_kappa.data[gsp_idx], idx_range, opac_calculator);
+  calc_tdust_1d(tdust.contig1d_ptr(gsp_idx), tgas, nh,
+                scratch_pack.gasgr_tdust_sp, mygisrf.data(), myisrf,
+                itmask_metal, trad, buf_len, grain_kappa.data[gsp_idx],
+                idx_range, opac_calculator);
 }
 
 void Solver::lookup_dust_rxn_rates1d(
@@ -409,45 +480,23 @@ void Solver::calc_all_tdust_gasgr_1d(
   // species per unit gas mass of each grain species
   std::vector<double> sigma_per_gas_mass(buf_len);
 
-  // kappa and log10kappa are 2D arrays:
-  // - it is composed of `buf_len` "contiguous rows" (i.e. there's a row for
-  //   each cell in the current index-range)
-  // - each contiguous "row" is composed of `n_log10Tdust_vals` values of
-  //   `kappa` & `log10(kappa)` for a single species. To compute the opacity,
-  //   we'll be interpolating these values with respect to the
-  //   `log10Tdust_vals`
-  int n_log10Tdust_vals = static_cast<int>(
-      inject_pathway_props->log10Tdust_interp_props.dimension[0]);
-  std::vector<double> kappa_data_(n_log10Tdust_vals * buf_len);
-  View<double**> kappa(kappa_data_.data(), buf_len, n_log10Tdust_vals);
-  std::vector<double> log10kappa_data_(n_log10Tdust_vals * buf_len);
-  View<double**> log10kappa(log10kappa_data_.data(), buf_len,
-                            n_log10Tdust_vals);
-
   // allocate scratch-space for computing sigma_per_gas_mass * kapp
   int state_scratch_size =
       SizeIncrementCalc::num_state_scratch_buf_entries(buf_len);
-  int tot_scratch_size =
-      SizeIncrementCalc::num_calc_scratch_buf_entries(buf_len) +
-      state_scratch_size;
-  std::vector<double> scratch_buf(tot_scratch_size);
-
-  // can we reuse gasgr_tdust? Or do we actually need to perform a fresh
-  // allocation?
-  std::vector<double> gasgr_tdust_sp(buf_len);
+  std::vector<double> scratch_buf(state_scratch_size);
 
   SizeIncrementCalc size_incr_calculator(
       idx_range, itmask_metal, my_chemistry, my_fields,
       inject_pathway_props->n_pathways, scratch_buf.data());
-  double* calc_scratch_buf = scratch_buf.data() + state_scratch_size;
+
+  SingleSpeciesScratchPack_ scratch_pack(buf_len, *my_rates);
 
   for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
     calc_single_tdust_gasgr_(
         gsp_idx, tgas, tdust, nh, itmask_metal, myisrf, my_chemistry, my_rates,
         my_fields, sp_densities, idx_range, gas_grainsp_heatrate,
         logTlininterp_buf, grain_kappa, internalu, mygisrf, sigma_per_gas_mass,
-        kappa, log10kappa, gasgr_tdust_sp, size_incr_calculator,
-        calc_scratch_buf);
+        size_incr_calculator, scratch_pack);
   }
 }
 
