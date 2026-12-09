@@ -145,7 +145,7 @@ static void calc_single_tdust_gasgr_(
     int gsp_idx, double* tdust, double* gasgr, double* kappa_out,
     double* sigma_per_gas_mass, const double* tgas, const double* nh,
     const gr_mask_type* itmask_metal, const double* myisrf,
-    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+    const chemistry_data& my_chemistry, const chemistry_data_storage& my_rates,
     const grackle_field_data* my_fields,
     SpeciesMultiView<const double> sp_densities, IndexRange idx_range,
     LnTLinInterpBuf logTlininterp_buf, const InternalGrUnits& internalu,
@@ -160,10 +160,10 @@ static void calc_single_tdust_gasgr_(
   const int buf_len = my_fields->grid_dimension[0];
 
   const GrainSpeciesInfo* gsp_info =
-      my_rates->opaque_storage->grain_species_info;
+      my_rates.opaque_storage->grain_species_info;
 
   const GrainMetalInjectPathways& inject_pathway_props =
-      *(my_rates->opaque_storage->inject_pathway_props);
+      *(my_rates.opaque_storage->inject_pathway_props);
 
   // local variables to hold relevant information for kappa interpolation
   double dlog10Tdust =
@@ -178,7 +178,7 @@ static void calc_single_tdust_gasgr_(
   const GrainSpeciesInfoEntry& cur_gsp_info = gsp_info->species_info()[gsp_idx];
 
   size_incr_calculator.calc_props(
-      my_chemistry->grain_growth, itmask_metal, inject_pathway_props.n_pathways,
+      my_chemistry.grain_growth, itmask_metal, inject_pathway_props.n_pathways,
       my_fields->grid_dimension, idx_range, my_fields->density,
       sp_densities.contig1d_ptr(cur_gsp_info.species_idx),
       cur_gsp_info.bulk_density_cgs, gsp_idx, inject_pathway_props,
@@ -188,7 +188,7 @@ static void calc_single_tdust_gasgr_(
   // Calculate heating from interstellar radiation field
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
-      scratch_pack.mygisrf[i] = my_rates->gamma_isrf2 * sigma_per_gas_mass[i];
+      scratch_pack.mygisrf[i] = my_rates.gamma_isrf2 * sigma_per_gas_mass[i];
     }
   }
 
@@ -197,10 +197,10 @@ static void calc_single_tdust_gasgr_(
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
       double fv2k =
-          my_rates->gas_grain2[logTlininterp_buf.indixe[i] - 1] +
+          my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1] +
           logTlininterp_buf.tdef[i] *
-              (my_rates->gas_grain2[logTlininterp_buf.indixe[i] + 1 - 1] -
-               my_rates->gas_grain2[logTlininterp_buf.indixe[i] - 1]);
+              (my_rates.gas_grain2[logTlininterp_buf.indixe[i] + 1 - 1] -
+               my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1]);
 
       gasgr[i] = fv2k * sigma_per_gas_mass[i];
       scratch_pack.gasgr_tdust_sp[i] = gasgr[i] * fac;
@@ -485,9 +485,9 @@ void Solver::calc_all_tdust_gasgr_1d(
     calc_single_tdust_gasgr_(
         gsp_idx, tdust.contig1d_ptr(gsp_idx),
         gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
-        sigma_per_gas_mass.data(), tgas, nh, itmask_metal, myisrf, my_chemistry,
-        my_rates, my_fields, sp_densities, idx_range, logTlininterp_buf,
-        internalu, size_incr_calculator, scratch_pack);
+        sigma_per_gas_mass.data(), tgas, nh, itmask_metal, myisrf,
+        *my_chemistry, *my_rates, my_fields, sp_densities, idx_range,
+        logTlininterp_buf, internalu, size_incr_calculator, scratch_pack);
   }
 }
 
@@ -589,7 +589,7 @@ void Solver::calc_Tdust_and_chem_contrib(
         gsp_idx, tdust.contig1d_ptr(gsp_idx),
         gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
         grain_sigma_per_gas_mass.data[gsp_idx], tgas, nH.data(), itmask_metal,
-        myisrf.data(), my_chemistry, my_rates, my_fields, sp_densities,
+        myisrf.data(), *my_chemistry, *my_rates, my_fields, sp_densities,
         idx_range, logTlininterp_buf, internalu, size_incr_calculator,
         scratch_pack);
   }
