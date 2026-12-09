@@ -66,13 +66,21 @@ void cool_multi_time(
 
     std::vector<double> tgas(my_fields->grid_dimension[0]);
     std::vector<double> mmw(my_fields->grid_dimension[0]);
-    std::vector<double> tdust(my_fields->grid_dimension[0]);
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
     std::vector<double> dust2gas(my_fields->grid_dimension[0]);
     std::vector<double> rhoH(my_fields->grid_dimension[0]);
     std::vector<double> nelec_times_mH(my_fields->grid_dimension[0]);
     std::vector<double> edot(my_fields->grid_dimension[0]);
     std::vector<double> alpha_continuum(my_fields->grid_dimension[0]);
+
+    // allocate the buffer that holds the computed dust temperatures
+    int n_dust_temps = my_rates->opaque_storage->dust_solver.n_dust_temps();
+    std::vector<double> tdust_(n_dust_temps * my_fields->grid_dimension[0]);
+    View<double**> tdust;
+    if (n_dust_temps > 0) {
+      tdust = View<double**>(tdust_.data(), n_dust_temps,
+                             my_fields->grid_dimension[0]);
+    }
 
     // Iteration mask for multi_cool
     std::vector<gr_mask_type> itmask(my_fields->grid_dimension[0]);
@@ -144,7 +152,7 @@ void cool_multi_time(
       // (we skip calculation of reaction rates)
       my_rates->opaque_storage->dust_solver.calc_Tdust_and_chem_contrib(
           edot.data(), alpha_continuum.data(), nullptr, dust2gas.data(),
-          tdust.data(), grain_temperatures, tgas.data(), rhoH.data(),
+          tdust, tgas.data(), rhoH.data(),
           nelec_times_mH.data(), metallicity.data(), itmask.data(),
           itmask_metal.data(), my_chemistry, my_rates, my_fields,
           species_densities, internalu, idx_range, logTlininterp_buf);
