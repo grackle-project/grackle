@@ -457,18 +457,16 @@ void Solver::calc_all_tdust_gasgr_1d(
 
   const GrainSpeciesInfo* gsp_info =
       my_rates->opaque_storage->grain_species_info;
-  GRIMPL_REQUIRE(gsp_info != nullptr, "sanity check!");
   int n_grain_species = gsp_info->n_species();
 
   const GrainMetalInjectPathways* inject_pathway_props =
       my_rates->opaque_storage->inject_pathway_props;
-  GRIMPL_REQUIRE(inject_pathway_props != nullptr, "sanity check!");
 
   // buffer to temporarily hold the geometric cross-section of a dust grain
   // species per unit gas mass of each grain species
   std::vector<double> sigma_per_gas_mass(buf_len);
 
-  // allocate scratch-space for computing sigma_per_gas_mass * kapp
+  // allocate scratch-space for computing sigma_per_gas_mass
   int state_scratch_size =
       SizeIncrementCalc::num_state_scratch_buf_entries(buf_len);
   int tot_scratch_size =
@@ -521,9 +519,9 @@ void Solver::calc_Tdust_and_chem_contrib(
 
   const double dom = internalu_calc_dom_(internalu);
   const double dom_inv = 1. / dom;
-
-  // a scratch buffer (with some refactoring, this can probably be removed)
-  std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
+  int buf_len = my_fields->grid_dimension[0];
+  int n_grain_species =
+      my_rates->opaque_storage->grain_species_info->n_species();
 
   // holds values of the interstellar radiation field
   std::vector<double> myisrf(my_fields->grid_dimension[0]);
@@ -569,19 +567,37 @@ void Solver::calc_Tdust_and_chem_contrib(
   fill_dust2gas_chiaki(*my_rates, *my_fields, sp_densities, idx_range,
                        dust2gas);
 
+  // allocate scratch-space for computing properties of a single dust species
+  int state_scratch_size =
+      SizeIncrementCalc::num_state_scratch_buf_entries(buf_len);
+  int tot_scratch_size =
+      state_scratch_size +
+      SingleSpeciesScratchPack_::num_scratch_buf_elem(buf_len, *my_rates);
+  std::vector<double> scratch_buf(tot_scratch_size);
+
+  SizeIncrementCalc size_incr_calculator(
+      idx_range, itmask_metal, my_chemistry, my_fields,
+      my_rates->opaque_storage->inject_pathway_props->n_pathways,
+      scratch_buf.data());
+
+  SingleSpeciesScratchPack_ scratch_pack(
+      scratch_buf.data() + state_scratch_size, buf_len, *my_rates);
+
   // dust temperature and cooling due to dust
-  calc_all_tdust_gasgr_1d(
-      tgas, tdust, metallicity, dust2gas, nH.data(), gasgr_tdust.data(),
-      itmask_metal, internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
-      my_chemistry, my_rates, my_fields, sp_densities, idx_range,
-      gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
+  for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
+    calc_single_tdust_gasgr_(
+        gsp_idx, tdust.contig1d_ptr(gsp_idx),
+        gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
+        grain_sigma_per_gas_mass.data[gsp_idx], tgas, nH.data(), itmask_metal,
+        myisrf.data(), my_chemistry, my_rates, my_fields, sp_densities,
+        idx_range, logTlininterp_buf, internalu, size_incr_calculator,
+        scratch_pack);
+  }
 
   // Add contributions from dust opacity to alpha_continuum, the continuum
   // linear absorption coefficient
   if (alpha_continuum != nullptr) {
     const double mh_local_var = constants::mH_grflt;
-    int n_grain_species =
-        my_rates->opaque_storage->grain_species_info->n_species();
     for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
       if (itmask_metal[i] != MASK_FALSE) {
         // right now, summing up the grain_kappa components and then updating
