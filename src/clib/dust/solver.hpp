@@ -292,7 +292,15 @@ public:
       SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
       GrainSpeciesCollection gas_grainsp_heatrate,
       LnTLinInterpBuf logTlininterp_buf,
-      GrainSpeciesCollection grain_kappa) const;
+      GrainSpeciesCollection grain_kappa) const {
+    visit_([&](const auto& s) -> void {
+      s.calc_all_tdust_gasgr_1d(
+          tgas, tdust, metallicity, dust2gas, nh, gasgr_tdust, itmask_metal,
+          internalu, gasgr, myisrf, kptot, my_chemistry, my_rates, my_fields,
+          sp_densities, idx_range, gas_grainsp_heatrate, logTlininterp_buf,
+          grain_kappa);
+    });
+  }
 
   /// @brief compute Tdust and other dust contributions to the chemistry network
   ///

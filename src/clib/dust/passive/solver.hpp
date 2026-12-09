@@ -15,6 +15,7 @@
 
 #include "field_adaptor.hpp"
 #include "full_rxn_rate_buf.hpp"
+#include "internal_units.hpp"
 #include "lnT_prep.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
@@ -38,6 +39,18 @@ struct Solver {
       SpeciesMultiView<const gr_float> sp_densities,
       LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
       GrainSpeciesCollection grain_sigma_per_gas_mass) const;
+
+  void calc_all_tdust_gasgr_1d(
+      const double* tgas, View<double**> tdust, const double* metallicity,
+      const double* dust2gas, const double* nh, double* gasgr_tdust,
+      const gr_mask_type* itmask_metal, InternalGrUnits internalu,
+      double* gasgr, const double* myisrf, double* kptot,
+      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+      const grackle_field_data* my_fields,
+      SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
+      GrainSpeciesCollection gas_grainsp_heatrate,
+      LnTLinInterpBuf logTlininterp_buf,
+      GrainSpeciesCollection grain_kappa) const;
 };
 
 }  // namespace dust::passive

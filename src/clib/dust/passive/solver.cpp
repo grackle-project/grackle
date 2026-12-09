@@ -10,7 +10,9 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include "dust/calc_tdust_1d.hpp"
 #include "dust/passive/solver.hpp"
+#include "dust/passive/analytic_opac.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 namespace dust::passive {
@@ -85,6 +87,51 @@ void Solver::lookup_dust_rxn_rates1d(
       }
     }
   }
+}
+
+void Solver::calc_all_tdust_gasgr_1d(
+    const double* tgas, View<double**> tdust, const double* metallicity,
+    const double* dust2gas, const double* nh, double* gasgr_tdust,
+    const gr_mask_type* itmask_metal, InternalGrUnits internalu, double* gasgr,
+    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
+    chemistry_data_storage* my_rates, const grackle_field_data* my_fields,
+    SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
+    GrainSpeciesCollection gas_grainsp_heatrate,
+    LnTLinInterpBuf logTlininterp_buf,
+    GrainSpeciesCollection grain_kappa) const {
+  const double mh_local_var = constants::mH_grflt;
+  const double trad = internalu_calc_Tcmb_(internalu);
+  const double coolunit = internalu.coolunit;
+  const int buf_len = tdust.extent(1);
+  std::vector<double> mygisrf(buf_len);
+
+  // Calculate heating from interstellar radiation field
+  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+    if (itmask_metal[i] != MASK_FALSE) {
+      mygisrf[i] = my_rates->gamma_isrf *
+                   my_chemistry->local_dust_to_gas_ratio / dust2gas[i] *
+                   metallicity[i];
+    }
+  }
+
+  // Look up gas to grain heat transfer rates
+  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+    if (itmask_metal[i] != MASK_FALSE) {
+      gasgr[i] = my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1] +
+                 logTlininterp_buf.tdef[i] *
+                     (my_rates->gas_grain[logTlininterp_buf.indixe[i] + 1 - 1] -
+                      my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1]);
+
+      gasgr_tdust[i] =
+          (dust2gas[i] / metallicity[i]) * gasgr[i] * coolunit / mh_local_var;
+    }
+  }
+
+  // Compute dust temperature
+  AnalyticOpacCalc calculator(Tdust_detail::passive_dust_model_T_sublimation);
+  calc_tdust_1d(tdust.contig1d_ptr(0), tgas, nh, gasgr_tdust, mygisrf.data(),
+                myisrf, itmask_metal, trad, buf_len, kptot, idx_range,
+                calculator);
 }
 
 }  // namespace dust::passive
