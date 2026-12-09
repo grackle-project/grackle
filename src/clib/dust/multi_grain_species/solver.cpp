@@ -226,6 +226,60 @@ static void calc_single_tdust_gasgr_(
                 kappa_out, idx_range, opac_calculator);
 }
 
+int Solver::num_scratch_buf_elem_Tdust(
+    int nelem, const chemistry_data_storage& my_rates) const noexcept {
+  int top_level_scratch_sz = 4 * nelem;
+  int state_scratch_size =
+      SizeIncrementCalc::num_state_scratch_buf_entries(nelem);
+  int inner_scratch_size =
+      SingleSpeciesScratchPack_::num_scratch_buf_elem(nelem, my_rates);
+  return top_level_scratch_sz + state_scratch_size + inner_scratch_size;
+}
+
+bool Solver::calc_target_Tdust(
+    int Tdust_id, double* Tdust, const double* tgas, const double* metallicity,
+    const double* nH, const gr_mask_type* itmask,
+    const InternalGrUnits& internalu, const chemistry_data& my_chemistry,
+    const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
+    SpeciesMultiView<const gr_float> sp_densities, const IndexRange& idx_range,
+    const LnTLinInterpBuf& logTlininterp_buf, double* scratch_ptr) const {
+  if (Tdust_id < 0 || Tdust_id >= n_dust_species_) {
+    return false;
+  }
+
+  const GrainMetalInjectPathways* inject_pathway_props =
+      my_rates.opaque_storage->inject_pathway_props;
+
+  int buf_len = my_fields.grid_dimension[0];
+  // define top-level variables from scratch ptr
+  double* gasgr = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* kappa_out = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* myisrf = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* sigma_per_gas_mass = scratch_ptr;
+  scratch_ptr += buf_len;
+
+  // construct SizeIncrementCalc (this precomputes some values and stores those
+  // values using some of the scratch space)
+  SizeIncrementCalc size_incr_calculator(
+      idx_range, itmask, &my_chemistry, &my_fields,
+      inject_pathway_props->n_pathways, scratch_ptr);
+  scratch_ptr += SizeIncrementCalc::num_state_scratch_buf_entries(buf_len);
+
+  // now setup the internal scratch-pad
+  SingleSpeciesScratchPack_ scratch_pack(scratch_ptr, buf_len, my_rates);
+
+  fill_isrf_buf(my_chemistry, my_fields, idx_range, myisrf);
+
+  calc_single_tdust_gasgr_(
+      Tdust_id, Tdust, gasgr, kappa_out, sigma_per_gas_mass, tgas, nH, itmask,
+      myisrf, my_chemistry, my_rates, &my_fields, sp_densities, idx_range,
+      logTlininterp_buf, internalu, size_incr_calculator, scratch_pack);
+  return true;
+}
+
 void Solver::lookup_dust_rxn_rates1d(
     IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
     double dom, const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
@@ -440,54 +494,6 @@ void Solver::lookup_dust_rxn_rates1d(
         }
       }  // idx_range loop
     }  // n_grain_species loop
-  }
-}
-
-void Solver::calc_all_tdust_gasgr_1d(
-    const double* tgas, View<double**> tdust, const double* metallicity,
-    const double* dust2gas, const double* nh, double* gasgr_tdust,
-    const gr_mask_type* itmask_metal, InternalGrUnits internalu, double* gasgr,
-    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, const grackle_field_data* my_fields,
-    SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
-    GrainSpeciesCollection gas_grainsp_heatrate,
-    LnTLinInterpBuf logTlininterp_buf,
-    GrainSpeciesCollection grain_kappa) const {
-  const int buf_len = my_fields->grid_dimension[0];
-
-  const GrainSpeciesInfo* gsp_info =
-      my_rates->opaque_storage->grain_species_info;
-  int n_grain_species = gsp_info->n_species();
-
-  const GrainMetalInjectPathways* inject_pathway_props =
-      my_rates->opaque_storage->inject_pathway_props;
-
-  // buffer to temporarily hold the geometric cross-section of a dust grain
-  // species per unit gas mass of each grain species
-  std::vector<double> sigma_per_gas_mass(buf_len);
-
-  // allocate scratch-space for computing sigma_per_gas_mass
-  int state_scratch_size =
-      SizeIncrementCalc::num_state_scratch_buf_entries(buf_len);
-  int tot_scratch_size =
-      state_scratch_size +
-      SingleSpeciesScratchPack_::num_scratch_buf_elem(buf_len, *my_rates);
-  std::vector<double> scratch_buf(tot_scratch_size);
-
-  SizeIncrementCalc size_incr_calculator(
-      idx_range, itmask_metal, my_chemistry, my_fields,
-      inject_pathway_props->n_pathways, scratch_buf.data());
-
-  SingleSpeciesScratchPack_ scratch_pack(
-      scratch_buf.data() + state_scratch_size, buf_len, *my_rates);
-
-  for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
-    calc_single_tdust_gasgr_(
-        gsp_idx, tdust.contig1d_ptr(gsp_idx),
-        gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
-        sigma_per_gas_mass.data(), tgas, nh, itmask_metal, myisrf,
-        *my_chemistry, *my_rates, my_fields, sp_densities, idx_range,
-        logTlininterp_buf, internalu, size_incr_calculator, scratch_pack);
   }
 }
 

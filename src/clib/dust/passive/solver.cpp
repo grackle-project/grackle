@@ -106,6 +106,41 @@ static void calc_tdust_gasgr(
                 trad, buf_len, kptot, idx_range, calculator);
 }
 
+int Solver::num_scratch_buf_elem_Tdust(
+    int nelem, const chemistry_data_storage& my_rates) const noexcept {
+  int top_level_scratch_sz = 3 * nelem;
+  return n_tdust_gasgr_scratch_buf_elem(nelem) + top_level_scratch_sz;
+}
+
+bool Solver::calc_target_Tdust(
+    int Tdust_id, double* Tdust, const double* tgas, const double* metallicity,
+    const double* nH, const gr_mask_type* itmask,
+    const InternalGrUnits& internalu, const chemistry_data& my_chemistry,
+    const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
+    SpeciesMultiView<const gr_float> sp_densities, const IndexRange& idx_range,
+    const LnTLinInterpBuf& logTlininterp_buf, double* scratch_ptr) const {
+  if (Tdust_id != 0) {
+    return false;
+  }
+
+  int buf_len = my_fields.grid_dimension[0];
+  double* dust2gas = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* myisrf = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* gasgr = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* inner_scratch_buf = scratch_ptr;
+
+  fill_dust2gas_passive(metallicity, itmask, my_chemistry, my_fields, idx_range,
+                        dust2gas);
+  fill_isrf_buf(my_chemistry, my_fields, idx_range, myisrf);
+  calc_tdust_gasgr(Tdust, tgas, metallicity, dust2gas, nH, itmask, buf_len,
+                   internalu, gasgr, myisrf, &my_chemistry, &my_rates,
+                   idx_range, logTlininterp_buf, inner_scratch_buf);
+  return true;
+}
+
 void Solver::lookup_dust_rxn_rates1d(
     IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
     double dom, const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
@@ -174,25 +209,6 @@ void Solver::lookup_dust_rxn_rates1d(
       }
     }
   }
-}
-
-void Solver::calc_all_tdust_gasgr_1d(
-    const double* tgas, View<double**> tdust, const double* metallicity,
-    const double* dust2gas, const double* nh, double* gasgr_tdust,
-    const gr_mask_type* itmask_metal, InternalGrUnits internalu, double* gasgr,
-    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, const grackle_field_data* my_fields,
-    SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
-    GrainSpeciesCollection gas_grainsp_heatrate,
-    LnTLinInterpBuf logTlininterp_buf,
-    GrainSpeciesCollection grain_kappa) const {
-  int buf_len = tdust.extent(1);
-  int scratch_size = n_tdust_gasgr_scratch_buf_elem(buf_len);
-  std::vector<double> scratch_buf(scratch_size);
-  calc_tdust_gasgr(tdust.contig1d_ptr(0), tgas, metallicity, dust2gas, nh,
-                   itmask_metal, buf_len, internalu, gasgr, myisrf,
-                   my_chemistry, my_rates, idx_range, logTlininterp_buf,
-                   scratch_buf.data());
 }
 
 void Solver::calc_Tdust_and_chem_contrib(

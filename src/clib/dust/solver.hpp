@@ -212,6 +212,65 @@ public:
     return visit_([](const auto& s) -> int { return s.n_dust_temps(); });
   }
 
+  /// @brief upper bound on the scratch space needed in the call to
+  /// @ref calc_target_Tdust
+  int num_scratch_buf_elem_Tdust(
+      int nelem, const chemistry_data_storage& my_rates) const noexcept {
+    return visit_([&](const auto& s) -> int {
+      return s.num_scratch_buf_elem_Tdust(nelem, my_rates);
+    });
+  }
+
+  /// @brief Calculate specified dust temperature
+  ///
+  /// This returns false if an invalid is specified (and no calculation is
+  /// performed)
+  ///
+  /// **PURPOSE:** This interface primarily exists to help implement implement
+  /// the @ref calculate_dust_temperature API function.
+  ///
+  /// @param[in]  Tdust_id The id of the dust temperature that is computed.
+  ///     A valid id satisfies ``0 <= Tdust_id`` and
+  /// @param[out] Tdust 1D array hold the computed dust temperatures.
+  /// @param[in]  tgas 1D array to holding the gas temperatures
+  /// @param[in]  metallicity 1D array holding the metallicity
+  /// @param[in]  nH 1D array of hydrogen number densities
+  /// @param[in]  itmask_metal Mask array indicating where to compute the
+  ///     dust temperature
+  /// @param[in]  internalu Specifies Grackle's internal unit-system
+  /// @param[in]  my_chemistry References grackle's configuration parameters
+  /// @param[in]  my_rates References Grackle's internal rate storage
+  /// @param[in]  my_fields Specifies the field data.
+  /// @param[in]  sp_densities Specifies the densities of the various species
+  ///     that Grackle evolves (if any) in a format that allows the values to be
+  ///     accessed with the index lookup table. Wherever possible, data should
+  ///     be be accessed through this argument, rather than with @p my_fields
+  /// @param[in]  idx_range Specifies the current index-range
+  /// @param[in]  logTlininterp_buf hold values for each location in
+  ///     @p idx_range that are used to linearly interpolate tables with respect
+  ///     to the natural log of @p tgas.
+  /// @param[in] scratch_ptr pre-allocated scratch-space used during the
+  ///     calculation. The number of elements expected in this pointer is given
+  ///     by a call to @ref num_scratch_buf_elem_Tdust
+  bool calc_target_Tdust(int Tdust_id, double* Tdust, const double* tgas,
+                         const double* metallicity, const double* nH,
+                         const gr_mask_type* itmask,
+                         const InternalGrUnits& internalu,
+                         const chemistry_data& my_chemistry,
+                         const chemistry_data_storage& my_rates,
+                         const grackle_field_data& my_fields,
+                         SpeciesMultiView<const gr_float> sp_densities,
+                         const IndexRange& idx_range,
+                         const LnTLinInterpBuf& logTlininterp_buf,
+                         double* scratch_ptr) const {
+    return visit_([&](const auto& s) -> bool {
+      return s.calc_target_Tdust(Tdust_id, Tdust, tgas, metallicity, nH, itmask,
+                                 internalu, my_chemistry, my_rates, my_fields,
+                                 sp_densities, idx_range, logTlininterp_buf,
+                                 scratch_ptr);
+    });
+  }
+
   /// @brief Look-up rate for H2 formation on dust & (in certain configurations)
   ///        the grain growth rates for each location in the index-range.
   ///

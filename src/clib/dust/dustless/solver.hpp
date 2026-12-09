@@ -40,6 +40,25 @@ struct Solver {
   bool any_dust_rxn_rates() const noexcept { return false; }
   int n_dust_temps() const noexcept { return 0; }
 
+  int num_scratch_buf_elem_Tdust(
+      int nelem, const chemistry_data_storage& my_rates) const noexcept {
+    return 0;
+  }
+
+  bool calc_target_Tdust(int Tdust_id, double* Tdust, const double* tgas,
+                         const double* metallicity, const double* nH,
+                         const gr_mask_type* itmask,
+                         const InternalGrUnits& internalu,
+                         const chemistry_data& my_chemistry,
+                         const chemistry_data_storage& my_rates,
+                         const grackle_field_data& my_fields,
+                         SpeciesMultiView<const gr_float> sp_densities,
+                         const IndexRange& idx_range,
+                         const LnTLinInterpBuf& logTlininterp_buf,
+                         double* scratch_ptr) const {
+    return false;
+  }
+
   void lookup_dust_rxn_rates1d(
       IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
       double dom, const gr_mask_type* itmask_metal,
