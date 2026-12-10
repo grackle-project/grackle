@@ -87,29 +87,6 @@ public:
       LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
       GrainSpeciesCollection grain_sigma_per_gas_mass) const;
 
-  void calc_all_tdust_gasgr_1d(
-      const double* tgas, View<double**> tdust, const double* metallicity,
-      const double* dust2gas, const double* nh, double* gasgr_tdust,
-      const gr_mask_type* itmask_metal, InternalGrUnits internalu,
-      double* gasgr, const double* myisrf, double* kptot,
-      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-      const grackle_field_data* my_fields,
-      SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
-      GrainSpeciesCollection gas_grainsp_heatrate,
-      LnTLinInterpBuf logTlininterp_buf,
-      GrainSpeciesCollection grain_kappa) const {
-    int scratch_sz =
-        num_scratch_buf_elem_Tdust(my_fields->grid_dimension[0], *my_rates);
-    std::vector<double> scratch_buf(scratch_sz);
-
-    for (int gsp_idx = 0; gsp_idx < n_dust_species_; gsp_idx++) {
-      calc_target_Tdust(gsp_idx, tdust.contig1d_ptr(gsp_idx), tgas, metallicity,
-                        nh, itmask_metal, internalu, *my_chemistry, *my_rates,
-                        *my_fields, sp_densities, idx_range, logTlininterp_buf,
-                        scratch_buf.data());
-    }
-  }
-
   void calc_Tdust_and_chem_contrib(
       double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
       double* dust2gas, View<double**> tdust, const double* tgas,

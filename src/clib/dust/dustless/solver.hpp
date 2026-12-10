@@ -70,20 +70,6 @@ struct Solver {
     // do nothing!
   }
 
-  void calc_all_tdust_gasgr_1d(
-      const double* tgas, View<double**> tdust, const double* metallicity,
-      const double* dust2gas, const double* nh, double* gasgr_tdust,
-      const gr_mask_type* itmask_metal, InternalGrUnits internalu,
-      double* gasgr, const double* myisrf, double* kptot,
-      chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-      const grackle_field_data* my_fields,
-      SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
-      GrainSpeciesCollection gas_grainsp_heatrate,
-      LnTLinInterpBuf logTlininterp_buf,
-      GrainSpeciesCollection grain_kappa) const {
-    // do nothing!
-  }
-
   void calc_Tdust_and_chem_contrib(
       double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
       double* dust2gas, View<double**> tdust, const double* tgas,
