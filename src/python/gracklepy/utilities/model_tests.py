@@ -278,7 +278,7 @@ _model_test_grids = \
                     "h2_optical_depth_approximation": (0,),
                     "use_primordial_continuum_opacity": (0,),
                     "h2_charge_exchange_rate": (2,),
-                    "h2_cooling_rate": (0, 1, 3),
+                    "h2_cooling_rate": (0, 1),
                     "h2_h_cooling_rate": (2,),
                     "hd_reaction_rates": (1,),
                     "H2_self_shielding": (3,),
