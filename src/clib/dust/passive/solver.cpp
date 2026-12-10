@@ -244,6 +244,11 @@ void Solver::calc_Tdust_and_chem_contrib(
   if (edot != nullptr) {
     // in the near future, we're probably going to hoist the relevant loop
     // out of the following function and place it right here
+
+    // -> the following line suppresses a false positive warning pertaining to
+    //    gas_grainsp_heatrate that arises because clang-tidy/gcc can't infer
+    //    that my_chemistry->dust_chemistry == 1
+    GR_INTERNAL_REQUIRE(my_chemistry->dust_chemistry == 1, "sanity check");
     dust_gas_edot::update_edot_dust_cooling_rate(
         edot, tgas, tdust, dust2gas, rhoH, itmask_metal, my_chemistry,
         idx_range, d, gasgr.data(), gas_grainsp_heatrate);
