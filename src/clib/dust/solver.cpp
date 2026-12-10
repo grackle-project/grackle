@@ -22,10 +22,44 @@
 #include "internal_types.hpp"
 #include "interpolate.hpp"
 #include "lnT_prep.hpp"
+#include "math/misc.hpp"
 #include "opaque_storage.hpp"
-#include "utils-cpp.hpp"
+#include "support/expected.hpp"
+#include "support/status_reporting.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
+
+Expected<DustSolver, Error> DustSolver::create(
+    const chemistry_data& my_chemistry,
+    const GrainSpeciesInfo* grain_species_info) {
+  bool any_dust_rxn_rates = my_chemistry.dust_chemistry > 0;
+
+  // this may check may be overly defensive
+  if (my_chemistry.dust_chemistry != 2 && grain_species_info != nullptr) {
+    return Unexpected(Error::msg_literal(
+        "grain_species_info should be a nullptr unless dust_chemistry = 2"));
+  }
+
+  if (!any_dust_rxn_rates) {
+    return DustSolver();  // <- dustless mode!
+  }
+
+  DustSolver out;
+  out.any_dust_rxn_rates_ = true;
+  if (my_chemistry.dust_chemistry == 1) {
+    out.n_dust_temps_ = 1;
+  } else if (my_chemistry.dust_chemistry == 2) {
+    if (grain_species_info == nullptr) {
+      return Unexpected(Error::msg_literal(
+          "grain_species_info must be provided for dust_chemistry = 2"));
+    }
+    out.n_dust_temps_ = grain_species_info->name_map().size();
+  } else {
+    return Unexpected(Error::msg_literal("unknown dust_chemistry value"));
+  }
+
+  return out;
+}
 
 // Some ideas for refactoring
 // - we probably want to break the following function up into its constituent
@@ -37,15 +71,12 @@ namespace GRIMPL_NAMESPACE_DECL {
 //   arguments that are only used for certain dust models.
 
 void DustSolver::lookup_dust_rxn_rates1d(
-    IndexRange idx_range, const double* tdust, const double* dust2gas,
+    IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
     double dom, const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> sp_densities,
-    GrainSpeciesCollection grain_temperatures,
     LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
     InternalDustPropBuf internal_dust_prop_scratch_buf) const {
-  // TODO: get rid of dlogtem argument!
-
   const double dlogTdust =
       (std::log(my_chemistry->DustTemperatureEnd) -
        std::log(my_chemistry->DustTemperatureStart)) /
@@ -59,8 +90,6 @@ void DustSolver::lookup_dust_rxn_rates1d(
   double* h2dust = FullRxnRateBuf_h2dust(&rxn_rate_buf);
 
   if (my_chemistry->dust_species == 0) {
-    // in this branch, we are just tracking a single generic dust field
-
     const double logTdust_start = std::log(my_chemistry->DustTemperatureStart);
     const double logTdust_end = std::log(my_chemistry->DustTemperatureEnd);
     // construct a view the h2dust interpolation table
@@ -77,17 +106,17 @@ void DustSolver::lookup_dust_rxn_rates1d(
         // density field (i.e. my_chemistry->use_dust_density_field == 1),
         // we don't mutate that density field. This contrasts with Grackle's
         // behavior when tracking dust species fields.
-        if (tdust[i] > my_chemistry->DustTemperatureEnd) {
+        if (tdust(0, i) > my_chemistry->DustTemperatureEnd) {
           h2dust[i] = tiny8;
         } else {
           // Get log dust temperature
 
-          double logTdust = grackle::impl::clamp(std::log(tdust[i]),
-                                                 logTdust_start, logTdust_end);
+          double logTdust =
+              fclamp(std::log(tdust(0, i)), logTdust_start, logTdust_end);
 
           // Find index into table and precompute interpolation values
 
-          long long d_indixe = grackle::impl::clamp(
+          long long d_indixe = clamp(
               (long long)((logTdust - logTdust_start) / dlogTdust) + 1LL, 1LL,
               (long long)(my_chemistry->NumberOfDustTemperatureBins) - 1LL);
           double d_t1 = (logTdust_start + (d_indixe - 1) * dlogTdust);
@@ -180,7 +209,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
                   ? h2rate_carbonaceous_coef_table
                   : h2rate_silicate_coef_table;
           // take the natural log of the grain species's Temperature
-          double logTdust = std::log(grain_temperatures.data[gsp_idx][i]);
+          double logTdust = std::log(tdust(gsp_idx, i));
           double coef = interpolate_2d(
               logTdust, logTlininterp_buf.logtem[i], interp_props.dimension,
               interp_props.parameters[0], dlogTdust, interp_props.parameters[1],
@@ -199,10 +228,27 @@ void DustSolver::lookup_dust_rxn_rates1d(
     double* const* grain_growth_rates =
         FullRxnRateBuf_grain_growth_bufs(&rxn_rate_buf);
 
-    int64_t nratec_single_elem_arr[1] = {
-        static_cast<int64_t>(my_chemistry->NumberOfTemperatureBins)};
-
-    if (my_chemistry->grain_growth == 1) {
+    if (my_chemistry->grain_growth == 0) {
+      // explicitly set the the grain growth rates to zero
+      // -> this simplifies bookkeeping in other parts of the code. In other
+      //    words, we are either using the chiaki dust model or we aren't
+      // -> strictly speaking, skipping updates of dust grain species when
+      //    grain_growth would be faster (especially in the context of the
+      //    newton-raphson solver), but we really only support the chiaki
+      //    dust-model without grain growth for the sake of debugging
+      for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
+        double* ptr = grain_growth_rates[gsp_idx];
+        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+          // ignoring itmask_metal isn't great, but it's ok in this case because
+          // the buffers are ALWAYS 0 (since growth is disabled)
+          // -> the impetus for the bypassing the itmask_metal check was
+          //    the fact that our tests keep on timing out on circleci
+          ptr[i] = 0.0;
+        }
+      }
+    } else if (my_chemistry->grain_growth == 1) {
+      int64_t nratec_single_elem_arr[1] = {
+          static_cast<int64_t>(my_chemistry->NumberOfTemperatureBins)};
       // NOTE: an earlier version of this logic included a large block of
       //       commented code that appeared to calculate growth rates for
       //       the MgSiO3 dust grain species
@@ -277,11 +323,11 @@ void DustSolver::lookup_dust_rxn_rates1d(
 
 void DustSolver::calc_Tdust_and_chem_contrib(
     double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
-    double* dust2gas, double* tdust, GrainSpeciesCollection grain_temperatures,
-    const double* tgas, const double* rhoH, const double* nelec_times_mH,
-    const double* metallicity, const gr_mask_type* itmask,
-    const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+    double* dust2gas, View<double**> tdust, const double* tgas,
+    const double* rhoH, const double* nelec_times_mH, const double* metallicity,
+    const gr_mask_type* itmask, const gr_mask_type* itmask_metal,
+    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+    grackle_field_data* my_fields,
     const SpeciesMultiView<const gr_float> sp_densities,
     InternalGrUnits internalu, IndexRange idx_range,
     LnTLinInterpBuf logTlininterp_buf) const {
@@ -361,9 +407,9 @@ void DustSolver::calc_Tdust_and_chem_contrib(
   dust_related_props(anydust, tgas, nH.data(), metallicity, itmask,
                      itmask_metal, my_chemistry, my_rates, my_fields,
                      sp_densities, internalu, idx_range, logTlininterp_buf,
-                     rad_T, dust2gas, tdust, grain_temperatures, gasgr.data(),
-                     gas_grainsp_heatrate, kappa_tot.data(), grain_kappa,
-                     gasgr_tdust.data(), myisrf.data(), internal_dust_prop_buf);
+                     rad_T, dust2gas, tdust, gasgr.data(), gas_grainsp_heatrate,
+                     kappa_tot.data(), grain_kappa, gasgr_tdust.data(),
+                     myisrf.data(), internal_dust_prop_buf);
 
   // Add contributions from dust opacity to alpha_continuum, the continuum
   // linear absorption coefficient
@@ -399,8 +445,8 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     // Calculate dust cooling rate
     if (anydust != MASK_FALSE) {
       dust_gas_edot::update_edot_dust_cooling_rate(
-          edot, tgas, tdust, grain_temperatures, dust2gas, rhoH, itmask_metal,
-          my_chemistry, idx_range, d, gasgr.data(), gas_grainsp_heatrate);
+          edot, tgas, tdust, dust2gas, rhoH, itmask_metal, my_chemistry,
+          idx_range, d, gasgr.data(), gas_grainsp_heatrate);
     }
 
     // Photo-electric heating by UV-irradiated dust
@@ -417,8 +463,7 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     }
   }
 
-  if (DustSolver::any_dust_rxn_rates(*my_chemistry) &&
-      rxn_rate_buf != nullptr) {
+  if (any_dust_rxn_rates() && rxn_rate_buf != nullptr) {
     // todo: we can do some refactoring when it comes to the chiaki mutlti
     //       grain growth model
     // -> in the current implementation, lookup_dust_rates1d is needlessly
@@ -428,8 +473,8 @@ void DustSolver::calc_Tdust_and_chem_contrib(
     //    buffers, we should probably integrate the logic
     lookup_dust_rxn_rates1d(idx_range, tdust, dust2gas, dom, itmask_metal,
                             my_chemistry, my_rates, my_fields, sp_densities,
-                            grain_temperatures, logTlininterp_buf,
-                            *rxn_rate_buf, internal_dust_prop_buf);
+                            logTlininterp_buf, *rxn_rate_buf,
+                            internal_dust_prop_buf);
   }
 
   // Free memory

@@ -176,18 +176,20 @@ cdef extern from "grackle.h":
       gr_float *specific_heating_rate;
       gr_float *temperature_floor;
       gr_float *RT_heating_rate;
-      gr_float *RT_HI_ionization_rate;
-      gr_float *RT_HeI_ionization_rate;
-      gr_float *RT_HeII_ionization_rate;
-      gr_float *RT_H2_dissociation_rate;
-      gr_float *RT_HDI_dissociation_rate;
-      gr_float *RT_CI_ionization_rate;
-      gr_float *RT_OI_ionization_rate;
-      gr_float *RT_CO_dissociation_rate;
-      gr_float *RT_OH_dissociation_rate;
-      gr_float *RT_H2O_dissociation_rate;
+      gr_float *HI_ionization_rate;
+      gr_float *HeII_ionization_rate;
+      gr_float *HeI_ionization_rate;
+      gr_float *HM_detachment_rate;
+      gr_float *H2II_dissociation_rate;
+      gr_float *H2I_ionization_rate;
+      gr_float *H2II_dissociative_ionization_rate;
+      gr_float *H2I_dissociation_rate;
+      gr_float *CI_ionization_rate;
+      gr_float *OI_ionization_rate;
+      gr_float *COI_dissociation_rate;
+      gr_float *OHI_dissociation_rate;
+      gr_float *H2OI_dissociation_rate;
       gr_float *H2_self_shielding_length;
-      gr_float *H2_custom_shielding_factor;
       gr_float *isrf_habing;
       gr_float *SiM_dust_temperature;
       gr_float *FeM_dust_temperature;
@@ -294,6 +296,23 @@ cdef extern from "grackle.h":
     c_grackle_version c_get_grackle_version "get_grackle_version"()
 
     int gr_initialize_field_data(c_field_data *my_fields)
+
+    # named constant(s) that are passed to gr_get_field_id & gr_get_field_name
+    # -> sinc these are declared as macros we just treat them as if they are
+    #    global variables (as recommended by cython docs)
+    int GR_FIELD_CAT_INJ_PATHWAY
+
+    int gr_get_field_id(
+        const c_chemistry_data_storage* my_rates,
+        int64_t category,
+        const char* name,
+        int64_t* out)
+
+    int gr_get_field_name(
+        const c_chemistry_data_storage* my_rates,
+        int64_t category,
+        int64_t id,
+        const char** out)
 
     # the unstable API
     ctypedef long long grunstable_rateid_type
