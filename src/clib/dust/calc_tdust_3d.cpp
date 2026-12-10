@@ -24,8 +24,6 @@
 #include "opaque_storage.hpp"
 #include "phys_constants.hpp"
 #include "support/index_helper.hpp"
-#include "inject_model/grain_metal_inject_pathways.hpp"
-#include "internal_types.hpp"
 #include "lnT_prep.hpp"
 #include "mask.hpp"
 #include "scale_fields.hpp"
@@ -116,10 +114,6 @@ void calc_tdust_3d(
     FortranView<gr_float***> HII(my_fields->HII_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
     FortranView<gr_float***> H2I(my_fields->H2I_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
     FortranView<gr_float***> H2II(my_fields->H2II_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> dust_temp(dust_temp_data_, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> isrf_habing(my_fields->isrf_habing, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> metal(my_fields->metal_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> dust(my_fields->dust_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
 
     FortranView<gr_float***> tdust_out_views[DustSpLUT::NUM_ENTRIES];
     for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
@@ -130,38 +124,24 @@ void calc_tdust_3d(
 
     // buffers that store values computed within an index-range
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
-    std::vector<double> dust2gas(my_fields->grid_dimension[0]);
     std::vector<double> tgas(my_fields->grid_dimension[0]);
     std::vector<double> nh(my_fields->grid_dimension[0]);
-    std::vector<double> gasgr(my_fields->grid_dimension[0]);
-    std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
-    std::vector<double> myisrf(my_fields->grid_dimension[0]);
+    std::vector<double> dummy_mmw(my_fields->grid_dimension[0]);
+    std::vector<double> dummy_rhoH(my_fields->grid_dimension[0]);
+    std::vector<double> dummy_nelec_times_mH(my_fields->grid_dimension[0]);
     std::vector<gr_mask_type> itmask(my_fields->grid_dimension[0]);
     std::vector<gr_mask_type> itmask_metal(my_fields->grid_dimension[0]);
 
+    // allocate scratch buffer use within DustSolver::calc_target_Tdust
+    int scratch_sz = dust_solver.num_scratch_buf_elem_Tdust(
+        my_fields->grid_dimension[0], *my_rates);
+    std::vector<double> scratch_buf(scratch_sz);
+
     // allocate the buffer that holds the computed dust temperatures
-    std::vector<double> tdust_(n_dust_temps * my_fields->grid_dimension[0]);
-    View<double**> tdust(tdust_.data(), n_dust_temps,
-                         my_fields->grid_dimension[0]);
+    std::vector<double> tdust(my_fields->grid_dimension[0]);
 
     LnTLinInterpBuf logTlininterp_buf =
       new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
-
-    // these next buffer variables hold values that are computed as side-effect
-    // (we don't really care about them in the current context)
-
-    // opacity coefficients for each dust grain (the product of opacity
-    // coefficient & gas mass density is the linear absortpion coefficient)
-    GrainSpeciesCollection grain_kappa =
-      new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
-
-    // closely related to grain_kappa
-    std::vector<double> kappa_tot(my_fields->grid_dimension[0]);
-
-    // holds the gas/grain-species heat transfer rates
-    GrainSpeciesCollection gas_grainsp_heatrate =
-      new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
-
 
     // The following for-loop is a flattened loop over every k,j combination.
     // OpenMP divides this loop between all threads. Within the loop, we
@@ -197,19 +177,12 @@ void calc_tdust_3d(
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         itmask[i] = MASK_TRUE;
       }
-      {
-        // these buffers need to be filled (otherwise, we introduce lots of
-        // branching). We will overwrite all of these
-        double* dummy_mmw = myisrf.data();
-        double* dummy_rhoH = dust2gas.data();
-        double* dummy_nelec_times_mH = nh.data();
 
-        extended_gas_props(tgas.data(), dummy_mmw, dummy_rhoH,
-                           metallicity.data(), dummy_nelec_times_mH,
-                           logTlininterp_buf, itmask.data(),
-                           my_chemistry, &my_rates->cloudy_primordial,
-                           my_fields, internalu, idx_range, nullptr);
-      }
+      extended_gas_props(tgas.data(), dummy_mmw.data(), dummy_rhoH.data(),
+                         metallicity.data(), dummy_nelec_times_mH.data(),
+                         logTlininterp_buf, itmask.data(),
+                         my_chemistry, &my_rates->cloudy_primordial,
+                         my_fields, internalu, idx_range, nullptr);
 
       mask::fill_itmask_metal(itmask_metal.data(), itmask.data(),
                               metallicity.data(), idx_range,
@@ -217,75 +190,30 @@ void calc_tdust_3d(
 
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         if(itmask_metal[i] != MASK_FALSE)  {
-          // Calculate dust to gas ratio
-
-          //       if ( (idustfield .gt. 0) .and. (idspecies .gt. 0) ) then
-          //        if (idspecies .gt. 0) then
-          //           dust(i,j,k) = MgSiO3  (i,j,k)
-          // &                     + AC      (i,j,k)
-          //        endif
-          //        if (idspecies .gt. 1) then
-          //           dust(i,j,k) = dust(i,j,k)
-          // &                     + SiM     (i,j,k)
-          // &                     + FeM     (i,j,k)
-          // &                     + Mg2SiO4 (i,j,k)
-          // &                     + Fe3O4   (i,j,k)
-          // &                     + SiO2D   (i,j,k)
-          // &                     + MgO     (i,j,k)
-          // &                     + FeS     (i,j,k)
-          // &                     + Al2O3   (i,j,k)
-          //        endif
-          //        if (idspecies .gt. 2) then
-          //           dust(i,j,k) = dust(i,j,k)
-          // &                     + reforg  (i,j,k)
-          // &                     + volorg  (i,j,k)
-          // &                     + H2Oice  (i,j,k)
-          //        endif
-          //       endif
-
-          if (my_chemistry->use_dust_density_field == 1)  {
-            dust2gas[i] = dust(i,j,k) / d(i,j,k);
-          } else {
-            dust2gas[i] = my_chemistry->local_dust_to_gas_ratio * metallicity[i];
-          }
-
-          // Compute interstellar radiation field
-
-          if (my_chemistry->use_isrf_field > 0)  {
-            myisrf[i] = isrf_habing(i,j,k);
-          } else {
-            myisrf[i] = my_chemistry->interstellar_radiation_field;
-          }
-
-
           // Compute hydrogen number density
-
           nh[i] = HI(i,j,k) + HII(i,j,k);
           if (my_chemistry->primordial_chemistry > 1)  {
             nh[i] = nh[i] + H2I(i,j,k) + H2II(i,j,k);
           }
 
           // We have not converted to proper, so use urho and not dom
-
           nh[i] = nh[i] * internalu.urho / mh_local_var;
         }
       }
 
-      // Compute dust temperature(s) in the index-range
-      dust_solver.calc_all_tdust_gasgr_1d(
-          tgas.data(), tdust, metallicity.data(), dust2gas.data(),
-          nh.data(), gasgr_tdust.data(), itmask_metal.data(),
-          internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
-          my_chemistry, my_rates, my_fields, sp_densities, idx_range,
-          gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
-
-      // Copy slice values back to grid
-
       for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
+        // compute dust temperatures in the index-range
+        dust_solver.calc_target_Tdust(
+            tdust_id, tdust.data(), tgas.data(), metallicity.data(), nh.data(),
+            itmask_metal.data(), internalu, *my_chemistry, *my_rates,
+            *my_fields, sp_densities, idx_range, logTlininterp_buf,
+            scratch_buf.data());
+
+        // copy the computed values to the output buffer
         FortranView<gr_float***> tdust_out = tdust_out_views[tdust_id];
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           if (itmask_metal[i] != MASK_FALSE) {
-            tdust_out(i,j,k) = tdust(tdust_id, i);
+            tdust_out(i,j,k) = tdust[i];
           }
         }
       }
@@ -299,10 +227,6 @@ void calc_tdust_3d(
       }
 
     }
-
-    drop_LnTLinInterpBuf(&logTlininterp_buf);
-    drop_GrainSpeciesCollection(&grain_kappa);
-    drop_GrainSpeciesCollection(&gas_grainsp_heatrate);
   }  // OMP_PRAGMA("omp parallel")
 
   return;
