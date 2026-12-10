@@ -98,7 +98,7 @@ class StateRecorder:
         return (times, fields)
 
 def evolve_freefall(fc, final_density, safety_factor=0.01,
-                    include_pressure=True):
+                    include_pressure=True, n_recordings_per_reset=100):
     my_chemistry = fc.chemistry_data
 
     # Set units of gravitational constant
@@ -136,7 +136,7 @@ def evolve_freefall(fc, final_density, safety_factor=0.01,
 
 
     state_recorder = StateRecorder(
-        n_recordings_per_reset=100,
+        n_recordings_per_reset=n_recordings_per_reset,
         field_register_len=fc.n_vals,
         field_names=fc.input_fields
     )
