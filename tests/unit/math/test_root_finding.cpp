@@ -561,14 +561,12 @@ EqnSolveRslt bisect(const Fn& fn, double* x_a, double* x_b,
   return rslt;
 }
 
-enum struct RootAlg { bisect, chandrupatla, bracketted_newton };
+enum struct RootAlg { bisect, bracketted_newton };
 
 const char* stringify(const RootAlg& a) {
   switch (a) {
     case RootAlg::bisect:
       return "Bisect";
-    case RootAlg::chandrupatla:
-      return "Chandrupatla";
     case RootAlg::bracketted_newton:
       return "BrackettedNewton";
     default:
@@ -612,12 +610,6 @@ EqnSolveRslt find_root(RootAlg alg, const SampleFn& sample_fn_obj, double* x_a,
     case RootAlg::bisect: {
       FnAdaptor<SampleFn, false> fn(sample_fn_obj);
       return bisect(fn, x_a, x_b, solvemask, i_start, i_stop, params);
-    }
-    case RootAlg::chandrupatla: {
-      FnAdaptor<SampleFn, false> fn(sample_fn_obj);
-      std::vector<double> scratch(i_stop * 3);
-      return GRIMPL_NS::solve_eqn::chandrupatla(
-          fn, x_a, x_b, solvemask, i_start, i_stop, params, scratch.data());
     }
     case RootAlg::bracketted_newton: {
       FnAdaptor<SampleFn, true> fn(sample_fn_obj);
@@ -733,7 +725,7 @@ TEST_P(RootFindingTest, SingleRoot) {
 
 INSTANTIATE_TEST_SUITE_P(
     , RootFindingTest,
-    testing::Combine(testing::Values(RootAlg::bisect, RootAlg::chandrupatla,
+    testing::Combine(testing::Values(RootAlg::bisect,
                                      RootAlg::bracketted_newton),
                      testing::ValuesIn(sample_fns())),
     [](const testing::TestParamInfo<RootFindingTest::ParamType>& info) {
@@ -802,8 +794,7 @@ TEST_P(MultiRootTest, ConsistentProblem) {
 
 INSTANTIATE_TEST_SUITE_P(
     , MultiRootTest,
-    testing::Values(RootAlg::bisect, RootAlg::chandrupatla,
-                    RootAlg::bracketted_newton),
+    testing::Values(RootAlg::bisect, RootAlg::bracketted_newton),
     [](const testing::TestParamInfo<MultiRootTest::ParamType>& info) {
       return std::string(stringify(info.param));
     });
