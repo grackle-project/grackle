@@ -181,6 +181,50 @@ public:
   }
 };
 
+// this is inefficient, but this logic isn't actually used
+[[maybe_unused]] double optical_depth_fudge(int i, const double* tgas,
+                                            const grackle_field_data* my_fields,
+                                            const IndexRange& idx_range,
+                                            double dom) {
+  FortranView<const gr_float***> de(
+      my_fields->e_density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  FortranView<const gr_float***> HI(
+      my_fields->HI_density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  FortranView<const gr_float***> HII(
+      my_fields->HII_density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  FortranView<const gr_float***> HeI(
+      my_fields->HeI_density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  FortranView<const gr_float***> HeII(
+      my_fields->HeII_density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  FortranView<const gr_float***> HeIII(
+      my_fields->HeIII_density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  FortranView<gr_float***> H2I(
+      my_fields->H2I_density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+
+  double nH2 = 0.5 * H2I(i, idx_range.j, idx_range.k);
+  double nother =
+      (HeI(i, idx_range.j, idx_range.k) + HeII(i, idx_range.j, idx_range.k) +
+       HeIII(i, idx_range.j, idx_range.k)) /
+          4. +
+      HI(i, idx_range.j, idx_range.k) + HII(i, idx_range.j, idx_range.k) +
+      de(i, idx_range.j, idx_range.k);
+  double fH2 = nH2 / (nH2 + nother);
+  double fudge = std::sqrt(
+      (40. *
+       std::pow(10.,
+                (4.8 * std::sqrt(std::max(std::log10(tgas[i]), 2.) - 2.))) /
+       std::pow(fH2, 2)) /
+      ((nH2 + nother) * dom));
+  return std::fmin(fudge, 1.);
+}
+
 void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
                   const double* mmw, const double* metallicity,
                   const double* rhoH, const double* nelec_times_mH,
@@ -243,8 +287,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
 
   // Locals
   int i, iZscale, mycmbTfloor;
-  double dom, qq, vibl, zr, fudge, gphdl1, dom_inv, tau, ciefudge, coolunit,
-      tbase1, nSSh, nratio, nssh_he, nratio_he, fSShHI, fSShHeI, ih2cox;
+  double dom, qq, vibl, zr, gphdl1, dom_inv, tau, ciefudge, coolunit, tbase1,
+      nSSh, nratio, nssh_he, nratio_he, fSShHI, fSShHeI, ih2cox;
   double comp1, comp2;
 
   // Performing heap allocations for all of the subsequent buffers within this
@@ -296,7 +340,6 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
   coolunit = internalu.coolunit;
 
   zr = 1. / (internalu.a_value * internalu.a_units) - 1.;
-  fudge = 1.;
 
   // Set compton cooling coefficients (and temperature)
 
@@ -338,25 +381,10 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
 
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
+          double fudge;
 #ifdef OPTICAL_DEPTH_FUDGE
-          nH2 = 0.5 * H2I(i, idx_range.j, idx_range.k);
-          nother = (HeI(i, idx_range.j, idx_range.k) +
-                    HeII(i, idx_range.j, idx_range.k) +
-                    HeIII(i, idx_range.j, idx_range.k)) /
-                       4. +
-                   HI(i, idx_range.j, idx_range.k) +
-                   HII(i, idx_range.j, idx_range.k) +
-                   de(i, idx_range.j, idx_range.k);
-          double fH2 = nH2 / (nH2 + nother);
-          fudge = std::sqrt(
-              (40. *
-               std::pow(
-                   10.,
-                   (4.8 * std::sqrt(std::max(std::log10(tgas[i]), 2.) - 2.))) /
-               std::pow(fH2, 2)) /
-              ((nH2 + nother) * dom));
-          fudge = std::fmin(fudge, 1.);
-#endif /* OPTICAL_DEPTH_FUDGE */
+          fudge = optical_depth_fudge(i, tgas, my_fields, idx_range, dom);
+#else
           // Note that this optical depth approximation comes from
           // RA04.
           if (my_chemistry->h2_optical_depth_approximation == 1) {
@@ -366,6 +394,7 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
           } else {
             fudge = 1.;
           }
+#endif  // OPTICAL_DEPTH_FUDGE
           galdl[i] = gaHI[i] * HI(i, idx_range.j, idx_range.k) +
                      gaH2[i] * H2I(i, idx_range.j, idx_range.k) / 2. +
                      gaHe[i] * HeI(i, idx_range.j, idx_range.k) / 4. +
@@ -392,28 +421,13 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
 
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
+          double fudge;
 #define NO_OPTICAL_DEPTH_FUDGE
 #ifdef OPTICAL_DEPTH_FUDGE
-          nH2 = 0.5 * H2I(i, idx_range.j, idx_range.k);
-          nother = (HeI(i, idx_range.j, idx_range.k) +
-                    HeII(i, idx_range.j, idx_range.k) +
-                    HeIII(i, idx_range.j, idx_range.k)) /
-                       4. +
-                   HI(i, idx_range.j, idx_range.k) +
-                   HII(i, idx_range.j, idx_range.k) +
-                   de(i, idx_range.j, idx_range.k);
-          double fH2 = nH2 / (nH2 + nother);
-          // TODO: code duplication with line 726
-          fudge = std::sqrt(
-              (40. *
-               std::pow(
-                   10.,
-                   (4.8 * std::sqrt(std::max(std::log10(tgas[i]), 2.) - 2.))) /
-               std::pow(fH2, 2)) /
-              ((nH2 + nother) * dom)) fudge = std::fmin(fudge, 1.);
-#endif /* OPTICAL_DEPTH_FUDGE */
+          fudge = optical_depth_fudge(i, tgas, my_fields, idx_range, dom);
           // Note that this optical depth approximation comes from
           // RA04.
+#else
           if (my_chemistry->h2_optical_depth_approximation == 1) {
             fudge = std::pow(
                 (0.76 * d(i, idx_range.j, idx_range.k) * dom / 8.e9), (-0.45));
@@ -421,6 +435,7 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
           } else {
             fudge = 1.;
           }
+#endif  // OPTICAL_DEPTH_FUDGE
           gphdl1 = coolingheating_buf.gphdl[i] /
                    (HI(i, idx_range.j, idx_range.k) * dom);
           edot[i] = edot[i] - ih2cox * fudge *
@@ -453,24 +468,12 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
                    coolingheating_buf.h2k01[i]) *
               dom * 8.18e-13;
 
+          double fudge;
 #ifdef OPTICAL_DEPTH_FUDGE
-          nH2 = 0.5 * H2I(i, idx_range.j, idx_range.k);
-          nother = (HeI(i, idx_range.j, idx_range.k) +
-                    HeII(i, idx_range.j, idx_range.k) +
-                    HeIII(i, idx_range.j, idx_range.k)) /
-                       4. +
-                   HI(i, idx_range.j, idx_range.k) +
-                   HII(i, idx_range.j, idx_range.k) +
-                   de(i, idx_range.j, idx_range.k);
-          double fH2 = nH2 / (nH2 + nother);
-          fudge = std::sqrt(
-              (40. *
-               std::pow(
-                   10.,
-                   (4.8 * std::sqrt(std::max(std::log10(tgas[i]), 2.) - 2.))) /
-               std::pow(fH2, 2)) /
-              ((nH2 + nother) * dom)) fudge = std::fmin(fudge, 1.);
-#endif /* OPTICAL_DEPTH_FUDGE */
+          fudge = optical_depth_fudge(i, tgas, my_fields, idx_range, dom);
+#else
+          fudge = 1.0;
+#endif  // OPTICAL_DEPTH_FUDGE
 
           edot[i] =
               edot[i] -
