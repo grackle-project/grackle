@@ -243,9 +243,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
 
   // Locals
   int i, iZscale, mycmbTfloor;
-  double dom, qq, vibl, zr, hdlte1, hdlow1, fudge, gphdl1, dom_inv, tau,
-      ciefudge, coolunit, tbase1, nSSh, nratio, nssh_he, nratio_he, fSShHI,
-      fSShHeI, ih2cox;
+  double dom, qq, vibl, zr, fudge, gphdl1, dom_inv, tau, ciefudge, coolunit,
+      tbase1, nSSh, nratio, nssh_he, nratio_he, fSShHI, fSShHeI, ih2cox;
   double comp1, comp2;
 
   // Performing heap allocations for all of the subsequent buffers within this
@@ -542,32 +541,25 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
           // CMB cooling floor
+          double hdlte, hdlow;
           if (tgas[i] > comp2) {
-            coolingheating_buf.hdlte[i] = lnTinterp.interp(my_rates->HDlte, i);
-            coolingheating_buf.hdlow[i] = lnTinterp.interp(my_rates->HDlow, i);
+            hdlte = lnTinterp.interp(my_rates->HDlte, i);
+            hdlow = lnTinterp.interp(my_rates->HDlow, i);
           } else {
-            coolingheating_buf.hdlte[i] = tiny_fortran_val;
-            coolingheating_buf.hdlow[i] = tiny_fortran_val;
+            hdlte = tiny_fortran_val;
+            hdlow = tiny_fortran_val;
           }
-        }
-      }
 
-      for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        if (itmask[i] != MASK_FALSE) {
           // old (incorrect) way:
-          //              hdlte1 = hdlte(i)/(HDI(i,j,k)*dom/2._DKIND)
-          //              hdlow1 = max(hdlow(i), tiny)
-          //              edot(i) = edot(i) - HDI(i,j,k)*
-          //    .                     (hdlte1/(1._DKIND +
-          //    hdlte1/hdlow1)/(2._DKIND*dom))
+          //    double hdlte1 = hdlte/(HDI(i, idx_range.j, idx_range.k)*dom/2.)
+          //    double hdlow1 = std::fmax(hdlow[i], tiny_fortran_val)
+          //    edot[i] = edot(i) - HDI(i, idx_range.j, idx_range.k) *
+          //                            (hdlte1/(1. + hdlte1/hdlow1)/(2.*dom));
           // new (correct) way: (april 4, 2007)
-          hdlte1 = coolingheating_buf.hdlte[i] /
-                   (HI(i, idx_range.j, idx_range.k) * dom);
-          hdlow1 = std::fmax(coolingheating_buf.hdlow[i], tiny_fortran_val);
-          edot[i] = edot[i] -
-                    HDI(i, idx_range.j, idx_range.k) *
-                        (coolingheating_buf.hdlte[i] / (1. + hdlte1 / hdlow1)) /
-                        (3. * dom);
+          double hdlte1 = hdlte / (HI(i, idx_range.j, idx_range.k) * dom);
+          double hdlow1 = std::fmax(hdlow, tiny_fortran_val);
+          edot[i] = edot[i] - HDI(i, idx_range.j, idx_range.k) *
+                                  (hdlte / (1. + hdlte1 / hdlow1)) / (3. * dom);
         }
       }
     }

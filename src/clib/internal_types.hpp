@@ -38,8 +38,6 @@ struct CoolHeatScratchBuf {
   double* rotl = nullptr;
   double* gpldl = nullptr;
   double* gphdl = nullptr;
-  double* hdlte = nullptr;
-  double* hdlow = nullptr;
 
 };
 
@@ -60,8 +58,6 @@ void visit_member_pair(
   f(VIS_MEMBER_NAME("rotl"), obj0.rotl, obj1.rotl, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("gpldl"), obj0.gpldl, obj1.gpldl, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("gphdl"), obj0.gphdl, obj1.gphdl, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("hdlte"), obj0.hdlte, obj1.hdlte, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("hdlow"), obj0.hdlow, obj1.hdlow, vis::idx_range_len_multiple(1));
   vis::end_visit(f);
 }
 
