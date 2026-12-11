@@ -266,18 +266,30 @@ inline ContextPack new_ContextPack(
 
 /// configure a ContextPack to be used at a particular index
 ///
-/// @param[in,out] ptr pointer to an already initialized time_deriv_0d_pack
+/// @param[in,out] pack pointer to an already initialized time_deriv_0d_pack
 /// @param[in] my_fields the multidimensional field instance
 /// @param[in] field_idx1d the index where we will be performing the calculation
 ///    (it has already been remapped from multiple dimensions to 1D).
 /// @param[in] local_itmask_metal specifies the local values of itmask_metal
-/// @param[in] calculate_edot Indicates whether to compute edot
+/// @param[in] recalculate_edot Indicates whether edot will be recomputed
+/// @param[in] scratch_buf_idx Specifies index in specified scratch bufs where
+///    we want to copy data
+/// @param[in] tgas,metallicity,rhoH,mmw,nelec_times_mH 1d scratch buffers
+///    holding precomputed gas properties
+/// @param[in] edot 1d scratch buffer holding precomputed edot
+/// @param[in] dust2gas 1d scratch buffer holding precomputed dust-to-gas ratio
+/// @param[in] tdust 2D scratch view holding precomputed dust temperatures.
+///     This will be an empty buffer if the dust model doesn't compute any dust
+///     temperatures. Otherwise, the value of `tdust.extent(0)` is consistent
+///     with the number of dust temperatures computed for the dust model.
 inline void configure_ContextPack(
-  ContextPack* pack, const grackle_field_data* my_fields,
-  int field_idx1d, gr_mask_type local_itmask_metal, bool calculate_edot
-) {
+    ContextPack* pack, const grackle_field_data* my_fields,
+    int field_idx1d, gr_mask_type local_itmask_metal, bool recalculate_edot,
+    int scratch_buf_idx, const double* tgas, const double* metallicity,
+    const double* rhoH, const double* mmw, const double* nelec_times_mH,
+    const double* edot, const double* dust2gas, View<const double**> tdust) {
   pack->local_itmask_metal = local_itmask_metal;
-  pack->calculate_edot = calculate_edot;
+  pack->calculate_edot = recalculate_edot;
   pack->fields.grid_dx = my_fields->grid_dx;
 
   // here, we overwrite each field in pack.fields with pointers from each field
@@ -292,22 +304,24 @@ inline void configure_ContextPack(
   // -> it's safe to use this here since we make sure that we never retain
   //    view-like objects constructed from field_adaptor_mgr before this call
   pack->field_adaptor_mgr.unsafe_reset_wrapped_ptr(&pack->fields);
-}
 
-/// here we copy the values from the scratch buffers (used by grackle's main
-/// loop) at a single index into the corresponding buffers tracked by the
-/// ContextPack.
-///
-/// @todo
-/// this should be combined with configure_ContextPack
-inline void scratchbufs_copy_into_pack(
-  int index, ContextPack* pack, const double* tgas,
-  View<const double**> tdust, const double* metallicity, const double* dust2gas,
-  const double* rhoH, const double* mmw, const double* nelec_times_mH,
-  const double* edot) {
+  // it's now time to copy over previously computed values
+  // -----------------------------------------------------
 
-  // first, we copy the tdust values into the buffers of pack->main_scratch_buf
-  // (this is only performed if tdust isn't an empty buffer)
+  // we may want to recalculate tgas regardless of whether we're co-evolving
+  // internal-energy (since temperature is dependent on the species number
+  // densities)
+  pack->other_scratch_buf.tgas[0] = tgas[scratch_buf_idx];
+  pack->other_scratch_buf.metallicity[0] = metallicity[scratch_buf_idx];
+  pack->other_scratch_buf.rhoH[0] = rhoH[scratch_buf_idx];
+  pack->other_scratch_buf.mmw[0] = mmw[scratch_buf_idx];
+  pack->other_scratch_buf.nelec_times_mH[0] = nelec_times_mH[scratch_buf_idx];
+  pack->other_scratch_buf.edot[0] = edot[scratch_buf_idx];
+
+  pack->other_scratch_buf.dust2gas[0] = dust2gas[scratch_buf_idx];
+
+  // we only copy the tdust values into the buffers of pack->main_scratch_buf
+  // if tdust isn't an empty buffer
   if (tdust) {
     // this copy is only necessary for current implementation if we aren't
     // co-evolving internal energy (in all other cases, we recompute the
@@ -318,23 +332,10 @@ inline void scratchbufs_copy_into_pack(
     View<double**>& pack_tdust = pack->main_scratch_buf.tdust;
     int n_dust_temp = tdust.extent(0);
     for (int tdust_idx = 0; tdust_idx < n_dust_temp; tdust_idx++) {
-      pack_tdust(tdust_idx,0) = tdust(tdust_idx, index);
+      pack_tdust(tdust_idx,0) = tdust(tdust_idx, scratch_buf_idx);
     }
   }
 
-
-  // second, we copy the remaining values
-  //
-  // we may want to recalculate tgas regardless of whether we're co-evolving
-  // internal-energy (since temperature is dependent on the species number
-  // densities
-  pack->other_scratch_buf.tgas[0] = tgas[index];
-  pack->other_scratch_buf.metallicity[0] = metallicity[index];
-  pack->other_scratch_buf.dust2gas[0] = dust2gas[index];
-  pack->other_scratch_buf.rhoH[0] = rhoH[index];
-  pack->other_scratch_buf.mmw[0] = mmw[index];
-  pack->other_scratch_buf.nelec_times_mH[0] = nelec_times_mH[index];
-  pack->other_scratch_buf.edot[0] = edot[index];
 }
 
 /// calculate the time derivatives

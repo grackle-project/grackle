@@ -486,22 +486,9 @@ inline void step_rate_newton_raphson(
 
       // configure pack for use during the current index
       t_deriv::configure_ContextPack(
-        &pack, my_fields, field_idx1d, itmask_metal[i], coupled_e_evolution
-      );
-
-      // copy values at the current index from the external scratch buffers
-      // passed into the current function as args into the corresponding
-      // buffers managed by pack
-      // -> see the called function's docstring for an explanation as to why
-      //    this is not currently combined with the prior function call
-      // -> in a lot of cases, the need to copy values is dictated by the value
-      //    of imp_eng
-      // -> in the future, we should really refactor so that this isn't
-      //    necessary
-      t_deriv::scratchbufs_copy_into_pack(
-        i, &pack, tgas, tdust, metallicity, dust2gas, rhoH, mmw, nelec_times_mH,
-        edot
-      );
+          &pack, my_fields, field_idx1d, itmask_metal[i], coupled_e_evolution,
+          i, tgas, metallicity, rhoH, mmw, nelec_times_mH, edot, dust2gas,
+          tdust);
 
       // construct the callback function for computing the time derivative of
       // the state vector y
