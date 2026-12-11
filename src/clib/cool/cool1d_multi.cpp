@@ -50,9 +50,6 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
   FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);
-  FortranView<gr_float***> e(
-      my_fields->internal_energy, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
   FortranView<gr_float***> de(
       my_fields->e_density, my_fields->grid_dimension[0],
       my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
@@ -711,13 +708,12 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
         if (edot[i] != edot[i]) {
           OMP_PRAGMA_CRITICAL {
             eprintf(
-                "NaN in edot[2]:  %d %d %d %g %g %g %g %g %g %g %g %g %g %g \n",
-                i, idx_range.j, idx_range.k, edot[i],
+                "NaN in edot[2]:  %d %d %d %g %g %g %g %g %g %g %g %g %g \n", i,
+                idx_range.j, idx_range.k, edot[i],
                 photogamma(i, idx_range.j, idx_range.k),
                 HI(i, idx_range.j, idx_range.k),
                 de(i, idx_range.j, idx_range.k), d(i, idx_range.j, idx_range.k),
-                e(i, idx_range.j, idx_range.k), tgas[i], dom, internalu.urho,
-                internalu.a_value, mh_local_var);
+                tgas[i], dom, internalu.urho, internalu.a_value, mh_local_var);
           }
         }
       }
