@@ -269,7 +269,6 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
           gaHp[i] = lnTinterp.interp(my_rates->GAHp, i);
           gael[i] = lnTinterp.interp(my_rates->GAel, i);
           h2lte[i] = lnTinterp.interp(my_rates->H2LTE, i);
-          coolingheating_buf.cieco[i] = lnTinterp.interp(my_rates->cieco, i);
         }
       }
 
@@ -324,7 +323,6 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
               lnTinterp.interp(my_rates->GP99LowDensityLimit, i);
           coolingheating_buf.gphdl[i] =
               lnTinterp.interp(my_rates->GP99HighDensityLimit, i);
-          coolingheating_buf.cieco[i] = lnTinterp.interp(my_rates->cieco, i);
         }
       }
 
@@ -378,7 +376,6 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
           coolingheating_buf.vibh[i] = lnTinterp.interp(my_rates->vibh, i);
           coolingheating_buf.roth[i] = lnTinterp.interp(my_rates->roth, i);
           coolingheating_buf.rotl[i] = lnTinterp.interp(my_rates->rotl, i);
-          coolingheating_buf.cieco[i] = lnTinterp.interp(my_rates->cieco, i);
         }
       }
 
@@ -435,6 +432,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
         if (itmask[i] != MASK_FALSE) {
           // Only calculate if H2I(i) is a substantial fraction
           if (d(i, idx_range.j, idx_range.k) * dom > 1e10) {
+            double cieco = lnTinterp.interp(my_rates->cieco, i);
+
             tau = std::pow(((d(i, idx_range.j, idx_range.k) / 2e16) * dom),
                            2.8);  // 2e16 is in units of cm^-3
             tau = std::fmax(tau, 1.e-5);
@@ -445,10 +444,9 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
             tau = std::fmax(tau, 1.e-5);
             ciefudge = ciefudge * std::fmin((1.f - std::exp(-tau)) / tau, 1.);
             // ciefudge, which is applied to the continuum, is applied to edot
-            edot[i] =
-                ciefudge * (edot[i] - H2I(i, idx_range.j, idx_range.k) *
-                                          (d(i, idx_range.j, idx_range.k) *
-                                           coolingheating_buf.cieco[i]));
+            edot[i] = ciefudge *
+                      (edot[i] - H2I(i, idx_range.j, idx_range.k) *
+                                     (d(i, idx_range.j, idx_range.k) * cieco));
           }
         }
       }
