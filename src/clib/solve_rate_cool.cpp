@@ -1027,14 +1027,14 @@ int solve_rate_cool(
           // Solve rate equations with one linearly implicit Gauss-Seidel
           // sweep of a backward Euler method (for all cells specified by
           // itmask_nr)
-          grackle::impl::step_rate_newton_raphson(
+          step_rate_newton_raphson(
             idx_range, dom, chunit, dx_cgs, c_ljeans,
             dtit.data(), tgas.data(), tdust,
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
             my_fields, sp_densities, *my_uvb_rates, internalu,
-            logTlininterp_buf, coolingheating_buf,
+            coolingheating_buf,
             spsolvbuf.chemheatrates_buf
           );
 

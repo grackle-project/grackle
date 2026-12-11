@@ -314,7 +314,6 @@ inline void scratchbufs_copy_into_pack(
   View<const double**> tdust, const double* metallicity, const double* dust2gas,
   const double* rhoH, const double* mmw, const double* nelec_times_mH,
   const double* edot,
-  grackle::impl::LnTLinInterpBuf logTlininterp_buf,
   grackle::impl::CoolHeatScratchBuf coolingheating_buf,
   grackle::impl::ChemHeatingRates chemheatrates_buf
 ) {
@@ -334,12 +333,6 @@ inline void scratchbufs_copy_into_pack(
     ) {
       pack_buf[0] = external_buf[index];
     };
-
-    // unclear if the current implementation depends on the following copy, but
-    // it SHOULD never be necessary
-    visit_member_pair(
-      pack->main_scratch_buf.logTlininterp_buf, logTlininterp_buf, copy_fn
-    );
 
     // unclear whether the following cases need to be copied
     visit_member_pair(

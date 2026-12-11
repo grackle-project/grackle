@@ -369,7 +369,6 @@ inline void step_rate_newton_raphson(
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<gr_float> sp_densities,
     photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
-    grackle::impl::LnTLinInterpBuf logTlininterp_buf,
     grackle::impl::CoolHeatScratchBuf coolingheating_buf,
     grackle::impl::ChemHeatingRates chemheatrates_buf) {
   // shorten `grackle::impl::time_deriv_0d` to `t_deriv` within this function
@@ -507,8 +506,7 @@ inline void step_rate_newton_raphson(
       //    necessary
       t_deriv::scratchbufs_copy_into_pack(
         i, &pack, tgas, tdust, metallicity, dust2gas, rhoH, mmw, nelec_times_mH,
-        edot, logTlininterp_buf,
-        coolingheating_buf, chemheatrates_buf
+        edot, coolingheating_buf, chemheatrates_buf
       );
 
       // construct the callback function for computing the time derivative of
