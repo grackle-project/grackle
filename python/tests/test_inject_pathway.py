@@ -45,10 +45,10 @@ def test_info_is_accessible():
         grackle_data_dir, "CloudyData_UVB=HM2012.h5"
     )
 
-    my_chemistry.dust_chemistry = 1
+    my_chemistry.dust_chemistry = 2
     my_chemistry.metal_chemistry = 1
     my_chemistry.dust_species = 1
-    my_chemistry.use_dust_density_field = 1
+    my_chemistry.use_dust_density_field = 0
     my_chemistry.multi_metals = 1
 
     # Set units

@@ -63,12 +63,14 @@ def main(args=None):
         extra_attrs = my_vars["extra_attrs"]
         my_chemistry = my_vars["my_chemistry"]
         output_name = my_vars["output_name"]
+        n_recordings_per_reset = my_vars.get("n_recordings_per_reset", 100)
 
         in_testing_framework = True
 
     else:  # Just run the script as is.
         metallicity = 0.
         final_density = 1e12 * mass_hydrogen_cgs
+        n_recordings_per_reset = 100
 
         # dictionary to store extra information in output dataset
         extra_attrs = {}
@@ -130,7 +132,8 @@ def main(args=None):
     # evolve density and temperature according to free-fall collapse
     data = evolve_freefall(fc, final_density,
                            safety_factor=0.01,
-                           include_pressure=True)
+                           include_pressure=True,
+                           n_recordings_per_reset=n_recordings_per_reset)
     if not in_testing_framework:
         gen_plot(fc, data, fname=f"{output_name}.png")
 

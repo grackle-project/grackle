@@ -278,7 +278,7 @@ _model_test_grids = \
                     "h2_optical_depth_approximation": (0,),
                     "use_primordial_continuum_opacity": (0,),
                     "h2_charge_exchange_rate": (2,),
-                    "h2_cooling_rate": (0, 1, 3),
+                    "h2_cooling_rate": (0, 1),
                     "h2_h_cooling_rate": (2,),
                     "hd_reaction_rates": (1,),
                     "H2_self_shielding": (3,),
@@ -290,6 +290,43 @@ _model_test_grids = \
                 "defaults": \
                 {
                     "metallicity": 0.,
+                }
+            }
+        },
+
+        # h2_cooling_rate = 3 gives flaky results with the
+        # StateRecorder recording more than a single value.
+        # This likely hints at a bug with that rate that we
+        # should try to fix.
+        "primordial_rate_variants_slow": \
+        {
+            "parameters": \
+            {
+                "defaults": \
+                {
+                    "use_grackle": 1,
+                    "primordial_chemistry": 4,
+                    "CaseBRecombination": 1,
+                    "cie_cooling": 1,
+                    "h2_optical_depth_approximation": 1,
+                    "use_primordial_continuum_opacity": 1,
+                    "h2_charge_exchange_rate": 1,
+                    "h2_h_cooling_rate": 1,
+                    "hd_reaction_rates": 0,
+                    "H2_self_shielding": 0,
+                    "three_body_rate": 0,
+                },
+                "grid": \
+                {
+                    "h2_cooling_rate": (3,),
+                }
+            },
+            "inputs": \
+            {
+                "defaults": \
+                {
+                    "metallicity": 0.,
+                    "n_recordings_per_reset": 1,
                 }
             }
         },

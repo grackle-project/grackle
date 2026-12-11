@@ -16,13 +16,13 @@
 #include <stdio.h>
 #include <time.h>
 #include <math.h>
+#include "dust/solver.hpp"
 #include "grackle.h"
 #include "grackle_macros.h"
 #include "auto_general.hpp"
 #include "chem_model/nuclide_model.hpp"
 #include "chem_model/species.hpp"
 #include "dust/grain_species_info.hpp"
-#include "init_misc_species_cool_rates.hpp"  // free_misc_species_cool_rates
 #include "initialize_rates.hpp"
 #include "initialize_UVbackground_data.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
@@ -480,7 +480,7 @@ extern "C" int local_initialize_chemistry_data(
   // calculation
   // -> first we need to infer whether any dust grain species are involved
   // -> this is encoded within GrainSpeciesInfo
-  if (my_chemistry->dust_species > 0) {
+  if (my_chemistry->dust_chemistry == 2) {
     using GRIMPL_NS::GrainSpeciesInfo;
     GRIMPL_NS::Expected<GrainSpeciesInfo, Error> rslt
         = GrainSpeciesInfo::create(my_chemistry->dust_species);
@@ -536,6 +536,30 @@ extern "C" int local_initialize_chemistry_data(
   // TODO: we should make an effort to start using the information within
   //       species_initialize_info_rslt
 
+  // we may want to rethink where we initialize dust_solver
+  // - eventually, we'll want it to be responsible for tracking buffers
+  //   pertaining to dust-related rates...
+  // - So, we may want to initialize it inside of initialize_rates.
+  // - Alternatively, we may want to handle initialization of dust rates
+  //   entirely with the dust-solver's factory function (since the relevant
+  //   dust rates are tied to dust model)
+  //
+  // REMINDER: the dust-solver treats dustless-mode as a valid dust-model
+  //           (so we ALWAYS initialize a dust-solver)
+  {
+    using GRIMPL_NS::DustSolver;
+    Expected<DustSolver, Error> rslt = DustSolver::create(
+        *my_chemistry, my_rates->opaque_storage->grain_species_info);
+    if (rslt.has_value()) {
+      my_rates->opaque_storage->dust_solver = std::move(rslt).value();
+    } else {
+      rslt.error().context_literal("Unable to build DustSolver")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
+
+
   double co_length_units, co_density_units;
   if (my_units->comoving_coordinates == TRUE) {
     co_length_units = my_units->length_units;
@@ -548,10 +572,12 @@ extern "C" int local_initialize_chemistry_data(
       std::pow(my_units->a_value * my_units->a_units, 3.0);
   }
 
+
   // Compute rate tables.
-  if (grackle::impl::initialize_rates(my_chemistry, my_rates, my_units,
-                                      co_length_units, co_density_units,
-                                      &reg_builder)
+  if (GRIMPL_NS::initialize_rates(my_chemistry, my_rates, my_units,
+                                  co_length_units, co_density_units,
+                                  species_initialize_info_rslt.value(),
+                                  &reg_builder)
       != GR_SUCCESS) {
     fprintf(stderr, "Error in initialize_rates.\n");
     return GR_FAIL;
@@ -737,6 +763,8 @@ extern "C" int local_free_chemistry_data(chemistry_data *my_chemistry,
     GRACKLE_FREE(my_rates->gas_grain);
     GRACKLE_FREE(my_rates->gas_grain2);
 
+    GRACKLE_FREE(my_rates->cieY06);
+
     GRACKLE_FREE(my_rates->k13dd);
     GRACKLE_FREE(my_rates->h2dust);
     GRACKLE_FREE(my_rates->n_cr_n);
@@ -752,11 +780,6 @@ extern "C" int local_free_chemistry_data(chemistry_data *my_chemistry,
   grackle::impl::free_cloudy_data(&my_rates->cloudy_metal, my_chemistry,
                                   /* primordial */ 0);
   grackle::impl::free_UVBtable(&my_rates->UVbackground_table);
-
-  if (grackle::impl::free_misc_species_cool_rates(my_chemistry, my_rates) != GR_SUCCESS) {
-    fprintf(stderr, "Error in free_metal_chemistry_rates.\n");
-    return GR_FAIL;
-  }
 
   delete my_rates->opaque_storage;
   my_rates->opaque_storage = nullptr;
