@@ -31,18 +31,6 @@ namespace grackle::impl {
 /// pointers will be removed from here.
 struct CoolHeatScratchBuf {
 
-  double* ceHI = nullptr;
-  double* ceHeI = nullptr;
-  double* ceHeII = nullptr;
-  double* ciHI = nullptr;
-  double* ciHeI = nullptr;
-  double* ciHeIS = nullptr;
-  double* ciHeII = nullptr;
-  double* reHII = nullptr;
-  double* reHeII1 = nullptr;
-  double* reHeII2 = nullptr;
-  double* reHeIII = nullptr;
-  double* brem = nullptr;
   double* hyd01k = nullptr;
   double* h2k01 = nullptr;
   double* vibh = nullptr;
@@ -65,18 +53,6 @@ void visit_member_pair(
   namespace vis = ::grackle::impl::visitor;
 
   vis::begin_visit("CoolHeatScratchBuf", f);
-  f(VIS_MEMBER_NAME("ceHI"), obj0.ceHI, obj1.ceHI, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("ceHeI"), obj0.ceHeI, obj1.ceHeI, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("ceHeII"), obj0.ceHeII, obj1.ceHeII, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("ciHI"), obj0.ciHI, obj1.ciHI, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("ciHeI"), obj0.ciHeI, obj1.ciHeI, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("ciHeIS"), obj0.ciHeIS, obj1.ciHeIS, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("ciHeII"), obj0.ciHeII, obj1.ciHeII, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("reHII"), obj0.reHII, obj1.reHII, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("reHeII1"), obj0.reHeII1, obj1.reHeII1, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("reHeII2"), obj0.reHeII2, obj1.reHeII2, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("reHeIII"), obj0.reHeIII, obj1.reHeIII, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("brem"), obj0.brem, obj1.brem, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("hyd01k"), obj0.hyd01k, obj1.hyd01k, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("h2k01"), obj0.h2k01, obj1.h2k01, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("vibh"), obj0.vibh, obj1.vibh, vis::idx_range_len_multiple(1));
