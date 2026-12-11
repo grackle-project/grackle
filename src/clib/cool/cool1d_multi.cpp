@@ -69,12 +69,19 @@ public:
     }
   }
 
+  int num_scratch_buf_elements(int nelem_per_buf) const {
+    if (prim_offset_ < 0) {
+      return 0;
+    }
+    return 12 * nelem_per_buf;
+  }
+
   void update_edot(double* edot, const double* tgas, const gr_mask_type* itmask,
                    const chemistry_data_storage* my_rates,
                    const IndexRange& idx_range,
-                   CoolHeatScratchBuf& coolingheating_buf,
                    SpeciesMultiView<const gr_float> rhosp, double dom,
-                   const LnTLinInterpBuf& lnTinterp) const {
+                   const LnTLinInterpBuf& lnTinterp,
+                   double* scratch_ptr) const {
     if (prim_offset_ < 0) {
       return;  // no-op
     }
@@ -86,22 +93,47 @@ public:
     const gr_float* HeII = rhosp.contig1d_ptr(offset + PrimordialSpLUT::HeII);
     const gr_float* HeIII = rhosp.contig1d_ptr(offset + PrimordialSpLUT::HeIII);
 
+    // get the scratch buffers
+    int elem_per_buf = idx_range.i_stop;
+    double* ceHI = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* ceHeI = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* ceHeII = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* ciHI = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* ciHeI = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* ciHeIS = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* ciHeII = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* reHII = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* reHeII1 = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* reHeII2 = scratch_ptr;
+    scratch_ptr += elem_per_buf;
+    double* reHeIII = scratch_ptr;  // NOLINT(misc-confusable-identifiers)
+    scratch_ptr += elem_per_buf;
+    double* brem = scratch_ptr;
+
+    // Lookup cooling values via interpolation
     for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
       if (itmask[i] != MASK_FALSE) {
-        // Lookup cooling values and do a linear temperature in log(T)
-
-        coolingheating_buf.ceHI[i] = lnTinterp.interp(my_rates->ceHI, i);
-        coolingheating_buf.ceHeI[i] = lnTinterp.interp(my_rates->ceHeI, i);
-        coolingheating_buf.ceHeII[i] = lnTinterp.interp(my_rates->ceHeII, i);
-        coolingheating_buf.ciHI[i] = lnTinterp.interp(my_rates->ciHI, i);
-        coolingheating_buf.ciHeI[i] = lnTinterp.interp(my_rates->ciHeI, i);
-        coolingheating_buf.ciHeIS[i] = lnTinterp.interp(my_rates->ciHeIS, i);
-        coolingheating_buf.ciHeII[i] = lnTinterp.interp(my_rates->ciHeII, i);
-        coolingheating_buf.reHII[i] = lnTinterp.interp(my_rates->reHII, i);
-        coolingheating_buf.reHeII1[i] = lnTinterp.interp(my_rates->reHeII1, i);
-        coolingheating_buf.reHeII2[i] = lnTinterp.interp(my_rates->reHeII2, i);
-        coolingheating_buf.reHeIII[i] = lnTinterp.interp(my_rates->reHeIII, i);
-        coolingheating_buf.brem[i] = lnTinterp.interp(my_rates->brem, i);
+        ceHI[i] = lnTinterp.interp(my_rates->ceHI, i);
+        ceHeI[i] = lnTinterp.interp(my_rates->ceHeI, i);
+        ceHeII[i] = lnTinterp.interp(my_rates->ceHeII, i);
+        ciHI[i] = lnTinterp.interp(my_rates->ciHI, i);
+        ciHeI[i] = lnTinterp.interp(my_rates->ciHeI, i);
+        ciHeIS[i] = lnTinterp.interp(my_rates->ciHeIS, i);
+        ciHeII[i] = lnTinterp.interp(my_rates->ciHeII, i);
+        reHII[i] = lnTinterp.interp(my_rates->reHII, i);
+        reHeII1[i] = lnTinterp.interp(my_rates->reHeII1, i);
+        reHeII2[i] = lnTinterp.interp(my_rates->reHeII2, i);
+        reHeIII[i] = lnTinterp.interp(my_rates->reHeIII, i);
+        brem[i] = lnTinterp.interp(my_rates->brem, i);
       }
     }
 
@@ -113,33 +145,27 @@ public:
 
             // Collisional excitations
 
-            -coolingheating_buf.ceHI[i] * HI[i] * de[i]  // ce of HI
-            - coolingheating_buf.ceHeI[i] * HeII[i] * std::pow(de[i], 2) * dom /
-                  4.                                               // ce of HeI
-            - coolingheating_buf.ceHeII[i] * HeII[i] * de[i] / 4.  // ce of HeII
+            -ceHI[i] * HI[i] * de[i]                              // ce of HI
+            - ceHeI[i] * HeII[i] * std::pow(de[i], 2) * dom / 4.  // ce of HeI
+            - ceHeII[i] * HeII[i] * de[i] / 4.                    // ce of HeII
 
             // Collisional ionizations
 
-            - coolingheating_buf.ciHI[i] * HI[i] * de[i]           // ci of HI
-            - coolingheating_buf.ciHeI[i] * HeI[i] * de[i] / 4.    // ci of HeI
-            - coolingheating_buf.ciHeII[i] * HeII[i] * de[i] / 4.  // ci of HeII
-            - coolingheating_buf.ciHeIS[i] * HeII[i] * std::pow(de[i], 2) *
-                  dom / 4.  // ci of HeIS
+            - ciHI[i] * HI[i] * de[i]                              // ci of HI
+            - ciHeI[i] * HeI[i] * de[i] / 4.                       // ci of HeI
+            - ciHeII[i] * HeII[i] * de[i] / 4.                     // ci of HeII
+            - ciHeIS[i] * HeII[i] * std::pow(de[i], 2) * dom / 4.  // ci of HeIS
 
             // Recombinations
 
-            - coolingheating_buf.reHII[i] * HII[i] * de[i]  // re of HII
-            -
-            coolingheating_buf.reHeII1[i] * HeII[i] * de[i] / 4.  // re of HeII
-            -
-            coolingheating_buf.reHeII2[i] * HeII[i] * de[i] / 4.  // re of HeII
-            - coolingheating_buf.reHeIII[i] * HeIII[i] * de[i] /
-                  4.  // re of HeIII
+            - reHII[i] * HII[i] * de[i]           // re of HII
+            - reHeII1[i] * HeII[i] * de[i] / 4.   // re of HeII
+            - reHeII2[i] * HeII[i] * de[i] / 4.   // re of HeII
+            - reHeIII[i] * HeIII[i] * de[i] / 4.  // re of HeIII
 
             // Bremsstrahlung
 
-            - coolingheating_buf.brem[i] * (HII[i] + HeII[i] / 4. + HeIII[i]) *
-                  de[i]
+            - brem[i] * (HII[i] + HeII[i] / 4. + HeIII[i]) * de[i]
 
         );
 
@@ -249,8 +275,11 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
   SimpleSpeciesEdotCalculator simple_sp_edot_calc(
       my_rates->opaque_storage->sp_kind_map);
 
-  std::vector<double> spcooltab_scratch(
+  int scratch_size = std::max(
+      simple_sp_edot_calc.num_scratch_buf_elements(sp_densities.extent(1)),
       TabMDSpCooler::num_scratch_buf_elements(sp_densities.extent(1)));
+
+  std::vector<double> scratch_buf(scratch_size);
 
   const gr_opaque_storage& opaque_storage = *my_rates->opaque_storage;
 
@@ -283,8 +312,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
   // --- 6 species cooling ---
   if (my_chemistry->primordial_chemistry != 0) {
     simple_sp_edot_calc.update_edot(edot, tgas, itmask, my_rates, idx_range,
-                                    coolingheating_buf, sp_densities, dom,
-                                    lnTinterp);
+                                    sp_densities, dom, lnTinterp,
+                                    scratch_buf.data());
   }
 
   // --- H2 cooling ---
@@ -793,7 +822,7 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
   // - the specifics depend on how the object was configured
   opaque_storage.assorted_multidim_tabulated_sp_cool.add_contrib(
       edot, d, logTlininterp_buf.logtem, itmask, itmask_metal, my_chemistry,
-      sp_densities, idx_range, internalu, spcooltab_scratch.data());
+      sp_densities, idx_range, internalu, scratch_buf.data());
 
   // Add user-provided volumetric and/or specific heating terms
 
