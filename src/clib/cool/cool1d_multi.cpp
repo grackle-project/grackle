@@ -268,8 +268,6 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
           gaHe[i] = lnTinterp.interp(my_rates->GAHe, i);
           gaHp[i] = lnTinterp.interp(my_rates->GAHp, i);
           gael[i] = lnTinterp.interp(my_rates->GAel, i);
-          coolingheating_buf.gphdl[i] =
-              lnTinterp.interp(my_rates->GP99HighDensityLimit, i);
           h2lte[i] = lnTinterp.interp(my_rates->H2LTE, i);
           coolingheating_buf.cieco[i] = lnTinterp.interp(my_rates->cieco, i);
         }
