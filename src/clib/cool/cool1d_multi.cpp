@@ -234,8 +234,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
                   grackle_field_data* my_fields,
                   SpeciesMultiView<const gr_float> sp_densities,
                   photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
-                  IndexRange idx_range, LnTLinInterpBuf logTlininterp_buf,
-                  CoolHeatScratchBuf coolingheating_buf) {
+                  IndexRange idx_range,
+                  const LnTLinInterpBuf& logTlininterp_buf) {
   FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);
@@ -412,15 +412,9 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
     } else if (my_chemistry->h2_cooling_rate == 1) {
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
-          coolingheating_buf.gpldl[i] =
-              lnTinterp.interp(my_rates->GP99LowDensityLimit, i);
-          coolingheating_buf.gphdl[i] =
-              lnTinterp.interp(my_rates->GP99HighDensityLimit, i);
-        }
-      }
+          double gpldl = lnTinterp.interp(my_rates->GP99LowDensityLimit, i);
+          double gphdl = lnTinterp.interp(my_rates->GP99HighDensityLimit, i);
 
-      for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        if (itmask[i] != MASK_FALSE) {
           double fudge;
 #define NO_OPTICAL_DEPTH_FUDGE
 #ifdef OPTICAL_DEPTH_FUDGE
@@ -436,13 +430,10 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
             fudge = 1.;
           }
 #endif  // OPTICAL_DEPTH_FUDGE
-          gphdl1 = coolingheating_buf.gphdl[i] /
-                   (HI(i, idx_range.j, idx_range.k) * dom);
+          gphdl1 = gphdl / (HI(i, idx_range.j, idx_range.k) * dom);
           edot[i] = edot[i] - ih2cox * fudge *
-                                  H2I(i, idx_range.j, idx_range.k) *
-                                  coolingheating_buf.gphdl[i] /
-                                  (1. + gphdl1 / coolingheating_buf.gpldl[i]) /
-                                  (2. * dom);
+                                  H2I(i, idx_range.j, idx_range.k) * gphdl /
+                                  (1. + gphdl1 / gpldl) / (2. * dom);
         }
       }
 
@@ -450,23 +441,17 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
     } else if (my_chemistry->h2_cooling_rate == 0) {
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
-          coolingheating_buf.hyd01k[i] = lnTinterp.interp(my_rates->hyd01k, i);
-          coolingheating_buf.h2k01[i] = lnTinterp.interp(my_rates->h2k01, i);
-          coolingheating_buf.vibh[i] = lnTinterp.interp(my_rates->vibh, i);
-          coolingheating_buf.roth[i] = lnTinterp.interp(my_rates->roth, i);
-          coolingheating_buf.rotl[i] = lnTinterp.interp(my_rates->rotl, i);
-        }
-      }
+          double hyd01k = lnTinterp.interp(my_rates->hyd01k, i);
+          double h2k01 = lnTinterp.interp(my_rates->h2k01, i);
+          double vibh = lnTinterp.interp(my_rates->vibh, i);
+          double roth = lnTinterp.interp(my_rates->roth, i);
+          double rotl = lnTinterp.interp(my_rates->rotl, i);
 
-      for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        if (itmask[i] != MASK_FALSE) {
           qq = 1.2 * std::pow((HI(i, idx_range.j, idx_range.k) * dom), 0.77) +
                std::pow((H2I(i, idx_range.j, idx_range.k) * dom / 2.), 0.77);
-          vibl =
-              (HI(i, idx_range.j, idx_range.k) * coolingheating_buf.hyd01k[i] +
-               H2I(i, idx_range.j, idx_range.k) / 2. *
-                   coolingheating_buf.h2k01[i]) *
-              dom * 8.18e-13;
+          vibl = (HI(i, idx_range.j, idx_range.k) * hyd01k +
+                  H2I(i, idx_range.j, idx_range.k) / 2. * h2k01) *
+                 dom * 8.18e-13;
 
           double fudge;
 #ifdef OPTICAL_DEPTH_FUDGE
@@ -478,13 +463,9 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
           edot[i] =
               edot[i] -
               ih2cox * fudge * H2I(i, idx_range.j, idx_range.k) *
-                  (coolingheating_buf.vibh[i] /
-                       (1. + coolingheating_buf.vibh[i] /
-                                 std::fmax(vibl, tiny_fortran_val)) +
-                   coolingheating_buf.roth[i] /
-                       (1. + coolingheating_buf.roth[i] /
-                                 std::fmax(qq * coolingheating_buf.rotl[i],
-                                           tiny_fortran_val))) /
+                  (vibh / (1. + vibh / std::fmax(vibl, tiny_fortran_val)) +
+                   roth /
+                       (1. + roth / std::fmax(qq * rotl, tiny_fortran_val))) /
                   2. / dom;
         }
       }

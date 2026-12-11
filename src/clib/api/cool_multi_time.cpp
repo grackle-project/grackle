@@ -163,7 +163,7 @@ void cool_multi_time(
           metallicity.data(), rhoH.data(), nelec_times_mH.data(), itmask.data(),
           itmask_metal.data(), my_chemistry, my_rates, my_fields,
           species_densities, my_uvb_rates, internalu, idx_range,
-          logTlininterp_buf, coolingheating_buf);
+          logTlininterp_buf);
 
       // Compute the cooling time on the slice
       //   (the gamma used here is the same as used to calculate the pressure

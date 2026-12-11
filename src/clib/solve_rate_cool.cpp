@@ -932,8 +932,7 @@ int solve_rate_cool(
           my_rates, my_fields, sp_densities,
           *my_uvb_rates, internalu,
           idx_range,
-          logTlininterp_buf,
-          coolingheating_buf
+          logTlininterp_buf
         );
 
         if (my_chemistry->primordial_chemistry > 0)  {
