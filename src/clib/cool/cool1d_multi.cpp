@@ -36,6 +36,121 @@
 
 namespace GRIMPL_NAMESPACE_DECL {
 
+/// @brief responsible for "simple" edot contributions from species
+///
+/// In this context "simple" could refer to either:
+/// - the fact that the only relevant species are the ones involved in the
+///   simplest chemical network (primordial_chemistry == 1)
+/// - the fact that all included cooling contributions can generally be written
+///   contribution is `term * rho_spA * rho_spB^n` where `term` is a quantity
+///   interpolated with respect to the standard 1d Tgas table and `n` is 1 or 2.
+///   (the notable exception here is Bremsstrahlung)
+///
+/// Longer term, it probably makes sense to embrace the latter definition for
+/// code-organization organization purposes and performance purposes. There's
+/// actually a significant opportunity for optimizing the performance of the
+/// logic if we embrace the latter definition (although I remain somewhat
+/// skeptical that this logic is expensive enough compared to the rest of
+/// Grackle to warrant time-investment & additional complexity that derives
+/// from such optimization)
+struct SimpleSpeciesEdotCalculator {
+  void update_edot(
+      double* edot, const double* tgas, const gr_mask_type* itmask,
+      const chemistry_data_storage* my_rates, const IndexRange& idx_range,
+      CoolHeatScratchBuf& coolingheating_buf, FortranView<const double***> d,
+      FortranView<const double***> de, FortranView<const double***> HI,
+      FortranView<const double***> HII, FortranView<const double***> HeI,
+      FortranView<const double***> HeII, FortranView<const double***> HeIII,
+      double dom, const LnTLinInterpBuf& lnTinterp) const {
+    for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+      if (itmask[i] != MASK_FALSE) {
+        // Lookup cooling values and do a linear temperature in log(T)
+
+        coolingheating_buf.ceHI[i] = lnTinterp.interp(my_rates->ceHI, i);
+        coolingheating_buf.ceHeI[i] = lnTinterp.interp(my_rates->ceHeI, i);
+        coolingheating_buf.ceHeII[i] = lnTinterp.interp(my_rates->ceHeII, i);
+        coolingheating_buf.ciHI[i] = lnTinterp.interp(my_rates->ciHI, i);
+        coolingheating_buf.ciHeI[i] = lnTinterp.interp(my_rates->ciHeI, i);
+        coolingheating_buf.ciHeIS[i] = lnTinterp.interp(my_rates->ciHeIS, i);
+        coolingheating_buf.ciHeII[i] = lnTinterp.interp(my_rates->ciHeII, i);
+        coolingheating_buf.reHII[i] = lnTinterp.interp(my_rates->reHII, i);
+        coolingheating_buf.reHeII1[i] = lnTinterp.interp(my_rates->reHeII1, i);
+        coolingheating_buf.reHeII2[i] = lnTinterp.interp(my_rates->reHeII2, i);
+        coolingheating_buf.reHeIII[i] = lnTinterp.interp(my_rates->reHeIII, i);
+        coolingheating_buf.brem[i] = lnTinterp.interp(my_rates->brem, i);
+      }
+    }
+
+    // Compute the cooling function
+
+    for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+      if (itmask[i] != MASK_FALSE) {
+        edot[i] += (
+
+            // Collisional excitations
+
+            -coolingheating_buf.ceHI[i] * HI(i, idx_range.j, idx_range.k) *
+                de(i, idx_range.j, idx_range.k)  // ce of HI
+            - coolingheating_buf.ceHeI[i] * HeII(i, idx_range.j, idx_range.k) *
+                  std::pow(de(i, idx_range.j, idx_range.k), 2) * dom /
+                  4.  // ce of HeI
+            - coolingheating_buf.ceHeII[i] * HeII(i, idx_range.j, idx_range.k) *
+                  de(i, idx_range.j, idx_range.k) / 4.  // ce of HeII
+
+            // Collisional ionizations
+
+            - coolingheating_buf.ciHI[i] * HI(i, idx_range.j, idx_range.k) *
+                  de(i, idx_range.j, idx_range.k)  // ci of HI
+            - coolingheating_buf.ciHeI[i] * HeI(i, idx_range.j, idx_range.k) *
+                  de(i, idx_range.j, idx_range.k) / 4.  // ci of HeI
+            - coolingheating_buf.ciHeII[i] * HeII(i, idx_range.j, idx_range.k) *
+                  de(i, idx_range.j, idx_range.k) / 4.  // ci of HeII
+            - coolingheating_buf.ciHeIS[i] * HeII(i, idx_range.j, idx_range.k) *
+                  std::pow(de(i, idx_range.j, idx_range.k), 2) * dom /
+                  4.  // ci of HeIS
+
+            // Recombinations
+
+            - coolingheating_buf.reHII[i] * HII(i, idx_range.j, idx_range.k) *
+                  de(i, idx_range.j, idx_range.k)  // re of HII
+            -
+            coolingheating_buf.reHeII1[i] * HeII(i, idx_range.j, idx_range.k) *
+                de(i, idx_range.j, idx_range.k) / 4.  // re of HeII
+            -
+            coolingheating_buf.reHeII2[i] * HeII(i, idx_range.j, idx_range.k) *
+                de(i, idx_range.j, idx_range.k) / 4.  // re of HeII
+            -
+            coolingheating_buf.reHeIII[i] * HeIII(i, idx_range.j, idx_range.k) *
+                de(i, idx_range.j, idx_range.k) / 4.  // re of HeIII
+
+            // Bremsstrahlung
+
+            - coolingheating_buf.brem[i] *
+                  (HII(i, idx_range.j, idx_range.k) +
+                   HeII(i, idx_range.j, idx_range.k) / 4. +
+                   HeIII(i, idx_range.j, idx_range.k)) *
+                  de(i, idx_range.j, idx_range.k)
+
+        );
+
+        if (edot[i] != edot[i]) {
+          OMP_PRAGMA_CRITICAL {
+            eprintf("NaN in edot[1]:  %d %d %d %g %g %g %g %g %g %g %g %g\n", i,
+                    idx_range.j, idx_range.k, edot[i],
+                    HI(i, idx_range.j, idx_range.k),
+                    HII(i, idx_range.j, idx_range.k),
+                    HeI(i, idx_range.j, idx_range.k),
+                    HeII(i, idx_range.j, idx_range.k),
+                    HeIII(i, idx_range.j, idx_range.k),
+                    de(i, idx_range.j, idx_range.k),
+                    d(i, idx_range.j, idx_range.k), tgas[i]);
+          }
+        }
+      }
+    }
+  }
+};
+
 void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
                   const double* mmw, const double* metallicity,
                   const double* rhoH, const double* nelec_times_mH,
@@ -158,94 +273,11 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
   const LnTLinInterpBuf& lnTinterp = logTlininterp_buf;
 
   // --- 6 species cooling ---
-
-  if (my_chemistry->primordial_chemistry > 0) {
-    for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
-      if (itmask[i] != MASK_FALSE) {
-        // Lookup cooling values and do a linear temperature in log(T)
-
-        coolingheating_buf.ceHI[i] = lnTinterp.interp(my_rates->ceHI, i);
-        coolingheating_buf.ceHeI[i] = lnTinterp.interp(my_rates->ceHeI, i);
-        coolingheating_buf.ceHeII[i] = lnTinterp.interp(my_rates->ceHeII, i);
-        coolingheating_buf.ciHI[i] = lnTinterp.interp(my_rates->ciHI, i);
-        coolingheating_buf.ciHeI[i] = lnTinterp.interp(my_rates->ciHeI, i);
-        coolingheating_buf.ciHeIS[i] = lnTinterp.interp(my_rates->ciHeIS, i);
-        coolingheating_buf.ciHeII[i] = lnTinterp.interp(my_rates->ciHeII, i);
-        coolingheating_buf.reHII[i] = lnTinterp.interp(my_rates->reHII, i);
-        coolingheating_buf.reHeII1[i] = lnTinterp.interp(my_rates->reHeII1, i);
-        coolingheating_buf.reHeII2[i] = lnTinterp.interp(my_rates->reHeII2, i);
-        coolingheating_buf.reHeIII[i] = lnTinterp.interp(my_rates->reHeIII, i);
-        coolingheating_buf.brem[i] = lnTinterp.interp(my_rates->brem, i);
-      }
-    }
-
-    // Compute the cooling function
-
-    for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
-      if (itmask[i] != MASK_FALSE) {
-        edot[i] += (
-
-            // Collisional excitations
-
-            -coolingheating_buf.ceHI[i] * HI(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k)  // ce of HI
-            - coolingheating_buf.ceHeI[i] * HeII(i, idx_range.j, idx_range.k) *
-                  std::pow(de(i, idx_range.j, idx_range.k), 2) * dom /
-                  4.  // ce of HeI
-            - coolingheating_buf.ceHeII[i] * HeII(i, idx_range.j, idx_range.k) *
-                  de(i, idx_range.j, idx_range.k) / 4.  // ce of HeII
-
-            // Collisional ionizations
-
-            - coolingheating_buf.ciHI[i] * HI(i, idx_range.j, idx_range.k) *
-                  de(i, idx_range.j, idx_range.k)  // ci of HI
-            - coolingheating_buf.ciHeI[i] * HeI(i, idx_range.j, idx_range.k) *
-                  de(i, idx_range.j, idx_range.k) / 4.  // ci of HeI
-            - coolingheating_buf.ciHeII[i] * HeII(i, idx_range.j, idx_range.k) *
-                  de(i, idx_range.j, idx_range.k) / 4.  // ci of HeII
-            - coolingheating_buf.ciHeIS[i] * HeII(i, idx_range.j, idx_range.k) *
-                  std::pow(de(i, idx_range.j, idx_range.k), 2) * dom /
-                  4.  // ci of HeIS
-
-            // Recombinations
-
-            - coolingheating_buf.reHII[i] * HII(i, idx_range.j, idx_range.k) *
-                  de(i, idx_range.j, idx_range.k)  // re of HII
-            -
-            coolingheating_buf.reHeII1[i] * HeII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4.  // re of HeII
-            -
-            coolingheating_buf.reHeII2[i] * HeII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4.  // re of HeII
-            -
-            coolingheating_buf.reHeIII[i] * HeIII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4.  // re of HeIII
-
-            // Bremsstrahlung
-
-            - coolingheating_buf.brem[i] *
-                  (HII(i, idx_range.j, idx_range.k) +
-                   HeII(i, idx_range.j, idx_range.k) / 4. +
-                   HeIII(i, idx_range.j, idx_range.k)) *
-                  de(i, idx_range.j, idx_range.k)
-
-        );
-
-        if (edot[i] != edot[i]) {
-          OMP_PRAGMA_CRITICAL {
-            eprintf("NaN in edot[1]:  %d %d %d %g %g %g %g %g %g %g %g %g\n", i,
-                    idx_range.j, idx_range.k, edot[i],
-                    HI(i, idx_range.j, idx_range.k),
-                    HII(i, idx_range.j, idx_range.k),
-                    HeI(i, idx_range.j, idx_range.k),
-                    HeII(i, idx_range.j, idx_range.k),
-                    HeIII(i, idx_range.j, idx_range.k),
-                    de(i, idx_range.j, idx_range.k),
-                    d(i, idx_range.j, idx_range.k), tgas[i]);
-          }
-        }
-      }
-    }
+  if (my_chemistry->primordial_chemistry != 0) {
+    SimpleSpeciesEdotCalculator simple_sp_edot_calc;
+    simple_sp_edot_calc.update_edot(edot, tgas, itmask, my_rates, idx_range,
+                                    coolingheating_buf, d, de, HI, HII, HeI,
+                                    HeII, HeIII, dom, lnTinterp);
   }
 
   // --- H2 cooling ---
