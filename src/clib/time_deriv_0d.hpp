@@ -299,50 +299,15 @@ inline void configure_ContextPack(
 /// ContextPack.
 ///
 /// @todo
-/// We are copying more values than are strictly necessary (we are doing this
-/// for historical consistency). We should be copying as few values as
-/// possible. Honestly, creating this routine has made it clear that some of
-/// the logic of the 0d time-derivative time calculation should probably be
-/// reconsidered.
-///
-/// @todo
-/// Once we remove scratchbuf_copy_from_pack (which does the inverse of this
-/// function), and we have removed the unnecessary logic from this function,
 /// this should be combined with configure_ContextPack
 inline void scratchbufs_copy_into_pack(
   int index, ContextPack* pack, const double* tgas,
   View<const double**> tdust, const double* metallicity, const double* dust2gas,
   const double* rhoH, const double* mmw, const double* nelec_times_mH,
-  const double* edot,
-  grackle::impl::CoolHeatScratchBuf coolingheating_buf,
-  grackle::impl::ChemHeatingRates chemheatrates_buf
-) {
+  const double* edot) {
 
-  // it's a little unclear how many of the following copy-operations are
-  // required by the current implementation
-  // -> the need for copying depending may depend on whether internal_energy
-  //    evolved with the species densities
-  // -> we comment in special cases where there is an obvious choice
-
-  // first, we copy the values into the buffers of pack->main_scratch_buf
-  {
-    // to help out, we define a lambda function (it captures index by value)
-    auto copy_fn = [index](
-      const char* name, auto*& pack_buf, auto*& external_buf,
-      const grackle::impl::visitor::BufLenSpec& spec
-    ) {
-      pack_buf[0] = external_buf[index];
-    };
-
-    // unclear whether the following cases need to be copied
-    visit_member_pair(
-      pack->main_scratch_buf.coolingheating_buf, coolingheating_buf, copy_fn
-    );
-    visit_member_pair(
-      pack->main_scratch_buf.chemheatrates_buf, chemheatrates_buf, copy_fn
-    );
-  }
-  // this is only performed if tdust isn't an empty buffer
+  // first, we copy the tdust values into the buffers of pack->main_scratch_buf
+  // (this is only performed if tdust isn't an empty buffer)
   if (tdust) {
     // this copy is only necessary for current implementation if we aren't
     // co-evolving internal energy (in all other cases, we recompute the
