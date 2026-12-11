@@ -24,64 +24,6 @@
 
 namespace grackle::impl {
 
-/// Holds 1D arrays used for cooling and heating
-///
-/// @note
-/// If we adopt a strategy with callbacks, I imagine that most (all?) of these
-/// pointers will be removed from here.
-struct CoolHeatScratchBuf {
-
-  double* hyd01k = nullptr;
-  double* h2k01 = nullptr;
-  double* vibh = nullptr;
-  double* roth = nullptr;
-  double* rotl = nullptr;
-  double* gpldl = nullptr;
-  double* gphdl = nullptr;
-
-};
-
-/// used to help implement the visitor design pattern
-///
-/// (avoid using this unless you really have to)
-template<class BinaryFn>
-void visit_member_pair(
-  CoolHeatScratchBuf& obj0, CoolHeatScratchBuf& obj1, BinaryFn f
-) {
-  namespace vis = ::grackle::impl::visitor;
-
-  vis::begin_visit("CoolHeatScratchBuf", f);
-  f(VIS_MEMBER_NAME("hyd01k"), obj0.hyd01k, obj1.hyd01k, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("h2k01"), obj0.h2k01, obj1.h2k01, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("vibh"), obj0.vibh, obj1.vibh, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("roth"), obj0.roth, obj1.roth, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("rotl"), obj0.rotl, obj1.rotl, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("gpldl"), obj0.gpldl, obj1.gpldl, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("gphdl"), obj0.gphdl, obj1.gphdl, vis::idx_range_len_multiple(1));
-  vis::end_visit(f);
-}
-
-/// implements the visitor design pattern
-///
-/// @param ptr[in,out] Members of the specified object will be visited
-/// @param fn[in] Calls function that will be applied to each function
-template <class UnaryVisitor>
-inline void visit_member(CoolHeatScratchBuf* ptr, UnaryVisitor fn) {
-  GRIMPL_IMPL_VISIT_MEMBER(visit_member_pair, CoolHeatScratchBuf, ptr, fn);
-}
-
-/// allocates the contents of a new CoolHeatScratchBuf
-///
-/// @param nelem The number of elements in each buffer
-CoolHeatScratchBuf new_CoolHeatScratchBuf(int nelem);
-
-/// performs cleanup of the contents of CoolHeatScratchBuf
-///
-/// This effectively invokes the destructor
-void drop_CoolHeatScratchBuf(CoolHeatScratchBuf*);
-
-// -----------------------------------------------------------------
-
 /// holds reaction rates chemical heating reaction rates
 ///
 /// @note

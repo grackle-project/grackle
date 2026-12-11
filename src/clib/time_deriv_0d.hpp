@@ -61,7 +61,6 @@ struct FrozenSimpleArgs {
 /// preallocated buffers.
 struct MainScratchBuf {
   LnTLinInterpBuf logTlininterp_buf;
-  CoolHeatScratchBuf coolingheating_buf;
   ChemHeatingRates chemheatrates_buf;
   InternalDustPropBuf internal_dust_prop_scratch_buf;
 
@@ -84,7 +83,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
   int nelem = 1;
   MainScratchBuf out;
   out.logTlininterp_buf = new_LnTLinInterpBuf(nelem);
-  out.coolingheating_buf = new_CoolHeatScratchBuf(nelem);
   out.chemheatrates_buf = new_ChemHeatingRates(nelem);
   out.internal_dust_prop_scratch_buf =
     new_InternalDustPropBuf(nelem, grain_opacity_table_size);
@@ -102,7 +100,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
 
 inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
   drop_LnTLinInterpBuf(&ptr->logTlininterp_buf);
-  drop_CoolHeatScratchBuf(&ptr->coolingheating_buf);
   drop_ChemHeatingRates(&ptr->chemheatrates_buf);
   drop_InternalDustPropBuf(&ptr->internal_dust_prop_scratch_buf);
 

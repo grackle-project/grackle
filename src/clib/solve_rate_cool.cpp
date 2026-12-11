@@ -722,9 +722,6 @@ int solve_rate_cool(
     grackle::impl::LnTLinInterpBuf logTlininterp_buf =
       grackle::impl::new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
 
-    grackle::impl::CoolHeatScratchBuf coolingheating_buf =
-      grackle::impl::new_CoolHeatScratchBuf(my_fields->grid_dimension[0]);
-
     // buffers in the following data structure are used to temporarily hold
     // the evolved density of various species as we evolve over a subcycle
     // - currently only used by step_rate_gauss_seidel
@@ -1117,7 +1114,6 @@ int solve_rate_cool(
 
     // cleanup manually allocated temporaries
     grackle::impl::drop_LnTLinInterpBuf(&logTlininterp_buf);
-    grackle::impl::drop_CoolHeatScratchBuf(&coolingheating_buf);
     drop_SpeciesCollection(&species_tmpdens);
     grackle::impl::drop_InternalDustPropBuf(&internal_dust_prop_scratch_buf);
 

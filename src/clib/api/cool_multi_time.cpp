@@ -56,9 +56,6 @@ void cool_multi_time(
     LnTLinInterpBuf logTlininterp_buf =
       new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
  
-    CoolHeatScratchBuf coolingheating_buf =
-      new_CoolHeatScratchBuf(my_fields->grid_dimension[0]);
-
     // the following variables aren't embedded because they are structs or are
     // used in a number of different internal routines. Sorting these into
     // additional structs (or leaving them free-standing) will become more
@@ -191,7 +188,6 @@ void cool_multi_time(
     // cleanup temporaries
     drop_GrainSpeciesCollection(&grain_temperatures);
     drop_LnTLinInterpBuf(&logTlininterp_buf);
-    drop_CoolHeatScratchBuf(&coolingheating_buf);
 
   }  // OMP_PRAGMA("omp parallel")
 
