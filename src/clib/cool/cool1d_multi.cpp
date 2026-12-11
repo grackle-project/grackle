@@ -291,26 +291,9 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
       nSSh, nratio, nssh_he, nratio_he, fSShHI, fSShHeI, ih2cox;
   double comp1, comp2;
 
-  // Performing heap allocations for all of the subsequent buffers within this
-  // function is a major impediment to (i) CPU performance and (ii) adding GPU
-  // support to Grackle. Future work should work on addressing this
-  // - in the immediate short-term, we need to focus on aggregating these
-  //   variables into logically organized structs. In a lot of cases, it
-  //   may make sense to move the buffers into the existing CoolHeatScratchBuf
-  //   struct.
-  // - in the longer term the goal is to refactor this logic to remove as many
-  //   of these buffers as possible (without crippling cache performance on
-  //   CPUs)
-
-  std::vector<double> gaHI(my_fields->grid_dimension[0]);
-  std::vector<double> gaH2(my_fields->grid_dimension[0]);
-  std::vector<double> gaHe(my_fields->grid_dimension[0]);
-  std::vector<double> gaHp(my_fields->grid_dimension[0]);
-  std::vector<double> gael(my_fields->grid_dimension[0]);
-  std::vector<double> h2lte(my_fields->grid_dimension[0]);
-  std::vector<double> galdl(my_fields->grid_dimension[0]);
+  // todo: I don't think either of the following pair of heap allocations are
+  //       actually needed
   std::vector<double> cieY06(my_fields->grid_dimension[0]);
-
   std::vector<double> LCIE(my_fields->grid_dimension[0]);
 
   // todo: it probably makes sense to construct this object while initializing
@@ -370,17 +353,13 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
     } else if (my_chemistry->h2_cooling_rate == 2) {
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
-          gaHI[i] = lnTinterp.interp(my_rates->GAHI, i);
-          gaH2[i] = lnTinterp.interp(my_rates->GAH2, i);
-          gaHe[i] = lnTinterp.interp(my_rates->GAHe, i);
-          gaHp[i] = lnTinterp.interp(my_rates->GAHp, i);
-          gael[i] = lnTinterp.interp(my_rates->GAel, i);
-          h2lte[i] = lnTinterp.interp(my_rates->H2LTE, i);
-        }
-      }
+          double gaHI = lnTinterp.interp(my_rates->GAHI, i);
+          double gaH2 = lnTinterp.interp(my_rates->GAH2, i);
+          double gaHe = lnTinterp.interp(my_rates->GAHe, i);
+          double gaHp = lnTinterp.interp(my_rates->GAHp, i);
+          double gael = lnTinterp.interp(my_rates->GAel, i);
+          double h2lte = lnTinterp.interp(my_rates->H2LTE, i);
 
-      for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
-        if (itmask[i] != MASK_FALSE) {
           double fudge;
 #ifdef OPTICAL_DEPTH_FUDGE
           fudge = optical_depth_fudge(i, tgas, my_fields, idx_range, dom);
@@ -395,16 +374,16 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
             fudge = 1.;
           }
 #endif  // OPTICAL_DEPTH_FUDGE
-          galdl[i] = gaHI[i] * HI(i, idx_range.j, idx_range.k) +
-                     gaH2[i] * H2I(i, idx_range.j, idx_range.k) / 2. +
-                     gaHe[i] * HeI(i, idx_range.j, idx_range.k) / 4. +
-                     gaHp[i] * HII(i, idx_range.j, idx_range.k) +
-                     gael[i] * de(i, idx_range.j, idx_range.k);
+          double galdl = gaHI * HI(i, idx_range.j, idx_range.k) +
+                         gaH2 * H2I(i, idx_range.j, idx_range.k) / 2. +
+                         gaHe * HeI(i, idx_range.j, idx_range.k) / 4. +
+                         gaHp * HII(i, idx_range.j, idx_range.k) +
+                         gael * de(i, idx_range.j, idx_range.k);
           // gphdl1 = gphdl(i)/dom
-          gphdl1 = h2lte[i] / dom;
+          gphdl1 = h2lte / dom;
           edot[i] = edot[i] - ih2cox * fudge *
-                                  H2I(i, idx_range.j, idx_range.k) * h2lte[i] /
-                                  (1. + gphdl1 / galdl[i]) / (2. * dom);
+                                  H2I(i, idx_range.j, idx_range.k) * h2lte /
+                                  (1. + gphdl1 / galdl) / (2. * dom);
         }
       }
 
