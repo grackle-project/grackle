@@ -20,8 +20,10 @@
 #include "fortran_func_decls.h"  // gr_mask_int
 #include "full_rxn_rate_buf.hpp"
 #include "internal_types.hpp"
+#include "support/config.hpp"
+#include "support/index_helper.hpp"
 
-namespace grackle::impl {
+namespace GRIMPL_NAMESPACE_DECL {
 
 /// Primarily computes the rate of change in the electron and HI mass densities
 /// (so that they can be used to limit the max timestep)
@@ -56,9 +58,9 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      double* edot, double chunit, double dom,
                      chemistry_data* my_chemistry,
                      grackle_field_data* my_fields, IndexRange idx_range,
-                     grackle::impl::ChemHeatingRates chemheatrates_buf,
+                     ChemHeatingRates chemheatrates_buf,
                      FullRxnRateBuf rxn_rate_buf);
 
-}  // namespace grackle::impl
+}  // namespace GRIMPL_NAMESPACE_DECL
 
 #endif /* RATE_TIMESTEP_H */

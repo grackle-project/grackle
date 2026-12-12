@@ -20,18 +20,17 @@
 #include "fortran_func_decls.h"
 #include "support/index_helper.hpp"
 #include "LUT.hpp"
-#include "utils-cpp.hpp"
 
 #include "rate_timestep_g.hpp"
 
-namespace grackle::impl {
+namespace GRIMPL_NAMESPACE_DECL {
 
 void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const double* rhoH, const gr_mask_type* itmask,
                      double* edot, double chunit, double dom,
                      chemistry_data* my_chemistry,
                      grackle_field_data* my_fields, IndexRange idx_range,
-                     grackle::impl::ChemHeatingRates chemheatrates_buf,
+                     ChemHeatingRates chemheatrates_buf,
                      FullRxnRateBuf rxn_rate_buf) {
   // Density fields
 
@@ -361,4 +360,4 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
   return;
 }
 
-}  // namespace grackle::impl
+}  // namespace GRIMPL_NAMESPACE_DECL
