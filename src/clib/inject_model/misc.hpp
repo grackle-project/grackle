@@ -60,7 +60,7 @@ inline int get_n_inject_pathway_density_ptrs(
 ///   behavior and will become important once we start reading injection
 ///   pathway details from user-specified HDF5 files
 inline const gr_float* const* get_inject_pathway_metal_density(
-    const chemistry_data* my_chem, grackle_field_data* my_fields) {
+    const chemistry_data* my_chem, const grackle_field_data* my_fields) {
   if (my_chem->metal_chemistry <= 0) {
     return nullptr;
   } else if (my_chem->multi_metals == 0) {

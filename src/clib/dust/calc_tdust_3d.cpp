@@ -16,12 +16,11 @@
 #include <vector>
 
 #include "calc_tdust_3d.hpp"
-#include "dust/calc_all_tdust_gasgr_1d.hpp"
-#include "dust/multi_grain_species/calc_grain_size_increment_1d.hpp"
-#include "dust/multi_grain_species/dust_props.hpp"
+#include "dust/solver.hpp"
 #include "field_adaptor.hpp"
 #include "gas_props.hpp"
 #include "grackle.h"
+#include "opaque_storage.hpp"
 #include "phys_constants.hpp"
 #include "support/index_helper.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
@@ -43,19 +42,14 @@ void calc_tdust_3d(
 
   const double mh_local_var = constants::mH_grflt;
 
-  // Set unit-related quantities
-  const double dom = internalu_calc_dom_(internalu);
-
-  // Set CMB temperature
-  const double zr = (gr_float)(1.)/(internalu.a_value*internalu.a_units) - (gr_float)(1.);
-  const double trad = (gr_float)(2.73) * ((gr_float)(1.) + zr);
-
   // Loop over zones, and do an entire i-column in one go
   const IndexHelper idx_helper = build_index_helper_(my_fields);
 
   const bool single_species_dust_model = my_chemistry->dust_chemistry == 1;
 
-  const int n_dust_temps = my_rates->opaque_storage->dust_solver.n_dust_temps();
+  const DustSolver& dust_solver = my_rates->opaque_storage->dust_solver;
+
+  const int n_dust_temps = dust_solver.n_dust_temps();
   if (n_dust_temps < 1) {
     GR_INTERNAL_ERROR("PROGRAMMING ERROR: this shouldn't be reachable!");
   }
@@ -109,14 +103,6 @@ void calc_tdust_3d(
 
     LnTLinInterpBuf logTlininterp_buf =
       new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
-
-    InternalDustPropBuf internal_dust_prop_buf =
-      new_InternalDustPropBuf(
-        my_fields->grid_dimension[0],
-        GrainMetalInjectPathways_get_n_log10Tdust_vals(
-          my_rates->opaque_storage->inject_pathway_props
-        )
-      );
 
     // these next buffer variables hold values that are computed as side-effect
     // (we don't really care about them in the current context)
@@ -186,19 +172,6 @@ void calc_tdust_3d(
                               metallicity.data(), idx_range,
                               my_chemistry);
 
-      // Compute grain size increment
-
-      if (my_chemistry->dust_chemistry == 2) {
-
-        calc_grain_size_increment_1d (
-          dom, idx_range, itmask_metal.data(), my_chemistry,
-          my_rates->opaque_storage->grain_species_info,
-          my_rates->opaque_storage->inject_pathway_props,
-          my_fields, sp_densities, internal_dust_prop_buf
-        );
-
-      }
-
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         if(itmask_metal[i] != MASK_FALSE)  {
           // Calculate dust to gas ratio
@@ -256,12 +229,12 @@ void calc_tdust_3d(
       }
 
       // Compute dust temperature(s) in the index-range
-      calc_all_tdust_gasgr_1d(
-          trad, tgas.data(), tdust, metallicity.data(), dust2gas.data(),
+      dust_solver.calc_all_tdust_gasgr_1d(
+          tgas.data(), tdust, metallicity.data(), dust2gas.data(),
           nh.data(), gasgr_tdust.data(), itmask_metal.data(),
-          internalu.coolunit, gasgr.data(), myisrf.data(), kappa_tot.data(),
-          my_chemistry, my_rates, idx_range, gas_grainsp_heatrate,
-          logTlininterp_buf, internal_dust_prop_buf, grain_kappa);
+          internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
+          my_chemistry, my_rates, my_fields, sp_densities, idx_range,
+          gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
 
       // Copy slice values back to grid
 
@@ -304,7 +277,6 @@ void calc_tdust_3d(
     }
 
     drop_LnTLinInterpBuf(&logTlininterp_buf);
-    drop_InternalDustPropBuf(&internal_dust_prop_buf);
     drop_GrainSpeciesCollection(&grain_kappa);
     drop_GrainSpeciesCollection(&gas_grainsp_heatrate);
   }  // OMP_PRAGMA("omp parallel")
