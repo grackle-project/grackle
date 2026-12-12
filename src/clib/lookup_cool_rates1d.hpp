@@ -100,26 +100,14 @@ void secondary_ionization_adjustments(IndexRange idx_range,
 /// grackle::impl::ChemHeatingRates and chemistry_data_storage structs, and
 /// we could pass in just what we need
 inline void interpolate_h2_heating_terms_(
-    grackle::impl::ChemHeatingRates chemheatrates_buf, IndexRange idx_range,
-    chemistry_data_storage* my_rates, const gr_mask_type* itmask,
-    grackle::impl::LnTLinInterpBuf logTlininterp_buf) {
+    ChemHeatingRates& chemheatrates_buf, IndexRange idx_range,
+    const chemistry_data_storage* my_rates, const gr_mask_type* itmask,
+    const LnTLinInterpBuf& lnTinterp) {
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask[i] != MASK_FALSE) {
-      chemheatrates_buf.n_cr_n[i] =
-          my_rates->n_cr_n[logTlininterp_buf.indixe[i] - 1] +
-          (my_rates->n_cr_n[logTlininterp_buf.indixe[i]] -
-           my_rates->n_cr_n[logTlininterp_buf.indixe[i] - 1]) *
-              logTlininterp_buf.tdef[i];
-      chemheatrates_buf.n_cr_d1[i] =
-          my_rates->n_cr_d1[logTlininterp_buf.indixe[i] - 1] +
-          (my_rates->n_cr_d1[logTlininterp_buf.indixe[i]] -
-           my_rates->n_cr_d1[logTlininterp_buf.indixe[i] - 1]) *
-              logTlininterp_buf.tdef[i];
-      chemheatrates_buf.n_cr_d2[i] =
-          my_rates->n_cr_d2[logTlininterp_buf.indixe[i] - 1] +
-          (my_rates->n_cr_d2[logTlininterp_buf.indixe[i]] -
-           my_rates->n_cr_d2[logTlininterp_buf.indixe[i] - 1]) *
-              logTlininterp_buf.tdef[i];
+      chemheatrates_buf.n_cr_n[i] = lnTinterp.interp(my_rates->n_cr_n, i);
+      chemheatrates_buf.n_cr_d1[i] = lnTinterp.interp(my_rates->n_cr_d1, i);
+      chemheatrates_buf.n_cr_d2[i] = lnTinterp.interp(my_rates->n_cr_d2, i);
     }
   }
 }
@@ -141,14 +129,13 @@ inline void interpolate_h2_heating_terms_(
 ///    position in the logT interpolations (for a number of chemistry zones)
 inline void interpolate_kcol_rate_tables_(
     FullRxnRateBuf rxn_rate_buf, IndexRange idx_range,
-    grackle::impl::CollisionalRxnRateCollection kcol_rate_tables,
-    int* kcol_lut_indices, int n_rates, const gr_mask_type* itmask,
-    grackle::impl::LnTLinInterpBuf logTlininterp_buf) {
+    CollisionalRxnRateCollection& kcol_rate_tables, const int* kcol_lut_indices,
+    int n_rates, const gr_mask_type* itmask, LnTLinInterpBuf& lnTinterp) {
   // TODO: make this more efficient
   // -> to accomplish this, we probably need to account for the fact that all
-  //    of the buffers within grackle::impl::CollisionalRxnRateCollection are
-  //    allocated as a single buffer (in other words, they can be treated as a
-  //    monolithic 2D array)
+  //    of the buffers within CollisionalRxnRateCollection are allocated as a
+  //    single buffer (in other words, they can be treated as a monolithic 2D
+  //    array)
   // -> to maximize performance, we may want to change order of values in the
   //    tables and possibly change transpose the data layout. But, we may want
   //    to get GPU support working before we head down this path
@@ -158,12 +145,7 @@ inline void interpolate_kcol_rate_tables_(
     if (itmask[i] != MASK_FALSE) {
       for (int counter = 0; counter < n_rates; counter++) {
         int idx = kcol_lut_indices[counter];
-        const double* table = kcol_rate_tables.data[idx];
-
-        kcol_buf[idx][i] = table[logTlininterp_buf.indixe[i] - 1] +
-                           (table[logTlininterp_buf.indixe[i]] -
-                            table[logTlininterp_buf.indixe[i] - 1]) *
-                               logTlininterp_buf.tdef[i];
+        kcol_buf[idx][i] = lnTinterp.interp(kcol_rate_tables.data[idx], i);
       }
     }
   }
