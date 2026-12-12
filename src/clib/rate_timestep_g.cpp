@@ -18,8 +18,10 @@
 
 #include "grackle.h"
 #include "fortran_func_decls.h"
+#include "opaque_storage.hpp"
 #include "support/index_helper.hpp"
 #include "LUT.hpp"
+#include "support/status_reporting.hpp"
 
 #include "rate_timestep_g.hpp"
 
@@ -28,11 +30,22 @@ namespace GRIMPL_NAMESPACE_DECL {
 void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const double* rhoH, const gr_mask_type* itmask,
                      double* edot, double chunit, double dom,
-                     chemistry_data* my_chemistry,
-                     grackle_field_data* my_fields, IndexRange idx_range,
-                     ChemHeatingRates chemheatrates_buf,
+                     const chemistry_data* my_chemistry,
+                     const chemistry_data_storage* my_rates,
+                     const grackle_field_data* my_fields,
+                     const SpeciesMultiView<const gr_float>& sp_dens,
+                     IndexRange idx_range, ChemHeatingRates chemheatrates_buf,
                      FullRxnRateBuf rxn_rate_buf) {
   // Density fields
+
+  if (my_chemistry->primordial_chemistry == 0) {
+    return;
+  }
+
+  const PartMap<SpKind>& sp_kind_map = my_rates->opaque_storage->sp_kind_map;
+
+  int p_offset = sp_kind_map.part_bounds(SpKind::PRIMORDIAL).start;
+  GR_INTERNAL_REQUIRE(p_offset >= 0, "sanity check failed!");
 
   FortranView<gr_float***> de(
       my_fields->e_density, my_fields->grid_dimension[0],
@@ -66,23 +79,6 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
       my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
   FortranView<gr_float***> metal(
       my_fields->metal_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-
-  FortranView<gr_float***> HDI(
-      my_fields->HDI_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-
-  FortranView<gr_float***> CI(
-      my_fields->CI_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> OI(
-      my_fields->OI_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> OHI(
-      my_fields->OHI_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> H2OI(
-      my_fields->H2OI_density, my_fields->grid_dimension[0],
       my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
 
   // locals
@@ -329,10 +325,11 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
 
   // Add contribution from HDI photo-dissociation
   if (my_chemistry->primordial_chemistry > 2) {
+    const gr_float* HDI = sp_dens.contig1d_ptr(p_offset + PrimordialSpLUT::HDI);
+
     for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
       if (itmask[i] != MASK_FALSE) {
-        HIdot[i] += kph_buf[PhotoRxnLUT::k31][i] *
-                    HDI(i, idx_range.j, idx_range.k) / 3.0;
+        HIdot[i] += kph_buf[PhotoRxnLUT::k31][i] * HDI[i] / 3.0;
       }
     }
   }
@@ -341,18 +338,18 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
   // + radiative transfer)
 
   if (my_chemistry->metal_chemistry > 0) {
+    int m_offset = sp_kind_map.part_bounds(SpKind::METAL).start;
+    const gr_float* CI = sp_dens.contig1d_ptr(m_offset + MetalSpLUT::CI);
+    const gr_float* OI = sp_dens.contig1d_ptr(m_offset + MetalSpLUT::OI);
+    const gr_float* OHI = sp_dens.contig1d_ptr(m_offset + MetalSpLUT::OHI);
+    const gr_float* H2OI = sp_dens.contig1d_ptr(m_offset + MetalSpLUT::H2OI);
+
     for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
       if (itmask[i] != MASK_FALSE) {
-        dedot[i] = dedot[i] +
-                   kph_buf[PhotoRxnLUT::kphCI][i] *
-                       CI(i, idx_range.j, idx_range.k) / 12.0 +
-                   kph_buf[PhotoRxnLUT::kphOI][i] *
-                       OI(i, idx_range.j, idx_range.k) / 16.0;
-        HIdot[i] = HIdot[i] +
-                   kph_buf[PhotoRxnLUT::kdissOH][i] *
-                       OHI(i, idx_range.j, idx_range.k) / 17.0 +
-                   kph_buf[PhotoRxnLUT::kdissH2O][i] *
-                       H2OI(i, idx_range.j, idx_range.k) / 18.0;
+        dedot[i] = dedot[i] + kph_buf[PhotoRxnLUT::kphCI][i] * CI[i] / 12.0 +
+                   kph_buf[PhotoRxnLUT::kphOI][i] * OI[i] / 16.0;
+        HIdot[i] = HIdot[i] + kph_buf[PhotoRxnLUT::kdissOH][i] * OHI[i] / 17.0 +
+                   kph_buf[PhotoRxnLUT::kdissH2O][i] * H2OI[i] / 18.0;
       }
     }
   }

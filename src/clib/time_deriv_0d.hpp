@@ -526,11 +526,12 @@ inline void derivatives(
   //    edot
   if (pack.calculate_edot)  {
 
-    grackle::impl::rate_timestep_g(
+    rate_timestep_g(
       pack.other_scratch_buf.dedot, pack.other_scratch_buf.HIdot,
       pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
       pack.other_scratch_buf.itmask, pack.other_scratch_buf.edot,
-      pack.fwd_args.chunit, pack.fwd_args.dom, my_chemistry, &pack.fields,
+      pack.fwd_args.chunit, pack.fwd_args.dom, my_chemistry, my_rates,
+      &pack.fields, sp_densities,
       pack.idx_range_1_element,
       pack.main_scratch_buf.chemheatrates_buf,
       pack.main_scratch_buf.rxn_rate_buf

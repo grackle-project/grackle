@@ -951,13 +951,13 @@ int solve_rate_cool(
               spsolvbuf.chemheatrates_buf);
 
           // Compute dedot and HIdot, the rates of change of de and HI
-          //   (should add itmask to this call)
+          // (also updates edot contributions from H2 formation heating)
 
-          grackle::impl::rate_timestep_g(
+          rate_timestep_g(
             spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
             rhoH.data(), itmask.data(), edot.data(),
-            chunit, dom, my_chemistry, my_fields, idx_range,
-            spsolvbuf.chemheatrates_buf, spsolvbuf.rxn_rate_buf
+            chunit, dom, my_chemistry, my_rates, my_fields, sp_densities,
+            idx_range, spsolvbuf.chemheatrates_buf, spsolvbuf.rxn_rate_buf
           );
 
           // Setup masks to identify which chemistry schemes to use. We split
