@@ -13,10 +13,10 @@
 #include <cfloat>  // DBL_MAX
 
 #include "grackle.h"
+#include "dust/calc_all_tdust_gasgr_1d.hpp"
 #include "dust/gas_heat_cool.hpp"
 #include "dust/grain_species_info.hpp"
-#include "dust/misc.hpp"
-#include "dust/multi_grain_species/calc_grain_size_increment_1d.hpp"
+#include "dust/multi_grain_species/SizeIncrementCalc.hpp"
 #include "dust/solver.hpp"
 #include "field_adaptor.hpp"
 #include "internal_types.hpp"
@@ -76,7 +76,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> sp_densities,
     LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
-    InternalDustPropBuf internal_dust_prop_scratch_buf) const {
+    GrainSpeciesCollection grain_sigma_per_gas_mass) const {
   const double dlogTdust =
       (std::log(my_chemistry->DustTemperatureEnd) -
        std::log(my_chemistry->DustTemperatureStart)) /
@@ -151,13 +151,6 @@ void DustSolver::lookup_dust_rxn_rates1d(
     // (we are just making it more explicit)
     GRIMPL_REQUIRE(my_chemistry->metal_chemistry == 1, "sanity-check!");
 
-    // Compute grain size increment
-    calc_grain_size_increment_1d(dom, idx_range, itmask_metal, my_chemistry,
-                                 my_rates->opaque_storage->grain_species_info,
-                                 my_rates->opaque_storage->inject_pathway_props,
-                                 my_fields, sp_densities,
-                                 internal_dust_prop_scratch_buf);
-
     FortranView<const gr_float***> d(
         my_fields->density, my_fields->grid_dimension[0],
         my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
@@ -167,6 +160,42 @@ void DustSolver::lookup_dust_rxn_rates1d(
     GRIMPL_REQUIRE(gsp_info != nullptr, "sanity check!");
 
     int n_grain_species = gsp_info->n_species();
+
+    // Compute grain size increment (ideally, these values would be cached)
+    {
+      const GrainMetalInjectPathways* inject_pathway_props =
+          my_rates->opaque_storage->inject_pathway_props;
+      const int n_pathways = inject_pathway_props->n_pathways;
+
+      int state_scratch_size = SizeIncrementCalc::num_state_scratch_buf_entries(
+          my_fields->grid_dimension[0]);
+      int tot_scratch_size = SizeIncrementCalc::num_calc_scratch_buf_entries(
+                                 my_fields->grid_dimension[0]) +
+                             state_scratch_size;
+
+      std::vector<double> scratch_buf(tot_scratch_size);
+
+      // Step 1: construct the size increment calculator
+      SizeIncrementCalc size_incr_calculator(idx_range, itmask_metal,
+                                             my_chemistry, my_fields,
+                                             n_pathways, scratch_buf.data());
+      double* calc_scratch_buf = scratch_buf.data() + state_scratch_size;
+
+      for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
+        const GrainSpeciesInfoEntry& cur_gsp_info =
+            gsp_info->species_info()[gsp_idx];
+        double bulk_density = cur_gsp_info.bulk_density_cgs;
+        const gr_float* grsp_density =
+            sp_densities.contig1d_ptr(cur_gsp_info.species_idx);
+
+        size_incr_calculator.calc_props<false>(
+            my_chemistry->grain_growth, itmask_metal,
+            inject_pathway_props->n_pathways, my_fields->grid_dimension,
+            idx_range, my_fields->density, grsp_density, bulk_density, gsp_idx,
+            *inject_pathway_props, grain_sigma_per_gas_mass.data[gsp_idx],
+            nullptr, calc_scratch_buf);
+      }
+    }
 
     // Look-up rate for H2 formation on dust
     // -------------------------------------
@@ -214,9 +243,7 @@ void DustSolver::lookup_dust_rxn_rates1d(
               logTdust, logTlininterp_buf.logtem[i], interp_props.dimension,
               interp_props.parameters[0], dlogTdust, interp_props.parameters[1],
               dlogtem, interp_props.data_size, coef_table);
-          double sigma_per_gas_mass =
-              internal_dust_prop_scratch_buf.grain_sigma_per_gas_mass
-                  .data[gsp_idx][i];
+          double sigma_per_gas_mass = grain_sigma_per_gas_mass.data[gsp_idx][i];
           summed_h2dust += coef * sigma_per_gas_mass;
         }
         h2dust[i] = summed_h2dust;
@@ -287,9 +314,8 @@ void DustSolver::lookup_dust_rxn_rates1d(
         }
 
         // preload the grain species's grain_sigma_per_gas_mass
-        const double* grain_sigma_per_gas_mass =
-            internal_dust_prop_scratch_buf.grain_sigma_per_gas_mass
-                .data[gsp_idx];
+        const double* sigma_per_gas_mass =
+            grain_sigma_per_gas_mass.data[gsp_idx];
 
         // compute the growth rate at each location in idx_range
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
@@ -311,12 +337,113 @@ void DustSolver::lookup_dust_rxn_rates1d(
                 interp_props.parameters[1], dlogtem, nratec_single_elem_arr[0],
                 my_rates->grain_growth_rate);
 
-            grain_growth_rates[gsp_idx][i] = kd * grain_sigma_per_gas_mass[i] *
+            grain_growth_rates[gsp_idx][i] = kd * sigma_per_gas_mass[i] *
                                              d(i, idx_range.j, idx_range.k) *
                                              limiting_factor;
           }
         }  // idx_range loop
       }  // n_grain_species loop
+    }
+  }
+}
+
+/// Calculate various dust related properties
+///
+/// @param[in] anydust Whether dust chemistry is enabled
+/// @param[in] metallicity 1d array of metallicities
+/// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
+///     for this calculation.
+/// @param[in] itmask_metal Specifies the metal/dust-specific iteration-mask of
+///     the @p idx_range for this calculation.
+/// @param[in] my_chemistry holds a number of configuration parameters.
+/// @param[in] my_rates Holds assorted rate data and other internal
+///     configuration info.
+/// @param[in] my_fields Specifies the field data.
+/// @param[in] sp_densities Specifies the densities of the various species
+///     that Grackle evolves (if any) in a format that allows the values to be
+///     accessed with the index lookup table. Wherever possible, data should be
+///     be accessed through this argument, rather than with @p my_fields
+/// @param[in] idx_range Specifies the current index-range
+/// @param[out] dust2gas Holds the computed dust-to-gas ratio at each
+///     location in the index range. In other words, this holds the dust mass
+///     per unit gas mass (only used in certain configuration)
+/// @param[out] myisrf a scratch buffer that may be used to record the
+///     interstellar radiation field
+static void dust_related_props(
+    gr_mask_type anydust, const double* metallicity, const gr_mask_type* itmask,
+    const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
+    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+    const SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
+    double* dust2gas, double* myisrf) {
+  // Calculate dust to gas ratio AND interstellar radiation field
+  // -> an earlier version of this logic would store values @ indices
+  //    where `itmask_metal(i) .ne. MASK_FALSE`
+  // -> this was undesirable, b/c these quantities are required for
+  //    photo-electric heating, which can occur when
+  //    `itmask_metal(i) .eq. MASK_FALSE` (we can revisit this choice
+  //    later). Moreover, in most cases, these calculations will be
+  //    faster when there is no branching
+
+  if ((anydust != MASK_FALSE) || (my_chemistry->photoelectric_heating > 0)) {
+    FortranView<const gr_float***> d(
+        my_fields->density, my_fields->grid_dimension[0],
+        my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+    FortranView<const gr_float***> dust(
+        my_fields->dust_density, my_fields->grid_dimension[0],
+        my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+
+    if (my_chemistry->dust_chemistry == 2) {
+      // Add up all dust mass densities
+      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+        dust2gas[i] = 0.0;
+      }
+
+      const GrainSpeciesInfo* grain_species_info =
+          my_rates->opaque_storage->grain_species_info;
+      for (int grsp_i = 0; grsp_i < grain_species_info->n_species(); grsp_i++) {
+        const GrainSpeciesInfoEntry& cur_grsp_info =
+            grain_species_info->species_info()[grsp_i];
+        const gr_float* grsp_density =
+            sp_densities.contig1d_ptr(cur_grsp_info.species_idx);
+
+        for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+          dust2gas[i] += grsp_density[i];
+        }
+      }
+
+      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+        dust2gas[i] /= d(i, idx_range.j, idx_range.k);
+      }
+    } else if (my_chemistry->use_dust_density_field == 1) {
+      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+        // REMINDER: use of `itmask` over `itmask_metal` is
+        //   currently required by Photo-electric heating
+        if (itmask[i] != MASK_FALSE) {
+          // it may be faster to remove this branching
+          dust2gas[i] = dust(i, idx_range.j, idx_range.k) /
+                        d(i, idx_range.j, idx_range.k);
+        }
+      }
+    } else {
+      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+        dust2gas[i] = my_chemistry->local_dust_to_gas_ratio * metallicity[i];
+      }
+    }
+  }
+
+  if ((anydust != MASK_FALSE) || (my_chemistry->photoelectric_heating > 1)) {
+    if (my_chemistry->use_isrf_field > 0) {
+      FortranView<const gr_float***> isrf_habing(
+          my_fields->isrf_habing, my_fields->grid_dimension[0],
+          my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+
+      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+        myisrf[i] = isrf_habing(i, idx_range.j, idx_range.k);
+      }
+    } else {
+      for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+        myisrf[i] = my_chemistry->interstellar_radiation_field;
+      }
     }
   }
 }
@@ -358,7 +485,6 @@ void DustSolver::calc_Tdust_and_chem_contrib(
 
   const double dom = internalu_calc_dom_(internalu);
   const double dom_inv = 1. / dom;
-  const double rad_T = internalu_calc_Tcmb_(internalu);
 
   FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
                              my_fields->grid_dimension[1],
@@ -366,10 +492,9 @@ void DustSolver::calc_Tdust_and_chem_contrib(
 
   // buffers of intermediate quantities used within dust-routines (for
   // calculating quantites related to heating/cooling)
-  InternalDustPropBuf internal_dust_prop_buf = new_InternalDustPropBuf(
-      my_fields->grid_dimension[0],
-      GrainMetalInjectPathways_get_n_log10Tdust_vals(
-          my_rates->opaque_storage->inject_pathway_props));
+  // holds the geometric cross section per gas mass for actively evolved species
+  GrainSpeciesCollection grain_sigma_per_gas_mass =
+      new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
 
   // opacity coefficients for each dust grain (the product of opacity
   // coefficient & gas mass density is the linear absortpion coefficient)
@@ -404,12 +529,18 @@ void DustSolver::calc_Tdust_and_chem_contrib(
   std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
 
   // compute various dust properties
-  dust_related_props(anydust, tgas, nH.data(), metallicity, itmask,
-                     itmask_metal, my_chemistry, my_rates, my_fields,
-                     sp_densities, internalu, idx_range, logTlininterp_buf,
-                     rad_T, dust2gas, tdust, gasgr.data(), gas_grainsp_heatrate,
-                     kappa_tot.data(), grain_kappa, gasgr_tdust.data(),
-                     myisrf.data(), internal_dust_prop_buf);
+  dust_related_props(anydust, metallicity, itmask, itmask_metal, my_chemistry,
+                     my_rates, my_fields, sp_densities, idx_range, dust2gas,
+                     myisrf.data());
+
+  // compute dust temperature and cooling due to dust
+  if (anydust != MASK_FALSE) {
+    calc_all_tdust_gasgr_1d(
+        tgas, tdust, metallicity, dust2gas, nH.data(), gasgr_tdust.data(),
+        itmask_metal, internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
+        my_chemistry, my_rates, my_fields, sp_densities, idx_range,
+        gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
+  }
 
   // Add contributions from dust opacity to alpha_continuum, the continuum
   // linear absorption coefficient
@@ -466,19 +597,18 @@ void DustSolver::calc_Tdust_and_chem_contrib(
   if (any_dust_rxn_rates() && rxn_rate_buf != nullptr) {
     // todo: we can do some refactoring when it comes to the chiaki mutlti
     //       grain growth model
-    // -> in the current implementation, lookup_dust_rates1d is needlessly
-    //    refilling internal_dust_prop_buf. At the very least, we should make
-    //    it possible to skip that
+    // -> in the current implementation, we are computing the values for the
+    //    grain_sigma_per_gas_mass buffers more than once
     // -> more generally, in order to reduce the size/number of temporary
     //    buffers, we should probably integrate the logic
     lookup_dust_rxn_rates1d(idx_range, tdust, dust2gas, dom, itmask_metal,
                             my_chemistry, my_rates, my_fields, sp_densities,
                             logTlininterp_buf, *rxn_rate_buf,
-                            internal_dust_prop_buf);
+                            grain_sigma_per_gas_mass);
   }
 
   // Free memory
-  drop_InternalDustPropBuf(&internal_dust_prop_buf);
+  drop_GrainSpeciesCollection(&grain_sigma_per_gas_mass);
   drop_GrainSpeciesCollection(&grain_kappa);
   drop_GrainSpeciesCollection(&gas_grainsp_heatrate);
 }
