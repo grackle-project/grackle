@@ -353,12 +353,8 @@ struct FiniteDiffJacobianAdaptor{
 ///
 /// @note
 /// The values in the various buffers (tgas, tdust, metallicity, dust2gas,
-/// rhoH, mmw, edot, grain_temperatures, logTlininterp_buf,
-/// coolingheating_buf, chemheatrates_buf), hold undefined
-/// values after this function call wherever `itmask_nr` indicates that this
-/// function runs.
-/// - this has **ALWAYS** been the case. Historically these buffers have been
-///   reused when computing finite differences
+/// rhoH, mmw, edot), hold undefined values after this function call wherever
+/// `itmask_nr` indicates that this function runs.
 inline void step_rate_newton_raphson(
     IndexRange idx_range, double dom, double chunit, double dx_cgs,
     double c_ljeans, double* dtit, double* tgas, View<double**> tdust,
@@ -368,10 +364,7 @@ inline void step_rate_newton_raphson(
     const int* imp_eng, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<gr_float> sp_densities,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
-    grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-    grackle::impl::CoolHeatScratchBuf coolingheating_buf,
-    grackle::impl::ChemHeatingRates chemheatrates_buf) {
+    photo_rate_storage my_uvb_rates, InternalGrUnits internalu) {
   // shorten `grackle::impl::time_deriv_0d` to `t_deriv` within this function
   namespace t_deriv = ::grackle::impl::time_deriv_0d;
 
@@ -493,23 +486,9 @@ inline void step_rate_newton_raphson(
 
       // configure pack for use during the current index
       t_deriv::configure_ContextPack(
-        &pack, my_fields, field_idx1d, itmask_metal[i], coupled_e_evolution
-      );
-
-      // copy values at the current index from the external scratch buffers
-      // passed into the current function as args into the corresponding
-      // buffers managed by pack
-      // -> see the called function's docstring for an explanation as to why
-      //    this is not currently combined with the prior function call
-      // -> in a lot of cases, the need to copy values is dictated by the value
-      //    of imp_eng
-      // -> in the future, we should really refactor so that this isn't
-      //    necessary
-      t_deriv::scratchbufs_copy_into_pack(
-        i, &pack, tgas, tdust, metallicity, dust2gas, rhoH, mmw, nelec_times_mH,
-        edot, logTlininterp_buf,
-        coolingheating_buf, chemheatrates_buf
-      );
+          &pack, my_fields, field_idx1d, itmask_metal[i], coupled_e_evolution,
+          i, tgas, metallicity, rhoH, mmw, nelec_times_mH, edot, dust2gas,
+          tdust);
 
       // construct the callback function for computing the time derivative of
       // the state vector y

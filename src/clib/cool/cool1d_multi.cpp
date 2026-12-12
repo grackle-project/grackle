@@ -25,6 +25,7 @@
 #include "interpolate.hpp"
 #include "internal_types.hpp"
 #include "interp_grid.hpp"
+#include "lnT_prep.hpp"
 #include "opaque_storage.hpp"
 #include "phys_constants.hpp"
 #include "support/config.hpp"
@@ -157,6 +158,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
   // multiplicative factor for including/excluding H2 cooling
   ih2cox = (double)(my_chemistry->ih2co);
 
+  const LnTLinInterpBuf& lnTinterp = logTlininterp_buf;
+
   // --- 6 species cooling ---
 
   if (my_chemistry->primordial_chemistry > 0) {
@@ -164,66 +167,18 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
       if (itmask[i] != MASK_FALSE) {
         // Lookup cooling values and do a linear temperature in log(T)
 
-        coolingheating_buf.ceHI[i] =
-            my_rates->ceHI[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->ceHI[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->ceHI[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.ceHeI[i] =
-            my_rates->ceHeI[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->ceHeI[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->ceHeI[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.ceHeII[i] =
-            my_rates->ceHeII[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->ceHeII[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->ceHeII[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.ciHI[i] =
-            my_rates->ciHI[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->ciHI[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->ciHI[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.ciHeI[i] =
-            my_rates->ciHeI[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->ciHeI[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->ciHeI[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.ciHeIS[i] =
-            my_rates->ciHeIS[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->ciHeIS[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->ciHeIS[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.ciHeII[i] =
-            my_rates->ciHeII[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->ciHeII[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->ciHeII[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.reHII[i] =
-            my_rates->reHII[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->reHII[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->reHII[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.reHeII1[i] =
-            my_rates->reHeII1[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->reHeII1[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->reHeII1[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.reHeII2[i] =
-            my_rates->reHeII2[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->reHeII2[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->reHeII2[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.reHeIII[i] =
-            my_rates->reHeIII[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->reHeIII[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->reHeIII[logTlininterp_buf.indixe[i] - 1]);
-        coolingheating_buf.brem[i] =
-            my_rates->brem[logTlininterp_buf.indixe[i] - 1] +
-            logTlininterp_buf.tdef[i] *
-                (my_rates->brem[logTlininterp_buf.indixe[i] + 1 - 1] -
-                 my_rates->brem[logTlininterp_buf.indixe[i] - 1]);
+        coolingheating_buf.ceHI[i] = lnTinterp.interp(my_rates->ceHI, i);
+        coolingheating_buf.ceHeI[i] = lnTinterp.interp(my_rates->ceHeI, i);
+        coolingheating_buf.ceHeII[i] = lnTinterp.interp(my_rates->ceHeII, i);
+        coolingheating_buf.ciHI[i] = lnTinterp.interp(my_rates->ciHI, i);
+        coolingheating_buf.ciHeI[i] = lnTinterp.interp(my_rates->ciHeI, i);
+        coolingheating_buf.ciHeIS[i] = lnTinterp.interp(my_rates->ciHeIS, i);
+        coolingheating_buf.ciHeII[i] = lnTinterp.interp(my_rates->ciHeII, i);
+        coolingheating_buf.reHII[i] = lnTinterp.interp(my_rates->reHII, i);
+        coolingheating_buf.reHeII1[i] = lnTinterp.interp(my_rates->reHeII1, i);
+        coolingheating_buf.reHeII2[i] = lnTinterp.interp(my_rates->reHeII2, i);
+        coolingheating_buf.reHeIII[i] = lnTinterp.interp(my_rates->reHeIII, i);
+        coolingheating_buf.brem[i] = lnTinterp.interp(my_rates->brem, i);
       }
     }
 
@@ -308,42 +263,12 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
     } else if (my_chemistry->h2_cooling_rate == 2) {
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
-          gaHI[i] = my_rates->GAHI[logTlininterp_buf.indixe[i] - 1] +
-                    logTlininterp_buf.tdef[i] *
-                        (my_rates->GAHI[logTlininterp_buf.indixe[i] + 1 - 1] -
-                         my_rates->GAHI[logTlininterp_buf.indixe[i] - 1]);
-          gaH2[i] = my_rates->GAH2[logTlininterp_buf.indixe[i] - 1] +
-                    logTlininterp_buf.tdef[i] *
-                        (my_rates->GAH2[logTlininterp_buf.indixe[i] + 1 - 1] -
-                         my_rates->GAH2[logTlininterp_buf.indixe[i] - 1]);
-          gaHe[i] = my_rates->GAHe[logTlininterp_buf.indixe[i] - 1] +
-                    logTlininterp_buf.tdef[i] *
-                        (my_rates->GAHe[logTlininterp_buf.indixe[i] + 1 - 1] -
-                         my_rates->GAHe[logTlininterp_buf.indixe[i] - 1]);
-          gaHp[i] = my_rates->GAHp[logTlininterp_buf.indixe[i] - 1] +
-                    logTlininterp_buf.tdef[i] *
-                        (my_rates->GAHp[logTlininterp_buf.indixe[i] + 1 - 1] -
-                         my_rates->GAHp[logTlininterp_buf.indixe[i] - 1]);
-          gael[i] = my_rates->GAel[logTlininterp_buf.indixe[i] - 1] +
-                    logTlininterp_buf.tdef[i] *
-                        (my_rates->GAel[logTlininterp_buf.indixe[i] + 1 - 1] -
-                         my_rates->GAel[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.gphdl[i] =
-              my_rates->GP99HighDensityLimit[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->GP99HighDensityLimit[logTlininterp_buf.indixe[i] +
-                                                  1 - 1] -
-                   my_rates
-                       ->GP99HighDensityLimit[logTlininterp_buf.indixe[i] - 1]);
-          h2lte[i] = my_rates->H2LTE[logTlininterp_buf.indixe[i] - 1] +
-                     logTlininterp_buf.tdef[i] *
-                         (my_rates->H2LTE[logTlininterp_buf.indixe[i] + 1 - 1] -
-                          my_rates->H2LTE[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.cieco[i] =
-              my_rates->cieco[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->cieco[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->cieco[logTlininterp_buf.indixe[i] - 1]);
+          gaHI[i] = lnTinterp.interp(my_rates->GAHI, i);
+          gaH2[i] = lnTinterp.interp(my_rates->GAH2, i);
+          gaHe[i] = lnTinterp.interp(my_rates->GAHe, i);
+          gaHp[i] = lnTinterp.interp(my_rates->GAHp, i);
+          gael[i] = lnTinterp.interp(my_rates->GAel, i);
+          h2lte[i] = lnTinterp.interp(my_rates->H2LTE, i);
         }
       }
 
@@ -395,24 +320,9 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
           coolingheating_buf.gpldl[i] =
-              my_rates->GP99LowDensityLimit[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->GP99LowDensityLimit[logTlininterp_buf.indixe[i] +
-                                                 1 - 1] -
-                   my_rates
-                       ->GP99LowDensityLimit[logTlininterp_buf.indixe[i] - 1]);
+              lnTinterp.interp(my_rates->GP99LowDensityLimit, i);
           coolingheating_buf.gphdl[i] =
-              my_rates->GP99HighDensityLimit[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->GP99HighDensityLimit[logTlininterp_buf.indixe[i] +
-                                                  1 - 1] -
-                   my_rates
-                       ->GP99HighDensityLimit[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.cieco[i] =
-              my_rates->cieco[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->cieco[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->cieco[logTlininterp_buf.indixe[i] - 1]);
+              lnTinterp.interp(my_rates->GP99HighDensityLimit, i);
         }
       }
 
@@ -461,36 +371,11 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
     } else if (my_chemistry->h2_cooling_rate == 0) {
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
-          coolingheating_buf.hyd01k[i] =
-              my_rates->hyd01k[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->hyd01k[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->hyd01k[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.h2k01[i] =
-              my_rates->h2k01[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->h2k01[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->h2k01[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.vibh[i] =
-              my_rates->vibh[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->vibh[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->vibh[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.roth[i] =
-              my_rates->roth[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->roth[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->roth[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.rotl[i] =
-              my_rates->rotl[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->rotl[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->rotl[logTlininterp_buf.indixe[i] - 1]);
-          coolingheating_buf.cieco[i] =
-              my_rates->cieco[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->cieco[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->cieco[logTlininterp_buf.indixe[i] - 1]);
+          coolingheating_buf.hyd01k[i] = lnTinterp.interp(my_rates->hyd01k, i);
+          coolingheating_buf.h2k01[i] = lnTinterp.interp(my_rates->h2k01, i);
+          coolingheating_buf.vibh[i] = lnTinterp.interp(my_rates->vibh, i);
+          coolingheating_buf.roth[i] = lnTinterp.interp(my_rates->roth, i);
+          coolingheating_buf.rotl[i] = lnTinterp.interp(my_rates->rotl, i);
         }
       }
 
@@ -547,6 +432,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
         if (itmask[i] != MASK_FALSE) {
           // Only calculate if H2I(i) is a substantial fraction
           if (d(i, idx_range.j, idx_range.k) * dom > 1e10) {
+            double cieco = lnTinterp.interp(my_rates->cieco, i);
+
             tau = std::pow(((d(i, idx_range.j, idx_range.k) / 2e16) * dom),
                            2.8);  // 2e16 is in units of cm^-3
             tau = std::fmax(tau, 1.e-5);
@@ -557,10 +444,9 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
             tau = std::fmax(tau, 1.e-5);
             ciefudge = ciefudge * std::fmin((1.f - std::exp(-tau)) / tau, 1.);
             // ciefudge, which is applied to the continuum, is applied to edot
-            edot[i] =
-                ciefudge * (edot[i] - H2I(i, idx_range.j, idx_range.k) *
-                                          (d(i, idx_range.j, idx_range.k) *
-                                           coolingheating_buf.cieco[i]));
+            edot[i] = ciefudge *
+                      (edot[i] - H2I(i, idx_range.j, idx_range.k) *
+                                     (d(i, idx_range.j, idx_range.k) * cieco));
           }
         }
       }
@@ -568,11 +454,7 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
     } else if (my_chemistry->cie_cooling == 2) {
       for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
         if (itmask[i] != MASK_FALSE) {
-          cieY06[i] =
-              my_rates->cieY06[logTlininterp_buf.indixe[i] - 1] +
-              logTlininterp_buf.tdef[i] *
-                  (my_rates->cieY06[logTlininterp_buf.indixe[i] + 1 - 1] -
-                   my_rates->cieY06[logTlininterp_buf.indixe[i] - 1]);
+          cieY06[i] = lnTinterp.interp(my_rates->cieY06, i);
           LCIE[i] = -cieY06[i] *
                     std::pow((H2I(i, idx_range.j, idx_range.k) / 2.e0), 2);
           edot[i] = edot[i] + LCIE[i];
@@ -596,16 +478,8 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
         if (itmask[i] != MASK_FALSE) {
           // CMB cooling floor
           if (tgas[i] > comp2) {
-            coolingheating_buf.hdlte[i] =
-                my_rates->HDlte[logTlininterp_buf.indixe[i] - 1] +
-                logTlininterp_buf.tdef[i] *
-                    (my_rates->HDlte[logTlininterp_buf.indixe[i] + 1 - 1] -
-                     my_rates->HDlte[logTlininterp_buf.indixe[i] - 1]);
-            coolingheating_buf.hdlow[i] =
-                my_rates->HDlow[logTlininterp_buf.indixe[i] - 1] +
-                logTlininterp_buf.tdef[i] *
-                    (my_rates->HDlow[logTlininterp_buf.indixe[i] + 1 - 1] -
-                     my_rates->HDlow[logTlininterp_buf.indixe[i] - 1]);
+            coolingheating_buf.hdlte[i] = lnTinterp.interp(my_rates->HDlte, i);
+            coolingheating_buf.hdlow[i] = lnTinterp.interp(my_rates->HDlow, i);
           } else {
             coolingheating_buf.hdlte[i] = tiny_fortran_val;
             coolingheating_buf.hdlow[i] = tiny_fortran_val;
