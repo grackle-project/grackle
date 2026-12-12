@@ -31,7 +31,7 @@ def _setup_generic_chemistry_data(initial_redshift, current_redshift = None):
     # construct a generic chemistry_data instance
     # -> it is ONLY set up for comoving coordinates when current_redshift is
     #    not None
-    data_file_path = os.sep.join([_local_dir, "..", "..", "..", "input",
+    data_file_path = os.sep.join([_local_dir, "..", "..", "input",
                                   "CloudyData_UVB=HM2012.h5"])
     chem = chemistry_data()
     chem.use_grackle = 1
