@@ -63,9 +63,6 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[in] logTlininterp_buf Hold values for each location in @p idx_range
 ///     that are used to linearly interpolate tables with respect to the natural
 ///     log of @p tgas1d.
-/// @param[in] coolingheating_buf Pre-allocated buffers that are used by this
-///     function for scratch space (to hold quantities that directly pertain to
-///     cooling/heating
 ///
 /// @par History
 /// written by: Yu Zhang, Peter Anninos and Tom Abel
@@ -84,8 +81,7 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
                   SpeciesMultiView<const gr_float> sp_densities,
                   photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
                   IndexRange idx_range,
-                  grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-                  grackle::impl::CoolHeatScratchBuf coolingheating_buf);
+                  const LnTLinInterpBuf& logTlininterp_buf);
 
 };  // namespace GRIMPL_NAMESPACE_DECL
 

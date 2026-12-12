@@ -722,9 +722,6 @@ int solve_rate_cool(
     grackle::impl::LnTLinInterpBuf logTlininterp_buf =
       grackle::impl::new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
 
-    grackle::impl::CoolHeatScratchBuf coolingheating_buf =
-      grackle::impl::new_CoolHeatScratchBuf(my_fields->grid_dimension[0]);
-
     // buffers in the following data structure are used to temporarily hold
     // the evolved density of various species as we evolve over a subcycle
     // - currently only used by step_rate_gauss_seidel
@@ -932,8 +929,7 @@ int solve_rate_cool(
           my_rates, my_fields, sp_densities,
           *my_uvb_rates, internalu,
           idx_range,
-          logTlininterp_buf,
-          coolingheating_buf
+          logTlininterp_buf
         );
 
         if (my_chemistry->primordial_chemistry > 0)  {
@@ -1027,15 +1023,13 @@ int solve_rate_cool(
           // Solve rate equations with one linearly implicit Gauss-Seidel
           // sweep of a backward Euler method (for all cells specified by
           // itmask_nr)
-          grackle::impl::step_rate_newton_raphson(
+          step_rate_newton_raphson(
             idx_range, dom, chunit, dx_cgs, c_ljeans,
             dtit.data(), tgas.data(), tdust,
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
-            my_fields, sp_densities, *my_uvb_rates, internalu,
-            logTlininterp_buf, coolingheating_buf,
-            spsolvbuf.chemheatrates_buf
+            my_fields, sp_densities, *my_uvb_rates, internalu
           );
 
         }
@@ -1120,7 +1114,6 @@ int solve_rate_cool(
 
     // cleanup manually allocated temporaries
     grackle::impl::drop_LnTLinInterpBuf(&logTlininterp_buf);
-    grackle::impl::drop_CoolHeatScratchBuf(&coolingheating_buf);
     drop_SpeciesCollection(&species_tmpdens);
     grackle::impl::drop_InternalDustPropBuf(&internal_dust_prop_scratch_buf);
 
