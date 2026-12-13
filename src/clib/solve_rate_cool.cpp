@@ -704,7 +704,6 @@ int solve_rate_cool(
   const double dom      = internalu_calc_dom_(internalu);
   const double chunit   = internalu_get_chunit_(internalu);
 
-  const double dx_cgs = my_fields->grid_dx * internalu.xbase1;
   const double c_ljeans = internalu_calc_coef_ljeans_(internalu,
                                                       my_chemistry->Gamma);
 
@@ -715,22 +714,6 @@ int solve_rate_cool(
   );
 
   const IndexHelper idx_helper = build_index_helper_(my_fields);
-
-  // The Sobolev-like H2 self-shielding length compares the density of a zone
-  // with its neighbors. Below, rows are converted between comoving and proper
-  // densities one at a time, so the comparison is made here, while every
-  // zone still holds the values provided by the caller.
-  std::vector<double> h2_sobolev_divrho_buf;
-  if ((my_chemistry->H2_self_shielding == 1) &&
-      (my_chemistry->primordial_chemistry > 1)) {
-    // (the same factor that scale_fields applies to each row below)
-    const gr_float density_factor = (internalu.extfields_in_comoving == 1)
-      ? (gr_float)(std::pow(internalu.a_value,(-3)) ) : (gr_float)(1.);
-    h2_sobolev_divrho_buf = precompute_h2_sobolev_density_decrement(
-        my_fields, density_factor);
-  }
-  const double* h2_sobolev_divrho =
-    h2_sobolev_divrho_buf.empty() ? nullptr : h2_sobolev_divrho_buf.data();
 
   OMP_PRAGMA("omp parallel")
   {
@@ -956,15 +939,11 @@ int solve_rate_cool(
           // -> TODO: passing dt to this function is probably incorrect. See
           //    the C++ docstring for a longer discussion
           lookup_cool_rates1d(
-              idx_range, tgas.data(), mmw.data(), dom, dx_cgs, c_ljeans,
+              idx_range, tgas.data(), mmw.data(), dom, c_ljeans,
               itmask.data(), itmask_metal.data(), my_chemistry,
               my_rates, my_fields, sp_densities, *my_uvb_rates, internalu,
               logTlininterp_buf, spsolvbuf.rxn_rate_buf,
-              spsolvbuf.chemheatrates_buf,
-              // (the values for the current row)
-              (h2_sobolev_divrho == nullptr) ? nullptr :
-                h2_sobolev_divrho + layoutleft_3D_index_to_1D_(
-                    my_fields->grid_dimension, 0, j, k));
+              spsolvbuf.chemheatrates_buf);
 
           // Compute dedot and HIdot, the rates of change of de and HI
           //   (should add itmask to this call)
@@ -1044,14 +1023,14 @@ int solve_rate_cool(
           // sweep of a backward Euler method (for all cells specified by
           // itmask_nr)
           grackle::impl::step_rate_newton_raphson(
-            idx_range, dom, chunit, dx_cgs, c_ljeans,
+            idx_range, dom, chunit, c_ljeans,
             dtit.data(), tgas.data(), tdust.data(),
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
             my_fields, sp_densities, *my_uvb_rates, internalu,
             grain_temperatures, logTlininterp_buf, coolingheating_buf,
-            spsolvbuf.chemheatrates_buf, h2_sobolev_divrho
+            spsolvbuf.chemheatrates_buf
           );
 
         }

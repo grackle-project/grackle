@@ -16,9 +16,6 @@
 #ifndef LOOKUP_COOL_RATES1D_HPP
 #define LOOKUP_COOL_RATES1D_HPP
 
-#include <cstddef>
-#include <vector>
-
 #include "grackle.h"
 #include "field_adaptor.hpp"
 #include "fortran_func_decls.h"
@@ -419,102 +416,24 @@ inline void setup_photo_rate_buffers(IndexRange idx_range,
       kph_buf[PhotoRxnLUT::kdissH2O]);
 }
 
-/// Sums the density decrements from a zone to its 6 neighbors (directions in
-/// which the density increases are excluded) and adds a small floor.
-///
-/// This is the denominator of the Sobolev-like length that is used when
-/// H2_self_shielding == 1.
-///
-/// @param[in] my_fields Specifies the full 3D field data.
-/// @param[in] i,j,k The index of the zone within the fields.
-/// @param[in] density_factor Converts the densities in @p my_fields to the
-///     proper densities that the solver works with (1 if they are proper).
-///     Each density is converted before it is compared, so the result
-///     (including the floor) is the one a field of proper densities gives.
-///
-/// @note
-/// A neighbor that lies outside of the field arrays is skipped, as if the
-/// density didn't decrease in that direction. A zone on the edge of the
-/// arrays (i.e. when there isn't a layer of ghost zones) therefore only uses
-/// the neighbors that exist.
-///
-/// @note
-/// The zone and its neighbors must hold densities in the same units. That
-/// isn't the case while the solver processes rows (it converts one row at a
-/// time between comoving and proper densities), so this is evaluated up front
-/// by @ref precompute_h2_sobolev_density_decrement
-inline double h2_sobolev_density_decrement(const grackle_field_data* my_fields,
-                                           int i, int j, int k,
-                                           gr_float density_factor) {
-  const int* dim = my_fields->grid_dimension;
-  const int index[3] = {i, j, k};
-  const long long stride[3] = {1, dim[0],
-                               static_cast<long long>(dim[0]) * dim[1]};
-  const gr_float* d = my_fields->density + (i + stride[1] * j + stride[2] * k);
-  const gr_float d_zone = d[0] * density_factor;
-
-  double divrho = tiny_fortran_val;
-  for (int axis = 0; axis < 3; axis++) {
-    // first the neighbor at the higher index, then the one at the lower index
-    const bool exists[2] = {index[axis] + 1 < dim[axis], index[axis] > 0};
-    const long long offset[2] = {stride[axis], -stride[axis]};
-    for (int side = 0; side < 2; side++) {
-      if (exists[side]) {
-        const gr_float d_neighbor = d[offset[side]] * density_factor;
-        const double diff = d_neighbor - d_zone;
-        // Exclude directions with (drho/ds > 0)
-        if (diff < 0.) {
-          divrho = divrho + diff;
-        }
-      }
-    }
-  }
-  return divrho;
-}
-
-/// Evaluates @ref h2_sobolev_density_decrement for every active zone.
-///
-/// This must be called while every zone holds the densities provided by the
-/// caller, before the solver starts to convert rows to proper densities.
-///
-/// @param[in] my_fields Specifies the full 3D field data.
-/// @param[in] density_factor Converts the densities in @p my_fields to the
-///     proper densities that the solver works with (1 if they are proper).
-/// @returns a buffer indexed like the fields (inactive zones hold 0)
-inline std::vector<double> precompute_h2_sobolev_density_decrement(
-    const grackle_field_data* my_fields, gr_float density_factor) {
-  const int* dim = my_fields->grid_dimension;
-  std::vector<double> out(static_cast<std::size_t>(dim[0]) * dim[1] * dim[2],
-                          0.0);
-  for (int k = my_fields->grid_start[2]; k <= my_fields->grid_end[2]; k++) {
-    for (int j = my_fields->grid_start[1]; j <= my_fields->grid_end[1]; j++) {
-      for (int i = my_fields->grid_start[0]; i <= my_fields->grid_end[0]; i++) {
-        out[layoutleft_3D_index_to_1D_(dim, i, j, k)] =
-            h2_sobolev_density_decrement(my_fields, i, j, k, density_factor);
-      }
-    }
-  }
-  return out;
-}
-
 /// adjust the rate of neutral H2 photodissociation by modeling self-shielding
 ///
-/// @param[in] sobolev_divrho Required when H2_self_shielding == 1. It holds
-///     the value of @ref h2_sobolev_density_decrement, in proper density
-///     units, for each location in @p idx_range (see
-///     @ref precompute_h2_sobolev_density_decrement).
+/// @note
+/// When H2_self_shielding == 1, the shielding lengths must already be stored
+/// in the H2_self_shielding_length field of @p my_fields (see
+/// @ref calc_h2_sobolev_shielding_length). They can't be computed here since
+/// they depend on the density of neighboring zones.
 inline void model_H2I_dissociation_shielding(
     double* const* kph_buf, IndexRange idx_range, const double* tgas1d,
-    const double* mmw, double dom, double dx_cgs, double c_ljeans,
-    const gr_mask_type* itmask, chemistry_data* my_chemistry,
-    grackle_field_data* my_fields, photo_rate_storage my_uvb_rates,
-    InternalGrUnits internalu, const double* sobolev_divrho = nullptr) {
+    const double* mmw, double dom, double c_ljeans, const gr_mask_type* itmask,
+    chemistry_data* my_chemistry, grackle_field_data* my_fields,
+    photo_rate_storage my_uvb_rates, InternalGrUnits internalu) {
   if (my_chemistry->primordial_chemistry <= 1) {
     return;
   }
-  GR_INTERNAL_REQUIRE(
-      (my_chemistry->H2_self_shielding != 1) || (sobolev_divrho != nullptr),
-      "H2_self_shielding == 1 needs the precomputed density decrements");
+  GR_INTERNAL_REQUIRE((my_chemistry->H2_self_shielding != 1) ||
+                          (my_fields->H2_self_shielding_length != nullptr),
+                      "H2_self_shielding == 1 needs precomputed lengths");
 
   // Construct views of fields referenced in several parts of this function.
   FortranView<const gr_float***> d(
@@ -533,7 +452,8 @@ inline void model_H2I_dissociation_shielding(
   if (my_chemistry->H2_self_shielding > 0) {
     // conditionally construct a view
     FortranView<const gr_float***> xH2shield;
-    if (my_chemistry->H2_self_shielding == 2) {
+    if (my_chemistry->H2_self_shielding == 1 ||
+        my_chemistry->H2_self_shielding == 2) {
       xH2shield = FortranView<const gr_float***>(
           my_fields->H2_self_shielding_length, my_fields->grid_dimension[0],
           my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
@@ -543,16 +463,12 @@ inline void model_H2I_dissociation_shielding(
     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         double l_H2shield;
-        // Calculate a Sobolev-like length assuming a 3D grid.
-        if (my_chemistry->H2_self_shielding == 1) {
-          const double divrho = sobolev_divrho[i];
-          // (rho / divrho) is the Sobolev-like length in cell widths
-          l_H2shield = std::fmin(dx_cgs * d(i, idx_range.j, idx_range.k) /
-                                     (2. * std::fabs(divrho)),
-                                 internalu.xbase1);
-
-          // User-supplied length-scale field.
-        } else if (my_chemistry->H2_self_shielding == 2) {
+        // Read the length from the H2_self_shielding_length field. It holds
+        // - a Sobolev-like length, precomputed assuming a 3D grid
+        //   (H2_self_shielding == 1)
+        // - the user-supplied length-scale (H2_self_shielding == 2)
+        if (my_chemistry->H2_self_shielding == 1 ||
+            my_chemistry->H2_self_shielding == 2) {
           l_H2shield = xH2shield(i, idx_range.j, idx_range.k) * internalu.uxyz;
 
           // Jeans Length
@@ -924,8 +840,6 @@ inline void apply_misc_shield_factors(
 /// @param[in] tgas1d specifies the gas temperatures for the @p idx_range
 /// @param[in] mmw specifies the mean molecular weight for the @p idx_range
 /// @param[in] dom a standard quantity used throughout the codebase
-/// @param[in] dx_cgs The width of a cell in comoving cm (I think). Used in
-///     certain self-shielding calculations.
 /// @param[in] c_ljeans Coefficient used for computing the Jeans length
 /// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
 ///     for this calculation.
@@ -952,20 +866,16 @@ inline void apply_misc_shield_factors(
 ///    rates for @p idx_range
 /// @param[out] chemheatrates_buf Buffers that are filled with interpolated
 ///     values that are used to compute heating from certain chemical reactions.
-/// @param[in] h2_sobolev_divrho Forwarded to
-///     @ref model_H2I_dissociation_shielding. It must be provided when
-///     H2_self_shielding == 1.
 inline void lookup_cool_rates1d(
     IndexRange idx_range, const double* tgas1d, const double* mmw, double dom,
-    double dx_cgs, double c_ljeans, const gr_mask_type* itmask,
+    double c_ljeans, const gr_mask_type* itmask,
     const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> species_densities,
     photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
     grackle::impl::LnTLinInterpBuf logTlininterp_buf,
     FullRxnRateBuf rxn_rate_buf,
-    grackle::impl::ChemHeatingRates chemheatrates_buf,
-    const double* h2_sobolev_divrho = nullptr) {
+    grackle::impl::ChemHeatingRates chemheatrates_buf) {
   // Construct views of fields referenced in several parts of this function.
 
   // Linearly Interpolate the Collisional Rxn Rates
@@ -990,9 +900,9 @@ inline void lookup_cool_rates1d(
 
   // model the effects of H2 self-shielding
   if (my_chemistry->primordial_chemistry > 1) {
-    model_H2I_dissociation_shielding(
-        kph_buf, idx_range, tgas1d, mmw, dom, dx_cgs, c_ljeans, itmask,
-        my_chemistry, my_fields, my_uvb_rates, internalu, h2_sobolev_divrho);
+    model_H2I_dissociation_shielding(kph_buf, idx_range, tgas1d, mmw, dom,
+                                     c_ljeans, itmask, my_chemistry, my_fields,
+                                     my_uvb_rates, internalu);
   }
 
   // apply some miscellaneous self-shielding adjustments
