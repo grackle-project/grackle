@@ -19,22 +19,19 @@
 #include "dust/multi_grain_species/calc_grain_size_increment_1d.hpp"
 #include "dust/multi_grain_species/dust_props.hpp"
 #include "support/index_helper.hpp"  // IndexHelper
-#include "utils-cpp.hpp"             // View
 #include "internal_types.hpp"
 #include "internal_units.hpp"
 #include "support/config.hpp"
+#include "support/View.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
 /// Calculate various dust related properties
 ///
 /// @todo
-/// All the following items should wait until after the transcription PRs for
-/// the wrapped Fortran routines are merged:
-/// - Make all non-modified `double*` arguments `const double*`.
-/// - consider accepting `rhoH` instead of @p nH and computing the value of `nH`
-///   just when we need it (to be clear, there's a chance that this plan may
-///   not be entirely viable).
+/// consider accepting `rhoH` instead of @p nH and computing the value of `nH`
+/// just when we need it (to be clear, there's a chance that this plan may
+/// not be entirely viable).
 ///
 /// @param[in] anydust Whether dust chemistry is enabled
 /// @param[in] tgas 1d array of gas temperature
@@ -61,8 +58,13 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[out] dust2gas Holds the computed dust-to-gas ratio at each
 ///     location in the index range. In other words, this holds the dust mass
 ///     per unit gas mass (only used in certain configuration)
-/// @param[out] tdust, grain_temperatures dust temperatures may be written
-///     to one of these variables, based on configuration
+/// @param[out] tdust 2D view to hold the computed dust temperatures. In a
+///     configuration where no dust temperatures are computed, this is an empty
+///     view. Otherwise this be a view onto a buffer, and in that case, the
+///     value of `tdust.extent(0)` depends on configuration:
+///     - for a single-species dust-model this is `1`
+///     - for a multi-grain species dust-model, this is the number of different
+///       dust temperatures that are computed per cell
 /// @param[out] gasgr, gas_grainsp_heatrate Grain/gas energy transfer rates may
 ///     be written to one of these variables, based on configuration
 /// @param[out] kappa_tot, grain_kappa Opacity-related information may be
@@ -81,7 +83,7 @@ inline void dust_related_props(
     const SpeciesMultiView<const gr_float> sp_densities,
     InternalGrUnits internalu, IndexRange idx_range,
     LnTLinInterpBuf logTlininterp_buf, double trad, double* dust2gas,
-    double* tdust, GrainSpeciesCollection grain_temperatures, double* gasgr,
+    View<double**> tdust, double* gasgr,
     GrainSpeciesCollection gas_grainsp_heatrate, double* kappa_tot,
     GrainSpeciesCollection grain_kappa, double* gasgr_tdust, double* myisrf,
     InternalDustPropBuf internal_dust_prop_buf) {
@@ -172,13 +174,14 @@ inline void dust_related_props(
 
   // compute dust temperature and cooling due to dust
   if (anydust != MASK_FALSE) {
-    calc_all_tdust_gasgr_1d(
-        trad, tgas, tdust, metallicity, dust2gas, nH, gasgr_tdust, itmask_metal,
-        coolunit, gasgr, myisrf, kappa_tot, my_chemistry, my_rates, my_fields,
-        idx_range, grain_temperatures, gas_grainsp_heatrate, logTlininterp_buf,
-        internal_dust_prop_buf, grain_kappa);
+    calc_all_tdust_gasgr_1d(trad, tgas, tdust, metallicity, dust2gas, nH,
+                            gasgr_tdust, itmask_metal, coolunit, gasgr, myisrf,
+                            kappa_tot, my_chemistry, my_rates, idx_range,
+                            gas_grainsp_heatrate, logTlininterp_buf,
+                            internal_dust_prop_buf, grain_kappa);
   }
 }
+
 }  // namespace GRIMPL_NAMESPACE_DECL
 
 #endif  // GRACKLE_DUST_MISC_HPP
