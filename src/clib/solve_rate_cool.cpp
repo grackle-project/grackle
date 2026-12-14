@@ -535,7 +535,11 @@ static inline void coupled_rt_modify_itmask_(
   // adjust iteration mask if the caller indicates that they're using
   // Grackle in a coupled radiative-transfer/chemistry-energy calculation
   // (that has intermediate steps)
-  if (my_chemistry->radiative_transfer_coupled_rate_solver == 1)  {
+  // -> the mask is defined by the HI photo-ionization rate field, which is
+  //    only provided when use_HI_ionization is 2 or 3. Without that field,
+  //    the solver is applied to every cell
+  if (my_chemistry->use_HI_ionization > 1 &&
+      my_chemistry->radiative_transfer_coupled_rate_solver == 1)  {
     // we only define behavior for radiative_transfer_intermediate_step
     // values of 0 or 1
 
@@ -700,7 +704,6 @@ int solve_rate_cool(
   const double dom      = internalu_calc_dom_(internalu);
   const double chunit   = internalu_get_chunit_(internalu);
 
-  const double dx_cgs = my_fields->grid_dx * internalu.xbase1;
   const double c_ljeans = internalu_calc_coef_ljeans_(internalu,
                                                       my_chemistry->Gamma);
 
@@ -944,7 +947,7 @@ int solve_rate_cool(
           // -> TODO: passing dt to this function is probably incorrect. See
           //    the C++ docstring for a longer discussion
           lookup_cool_rates1d(
-              idx_range, tgas.data(), mmw.data(), dom, dx_cgs, c_ljeans,
+              idx_range, tgas.data(), mmw.data(), dom, c_ljeans,
               itmask.data(), itmask_metal.data(), my_chemistry,
               my_rates, my_fields, sp_densities, *my_uvb_rates, internalu,
               logTlininterp_buf, spsolvbuf.rxn_rate_buf,
@@ -1028,7 +1031,7 @@ int solve_rate_cool(
           // sweep of a backward Euler method (for all cells specified by
           // itmask_nr)
           grackle::impl::step_rate_newton_raphson(
-            idx_range, dom, chunit, dx_cgs, c_ljeans,
+            idx_range, dom, chunit, c_ljeans,
             dtit.data(), tgas.data(), tdust,
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,

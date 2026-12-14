@@ -42,7 +42,6 @@ struct FrozenSimpleArgs {
   // the following batch of args are all forwarded
   double dom;
   double chunit;
-  double dx_cgs;
   double c_ljeans;
   gr_mask_type anydust;
   chemistry_data* my_chemistry;
@@ -550,7 +549,7 @@ inline void derivatives(
   GRIMPL_NS::lookup_cool_rates1d(
     pack.idx_range_1_element,
     pack.other_scratch_buf.tgas, pack.other_scratch_buf.mmw,
-    pack.fwd_args.dom, pack.fwd_args.dx_cgs, pack.fwd_args.c_ljeans,
+    pack.fwd_args.dom, pack.fwd_args.c_ljeans,
     pack.other_scratch_buf.itmask, &pack.local_itmask_metal,
     my_chemistry, my_rates, &pack.fields, sp_densities, my_uvb_rates, internalu,
     pack.main_scratch_buf.logTlininterp_buf,

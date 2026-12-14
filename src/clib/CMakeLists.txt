@@ -123,6 +123,7 @@ add_library(Grackle_Grackle
   field_adaptor.hpp
   full_rxn_rate_buf.hpp
   gas_props.hpp
+  h2_shielding_length.hpp
   initialize_chemistry_data.cpp
   initialize_rates.cpp initialize_rates.hpp
   initialize_UVbackground_data.cpp initialize_UVbackground_data.hpp

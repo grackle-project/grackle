@@ -11,8 +11,11 @@
 / software.
 ************************************************************************/
 
+#include <cstddef>
 #include <cstdio>
+#include <vector>
 #include "grackle.h"
+#include "h2_shielding_length.hpp"
 #include "internal_units.hpp"
 #include "self_shielding_err_check.hpp"
 #include "solve_rate_cool.hpp"
@@ -83,11 +86,36 @@ extern "C" int local_solve_chemistry(chemistry_data *my_chemistry,
     return GR_FAIL;
   }
 
+  /* When H2_self_shielding == 1, the shielding length of every zone is
+     computed up front (it depends on the density of neighboring zones) and is
+     stored in a temporary buffer. The solver reads the buffer through the
+     H2_self_shielding_length field, exactly like the lengths that the user
+     supplies when H2_self_shielding == 2.
+     -> the buffer is attached to a shallow copy of my_fields, so that the
+        struct provided by the caller is never modified */
+
+  std::vector<gr_float> h2_shielding_length;
+  grackle_field_data fields_with_h2_length;
+  grackle_field_data *solver_fields = my_fields;
+
+  if ((my_chemistry->H2_self_shielding == 1) &&
+      (my_chemistry->primordial_chemistry > 1)) {
+    const int *dim = my_fields->grid_dimension;
+    h2_shielding_length.assign(
+      static_cast<std::size_t>(dim[0]) * dim[1] * dim[2], 0.);
+    grackle::impl::calc_h2_sobolev_shielding_length(
+      my_fields, internalu, h2_shielding_length.data());
+
+    fields_with_h2_length = *my_fields;
+    fields_with_h2_length.H2_self_shielding_length = h2_shielding_length.data();
+    solver_fields = &fields_with_h2_length;
+  }
+
   /* Call the routine to solve cooling equations. */
 
   int ierr = grackle::impl::solve_rate_cool(
     dt_value, internalu,
-    my_chemistry, my_rates, my_fields, &my_uvb_rates
+    my_chemistry, my_rates, solver_fields, &my_uvb_rates
   );
 
   if (ierr != GR_SUCCESS) {
