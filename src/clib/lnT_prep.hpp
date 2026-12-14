@@ -321,7 +321,8 @@ public:
                                       const double* cur_T) const {
     const double* old_T = old_T_;
     auto get_T = [cur_T, old_T](int i) -> double {
-      return 0.5 * (cur_T[i] + old_T[i]);
+      // return 0.5 * (cur_T[i] + old_T[i]);
+      return cur_T[i];
     };
     detail::prep_lnT_lininterp_bufs_(logTlininterp_buf, idx_range, my_chemistry,
                                      itmask, get_T);
