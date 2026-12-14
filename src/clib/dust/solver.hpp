@@ -20,10 +20,14 @@
 #include "../lnT_prep.hpp"
 #include "./multi_grain_species/dust_props.hpp"
 #include "../support/config.hpp"
+#include "../support/error.hpp"
+#include "../support/expected.hpp"
 #include "../support/index_helper.hpp"
 #include "fortran_func_decls.h"
 
 namespace GRIMPL_NAMESPACE_DECL {
+
+class GrainSpeciesInfo;
 
 /// @brief Provides a standard interface for computing the contributions of
 ///     dust chemistry to the overall chemistry solve
@@ -36,23 +40,71 @@ namespace GRIMPL_NAMESPACE_DECL {
 ///   away from that)
 /// - objects of this type are immutable. After they are created, they have no
 ///   mutable state (any scratch buffers will need to be passed in)
+///
+/// @note
+/// It's not immediately obvious how we should handle the case when grackle is
+/// solved without modelling dust. There are essentially 2 options:
+/// 1. Treat the case without modelling dust as a choice of dust model (and
+///    explicitly model that choice internally)
+/// 2. Simply skip creation of objects of this type when not modelling dust
+///    (e.g. track a nullptr in place of an object)
+/// For now, I'm inclined to go with the first option since:
+/// - most importantly, it would be easier to migrate from option 1 to option 2
+///   in the future than vice-versa
+/// - it feels slightly more consistent with Grackle's historical implementation
+/// - it slighty simplifies the way external code interacts with the solver
+///   (i.e. it doesn't have to have to check whether there is a solver before
+///   calling a method)
+/// - the dustless-mode becomes the natural mode that should be constructed via
+///   default-constructor. For now, this is convenient since it means we don't
+///   *need* to track objects of this type via pointer/optional (however, if
+///   we choose to track objects of this type via pointer/optional for other
+///   reasons, this becomes less important)
+/// We should obviously revisit this choice in the future!
 class DustSolver {
   // in the future, we'll add some configuration data
   // - example: when using the Chiaki multi-grain-species-growth model, we may
   //   track injection pathway information as part of this type (after we
   //   decouple metal-chemistry from injection pathway information)
 
+  /// indicates whether this solver computes any dust reaction rates
+  bool any_dust_rxn_rates_;
+
+  /// specifies the number of dust temperatures computed per cell
+  int n_dust_temps_;
+
 public:
   /// @brief default constructor
-  DustSolver() = default;
+  ///
+  /// The constructed object operates in dustless-mode (i.e. it assumes no
+  /// dust chemistry)
+  DustSolver() : any_dust_rxn_rates_(false), n_dust_temps_(0) {}
+
+  // as the implementation evolves, it will always be movable (but not copyable)
+  DustSolver(DustSolver&&) = default;
+  DustSolver& operator=(DustSolver&&) = default;
+  DustSolver(const DustSolver&) = delete;
+  DustSolver& operator=(const DustSolver&) = delete;
+
+  /// @brief factory method
+  ///
+  /// @param my_chemistry holds a number of configuration parameters
+  /// @param grain_species_info Should only be provided if we're using the
+  ///     Chiaki multi-grain-species dust model
+  ///
+  /// @note
+  /// Passing a pre-built @p grain_species_info feels a little awkward. We
+  /// probably want to rethink things in the future (it's not yet obvious what
+  /// the best alternat)
+  static Expected<DustSolver, Error> create(
+      const chemistry_data& my_chemistry,
+      const GrainSpeciesInfo* grain_species_info);
 
   /// @brief indicates whether this solver computes any dust reaction rates
-  ///
-  /// TODO: consider converting to an instance method that doesn't need to be
-  ///       passed any arguments
-  static bool any_dust_rxn_rates(const chemistry_data& my_chemistry) noexcept {
-    return my_chemistry.dust_chemistry > 0;
-  }
+  bool any_dust_rxn_rates() const noexcept { return any_dust_rxn_rates_; }
+
+  /// @brief specifies the number of dust temperatures computed per cell
+  int n_dust_temps() const noexcept { return n_dust_temps_; }
 
   /// @brief Look-up rate for H2 formation on dust & (in certain configurations)
   ///        the grain growth rates for each location in the index-range.
@@ -72,11 +124,10 @@ public:
   /// > returns ``true``.
   ///
   /// @param[in] idx_range Specifies the current index-range
-  /// @param[in] tdust Precomputed dust temperatures at each location in the
-  ///     index range. This **ONLY** holds meaningful values when using variants
-  ///     of the classic 1-field dust-model or using variant of the
-  ///     multi-grain-species model where all grains are configured to share a
-  ///     single temperature.
+  /// @param[in] tdust 2D view holding precomputed dust temperatures at each
+  ///     location in the index range. The value of `tdust.extent(0)` should
+  ///     match the value returned by the @ref n_dust_temps method (currently,
+  ///     there's no context where it makes sense to pass an empty view).
   /// @param[in] dust2gas Holds the dust-to-gas ratio at each location in the
   ///     index range. In other words, this holds the dust mass per unit gas
   ///     mass (only used in certain configuration). As a basic rule of thumb,
@@ -95,9 +146,6 @@ public:
   ///     be accessed with the index lookup table. Wherever possible, data
   ///     should be accessed through this argument, rather than through
   ///     @p my_fields
-  /// @param[in] grain_temperatures individual grain species temperatures. This
-  ///     is only used in certain configurations (i.e. when we aren't using the
-  ///     tdust argument)
   /// @param[in] logTlininterp_buf Specifies precomputed arrays of values (for
   ///    each location in the index range) that are used to linearly interpolate
   ///    tables with respect to logT (the natural log of the gas temperature).
@@ -107,12 +155,11 @@ public:
   ///     temporary grain species properties (only used in certain
   ///     configurations)
   void lookup_dust_rxn_rates1d(
-      IndexRange idx_range, const double* tdust, const double* dust2gas,
+      IndexRange idx_range, View<const double**> tdust, const double* dust2gas,
       double dom, const gr_mask_type* itmask_metal,
       chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
       grackle_field_data* my_fields,
       SpeciesMultiView<const gr_float> sp_densities,
-      GrainSpeciesCollection grain_temperatures,
       LnTLinInterpBuf logTlininterp_buf, FullRxnRateBuf rxn_rate_buf,
       InternalDustPropBuf internal_dust_prop_scratch_buf) const;
 
@@ -175,8 +222,11 @@ public:
   /// @param[out] dust2gas Holds the computed dust-to-gas ratio at each
   ///     location in the index range. In other words, this holds the dust mass
   ///     per unit gas mass (only used in certain configuration)
-  /// @param[out] tdust, grain_temperatures dust temperatures may be written
-  ///     to one of these variables, based on configuration
+  /// @param[out] tdust 2D view to hold the computed dust temperatures. In a
+  ///     configuration where no dust temperatures are computed (i.e. the
+  ///     @ref n_dust_temp() method returns `0`), this should be an empty view.
+  ///     Otherwise, the value of `tdust.extent(0)` should match the value be
+  ///     the value returned by @ref n_dust_temp()
   /// @param[in] tgas 1d array of gas temperature
   /// @param[in] rhoH 1D array of Hydrogen mass densities for the @p idx_range
   /// @param[in] nelec_times_mH 1D array holding the number density of electrons
@@ -202,8 +252,7 @@ public:
   ///     natural log of @p tgas.
   void calc_Tdust_and_chem_contrib(
       double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
-      double* dust2gas, double* tdust,
-      GrainSpeciesCollection grain_temperatures, const double* tgas,
+      double* dust2gas, View<double**> tdust, const double* tgas,
       const double* rhoH, const double* nelec_times_mH,
       const double* metallicity, const gr_mask_type* itmask,
       const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
