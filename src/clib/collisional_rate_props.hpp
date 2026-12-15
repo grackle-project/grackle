@@ -14,6 +14,7 @@
 #define COLLISIONAL_RATE_PROPS_HPP
 
 #include "grackle.h"
+#include "support/config.hpp"
 
 // this function pointer type is defined inside an extern "C" block because all
 // described functions have C linkage
@@ -26,7 +27,7 @@ typedef double (*rate_function)(double T, double k_unit,
 
 }  // extern "C"
 
-namespace grackle::impl {
+namespace GRIMPL_NAMESPACE_DECL {
 
 /// holds properties about a collisional rate.
 ///
@@ -70,6 +71,6 @@ typedef void visit_kcol_prop_callback(struct KColProp rate_prop, void* ctx);
 int visit_rate_props(const chemistry_data* my_chemistry,
                      visit_kcol_prop_callback* cb, void* ctx);
 
-}  // namespace grackle::impl
+}  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif /* COLLISIONAL_RATE_PROPS_HPP */
+#endif  // COLLISIONAL_RATE_PROPS_HPP
