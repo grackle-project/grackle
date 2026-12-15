@@ -348,7 +348,7 @@ int init_kcol_rate_tables(
   using GRIMPL_NS::KColProp;
   using GRIMPL_NS::visit_rate_props;
 
-  // count up the number of rates & allocate used_kcol_rate_indices
+  // count up the number of rates used by the current implementation
   unsigned int n_kcol_rate_indices = 0;
   visit_rate_props(
       my_chemistry, 
@@ -360,27 +360,47 @@ int init_kcol_rate_tables(
                                "with 0 \"ordinary\" collisional rxn rates");
   }
 
+  // NOLINTBEGIN(clang-analyzer-core.CallAndMessage)
+  // -> the linter doesn't understand that assigning the result of
+  //    GRIMPL_NS::new_CollisionalRxnRateCollection to `*tables` will initialize
+  //    each pointer inside of tables->data
+  // -> this seems to be a bug/limitation with the linter. It doesn't matter
+  //    if I convert new_CollisionalRxnRateCollection to an inline function AND
+  //    add an assertion that my_chemistry->NumberOfTemperatureBins > 0
+  // -> the only way to satisfy the linter is to either:
+  //    - store the output of GRIMPL_NS::new_CollisionalRxnRateCollection in
+  //      a stack variable, use a reference to the stack variable in callbacks
+  //      and then copy the stack variable into the tables pointer at the very
+  //      end of the function OR
+  //    - explicitly set each element of tables->data to a nullptr before the
+  //      assignment to *tables
+
   // allocate storage for kcol_rate_tables
   GRIMPL_NS::CollisionalRxnRateCollection* tables =
       new GRIMPL_NS::CollisionalRxnRateCollection;
 
   // allocate storage within kcol_rate_tables
+  // -> this sets `tables->data[i]` to a valid value for each valid index `i`
   *tables = GRIMPL_NS::new_CollisionalRxnRateCollection(
       my_chemistry->NumberOfTemperatureBins);
 
+  // allocate array that tracks the indices that are actually used
   int* used_kcol_rate_indices = new int[n_kcol_rate_indices];
-  int counter = 0;
-  auto callback = [&](const KColProp& rate_prop) {
-    init_preallocated_rate(
-        tables->data[rate_prop.kcol_lut_index],
-        rate_prop.fn_ptr,
-        (rate_prop.is_2body) ? kunit_2bdy : kunit_3bdy,
-        my_chemistry);
-    used_kcol_rate_indices[counter] = rate_prop.kcol_lut_index;
-    counter++;
-  };
+  {
+    int counter = 0;
+    auto callback = [&](const KColProp& rate_prop) {
+      init_preallocated_rate(
+          tables->data[rate_prop.kcol_lut_index],
+          rate_prop.fn_ptr,
+          (rate_prop.is_2body) ? kunit_2bdy : kunit_3bdy,
+          my_chemistry);
+      used_kcol_rate_indices[counter] = rate_prop.kcol_lut_index;
+      counter++;
+    };
 
-  visit_rate_props(my_chemistry, callback);
+    visit_rate_props(my_chemistry, callback);
+  }
+  // NOLINTEND(clang-analyzer-core.CallAndMessage)
 
   // wrap things up!
   opaque_storage->kcol_rate_tables = tables;
