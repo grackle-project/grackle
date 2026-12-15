@@ -443,7 +443,7 @@ grackle::impl::ratequery::Entry get_CollisionalRxn_Entry
 
   // this implementation leverages the following properties of the
   // CollisionalRxnLUT enum:
-  // - each entry of collisional_rxn_rate_members.def has a corresponding
+  // - each entry of collisional_rxn/rate_members.def has a corresponding
   //   enumeration-constant
   // - the very first enumeration constant has a value of 0 (since a value
   //   wasn't explicitly specified)
@@ -455,7 +455,7 @@ grackle::impl::ratequery::Entry get_CollisionalRxn_Entry
 #define TO_STR(s) #s
 #define ENTRY(NAME, DUMMY)                                                     \
   case CollisionalRxnLUT::NAME: { return new_Entry(data[i], TO_STR(NAME)); }
-#include "collisional_rxn_rate_members.def"
+#include "collisional_rxn/rate_members.def"
 
 #undef ENTRY
 #undef TO_STR
