@@ -1050,9 +1050,12 @@ int solve_rate_cool(
           for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
             if (energy_itmask[i] != MASK_FALSE) {
               if (flipped[i]) {
-                double e_temp;
-                e_temp = e(i,j,k);
-                e(i,j,k) = 0.5 * (e(i,j,k) + e_last[i]);
+                double e_temp = e(i,j,k);
+                // bisection
+                // e(i,j,k) = 0.5 * (e(i,j,k) + e_last[i]);
+                // secant
+                e(i,j,k) = e(i,j,k) - edot[i] * (e(i,j,k) - e_last[i]) /
+                  (edot[i] - edot_last[i]);
                 e_last[i] = e_temp;
               }
               else {
