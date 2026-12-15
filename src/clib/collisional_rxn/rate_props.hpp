@@ -38,7 +38,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// reactants, products, the reaction name)
 struct KColProp {
   /// string literal specifying the rate's name
-  const char* rate_name;
+  const char* name;
 
   /// holds the LUT (lookup table) index associated with the rate.
   ///
@@ -56,14 +56,31 @@ struct KColProp {
   const char* eqn_str;
 };
 
-/// invokes the callback for each rate relevant to the Chemical Network
-/// configuration specifier by @p my_chemistry
+/// invokes the callback for each "standard" collisional rate relevant to that
+/// may be relevant to the chemical network specified by
+/// @p primordial_chemistry and @p metal_chemistry
 ///
-/// @param[in] my_chemistry Specifies grackle's configuration
-/// @param[in] cb The callback function called on every @ref KColProp instance
+/// @param primordial_chemistry the configuration parameter specified by
+///     @ref my_chemistry::primordial_chemisry
+/// @param metal_chemistry the configuration parameter specified by
+///     @ref my_chemistry::metal_chemistry
+/// @param cb The callback function called on every @ref KColProp instance
+///
+/// Why doesn't this function directly use my_chemistry?
+/// ----------------------------------------------------
+/// The answer is: to simplify testing.
+///
+/// In the event that new parameters are added to @ref chemistry_data that
+/// should be considered here, we should probably bundle the relevant
+/// parameters together in a local struct. At face value, it may seem simpler
+/// pass @ref chemistry_data into this function... But keep in mind that any
+/// test that calls this function should really call all of the interface
+/// functions for initializing @ref chemistry_data, which will internally call
+/// this function. Thus, it's impossible to test this function in isolation
 template <typename Fn>
-constexpr int visit_rate_props(const chemistry_data* my_chemistry, Fn cb) {
-  if (my_chemistry->primordial_chemistry > 0) {
+constexpr int visit_rate_props(int primordial_chemistry, int metal_chemistry,
+                               Fn cb) {
+  if (primordial_chemistry > 0) {
     cb(KColProp{"k1", CollisionalRxnLUT::k1, &k1_rate, true,
                 "HI + e -> HII + 2e"});
     cb(KColProp{"k2", CollisionalRxnLUT::k2, &k2_rate, true,
@@ -84,7 +101,7 @@ constexpr int visit_rate_props(const chemistry_data* my_chemistry, Fn cb) {
                 "HI + HeI -> HII + HeI + e"});
   }
 
-  if (my_chemistry->primordial_chemistry > 1) {
+  if (primordial_chemistry > 1) {
     cb(KColProp{"k7", CollisionalRxnLUT::k7, &k7_rate, true,
                 "HI + e -> HM + photon"});
     cb(KColProp{"k8", CollisionalRxnLUT::k8, &k8_rate, true,
@@ -131,7 +148,7 @@ constexpr int visit_rate_props(const chemistry_data* my_chemistry, Fn cb) {
     // todo: cleanup handling of k20, k21, & k23 (they're never used)
   }
 
-  if (my_chemistry->primordial_chemistry > 2) {  // Deuterium Rates
+  if (primordial_chemistry > 2) {  // Deuterium Rates
     cb(KColProp{"k50", CollisionalRxnLUT::k50, &k50_rate, true,
                 "HII + DI -> HI + DII"});
     cb(KColProp{"k51", CollisionalRxnLUT::k51, &k51_rate, true,
@@ -148,7 +165,7 @@ constexpr int visit_rate_props(const chemistry_data* my_chemistry, Fn cb) {
                 "DI + HM -> HDI + e"});
   }
 
-  if (my_chemistry->primordial_chemistry > 3) {
+  if (primordial_chemistry > 3) {
     cb(KColProp{"k125", CollisionalRxnLUT::k125, &k125_rate_, true,
                 "HDII +  HI   ->  HII  +  HDI"});
     cb(KColProp{"k129", CollisionalRxnLUT::k129, &k129_rate_, true,
@@ -184,7 +201,7 @@ constexpr int visit_rate_props(const chemistry_data* my_chemistry, Fn cb) {
                 "HeHII  +  e    ->  HeI    +  HI"});
   }
 
-  if (my_chemistry->metal_chemistry == 1) {
+  if (metal_chemistry == 1) {
     // TODO: at the time of writing, there is an implicit assumption that
     //       primordial_chemistry must be 4. If that continues to be a
     //       requirement, we should make sure it is clearly enforced!

@@ -356,7 +356,7 @@ GRIMPL_NS::Expected<void, GRIMPL_NS::Error> init_kcol_rate_tables(
   // count up the number of rates used by the current implementation
   unsigned int n_kcol_rate_indices = 0;
   visit_rate_props(
-      my_chemistry, 
+      my_chemistry->primordial_chemistry, my_chemistry->metal_chemistry,
       [&](const KColProp& rate_prop) { n_kcol_rate_indices++; });
 
   // perform 2 sanity checks:
@@ -397,7 +397,7 @@ GRIMPL_NS::Expected<void, GRIMPL_NS::Error> init_kcol_rate_tables(
   int* used_kcol_rate_indices = new int[n_kcol_rate_indices];
   {
     int counter = 0;
-    auto callback = [&](const KColProp& rate_prop) {
+    auto callback = [&](const KColProp& rate_prop) -> void {
       init_preallocated_rate(
           tables->data[rate_prop.kcol_lut_index],
           rate_prop.fn_ptr,
@@ -407,7 +407,8 @@ GRIMPL_NS::Expected<void, GRIMPL_NS::Error> init_kcol_rate_tables(
       counter++;
     };
 
-    visit_rate_props(my_chemistry, callback);
+    visit_rate_props(my_chemistry->primordial_chemistry,
+                     my_chemistry->metal_chemistry, callback);
   }
   // NOLINTEND(clang-analyzer-core.CallAndMessage)
 
