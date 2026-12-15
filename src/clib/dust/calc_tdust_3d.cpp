@@ -30,6 +30,7 @@
 #include "mask.hpp"
 #include "scale_fields.hpp"
 #include "support/View.hpp"
+#include "support/status_reporting.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
@@ -53,6 +54,11 @@ void calc_tdust_3d(
   const IndexHelper idx_helper = build_index_helper_(my_fields);
 
   const bool single_species_dust_model = my_chemistry->dust_chemistry == 1;
+
+  const int n_dust_temps = my_rates->opaque_storage->dust_solver.n_dust_temps();
+  if (n_dust_temps < 1) {
+    GR_INTERNAL_ERROR("PROGRAMMING ERROR: this shouldn't be reachable!");
+  }
 
   OMP_PRAGMA("omp parallel")
   {
@@ -89,7 +95,6 @@ void calc_tdust_3d(
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
     std::vector<double> dust2gas(my_fields->grid_dimension[0]);
     std::vector<double> tgas(my_fields->grid_dimension[0]);
-    std::vector<double> tdust(my_fields->grid_dimension[0]);
     std::vector<double> nh(my_fields->grid_dimension[0]);
     std::vector<double> gasgr(my_fields->grid_dimension[0]);
     std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
@@ -97,11 +102,13 @@ void calc_tdust_3d(
     std::vector<gr_mask_type> itmask(my_fields->grid_dimension[0]);
     std::vector<gr_mask_type> itmask_metal(my_fields->grid_dimension[0]);
 
+    // allocate the buffer that holds the computed dust temperatures
+    std::vector<double> tdust_(n_dust_temps * my_fields->grid_dimension[0]);
+    View<double**> tdust(tdust_.data(), n_dust_temps,
+                         my_fields->grid_dimension[0]);
+
     LnTLinInterpBuf logTlininterp_buf =
       new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
-
-    GrainSpeciesCollection grain_temperatures =
-      new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
 
     InternalDustPropBuf internal_dust_prop_buf =
       new_InternalDustPropBuf(
@@ -250,38 +257,37 @@ void calc_tdust_3d(
 
       // Compute dust temperature(s) in the index-range
       calc_all_tdust_gasgr_1d(
-        trad, tgas.data(), tdust.data(), metallicity.data(),
-        dust2gas.data(), nh.data(), gasgr_tdust.data(), itmask_metal.data(),
-        internalu.coolunit, gasgr.data(), myisrf.data(), kappa_tot.data(),
-        my_chemistry, my_rates, my_fields, idx_range, grain_temperatures,
-        gas_grainsp_heatrate, logTlininterp_buf, internal_dust_prop_buf,
-        grain_kappa);
+          trad, tgas.data(), tdust, metallicity.data(), dust2gas.data(),
+          nh.data(), gasgr_tdust.data(), itmask_metal.data(),
+          internalu.coolunit, gasgr.data(), myisrf.data(), kappa_tot.data(),
+          my_chemistry, my_rates, idx_range, gas_grainsp_heatrate,
+          logTlininterp_buf, internal_dust_prop_buf, grain_kappa);
 
       // Copy slice values back to grid
 
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         if (itmask_metal[i] != MASK_FALSE) {
           if (single_species_dust_model)  {
-            dust_temp(i,j,k) = tdust[i];
+            dust_temp(i,j,k) = tdust(0,i);
           } else {
             if (my_chemistry->dust_species > 0)  {
-              MgSiO3_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::MgSiO3_dust][i];
-              AC_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::AC_dust][i];
+              MgSiO3_temp(i,j,k) = tdust(DustSpLUT::MgSiO3_dust, i);
+              AC_temp(i,j,k) = tdust(DustSpLUT::AC_dust, i);
             }
             if (my_chemistry->dust_species > 1)  {
-              SiM_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::SiM_dust][i];
-              FeM_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::FeM_dust][i];
-              Mg2SiO4_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::Mg2SiO4_dust][i];
-              Fe3O4_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::Fe3O4_dust][i];
-              SiO2D_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::SiO2_dust][i];
-              MgO_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::MgO_dust][i];
-              FeS_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::FeS_dust][i];
-              Al2O3_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::Al2O3_dust][i];
+              SiM_temp(i,j,k) = tdust(DustSpLUT::SiM_dust, i);
+              FeM_temp(i,j,k) = tdust(DustSpLUT::FeM_dust, i);
+              Mg2SiO4_temp(i,j,k) = tdust(DustSpLUT::Mg2SiO4_dust, i);
+              Fe3O4_temp(i,j,k) = tdust(DustSpLUT::Fe3O4_dust, i);
+              SiO2D_temp(i,j,k) = tdust(DustSpLUT::SiO2_dust, i);
+              MgO_temp(i,j,k) = tdust(DustSpLUT::MgO_dust, i);
+              FeS_temp(i,j,k) = tdust(DustSpLUT::FeS_dust, i);
+              Al2O3_temp(i,j,k) = tdust(DustSpLUT::Al2O3_dust, i);
             }
             if (my_chemistry->dust_species > 2)  {
-              reforg_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::ref_org_dust][i];
-              volorg_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::vol_org_dust][i];
-              H2Oice_temp(i,j,k) = grain_temperatures.data[OnlyGrainSpLUT::H2O_ice_dust][i];
+              reforg_temp(i,j,k) = tdust(DustSpLUT::ref_org_dust, i);
+              volorg_temp(i,j,k) = tdust(DustSpLUT::vol_org_dust, i);
+              H2Oice_temp(i,j,k) = tdust(DustSpLUT::H2O_ice_dust, i);
             }
           }
         }
@@ -298,7 +304,6 @@ void calc_tdust_3d(
     }
 
     drop_LnTLinInterpBuf(&logTlininterp_buf);
-    drop_GrainSpeciesCollection(&grain_temperatures);
     drop_InternalDustPropBuf(&internal_dust_prop_buf);
     drop_GrainSpeciesCollection(&grain_kappa);
     drop_GrainSpeciesCollection(&gas_grainsp_heatrate);
