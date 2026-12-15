@@ -44,39 +44,18 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
 
   const PartMap<SpKind>& sp_kind_map = my_rates->opaque_storage->sp_kind_map;
 
-  int p_offset = sp_kind_map.part_bounds(SpKind::PRIMORDIAL).start;
-  GR_INTERNAL_REQUIRE(p_offset >= 0, "sanity check failed!");
+  int p_off = sp_kind_map.part_bounds(SpKind::PRIMORDIAL).start;
+  GR_INTERNAL_REQUIRE(p_off >= 0, "sanity check failed!");
 
-  FortranView<gr_float***> de(
-      my_fields->e_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HI(
-      my_fields->HI_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HII(
-      my_fields->HII_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HeI(
-      my_fields->HeI_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HeII(
-      my_fields->HeII_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HeIII(
-      my_fields->HeIII_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  const gr_float* de = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::e);
+  const gr_float* HI = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HI);
+  const gr_float* HII = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HII);
+  const gr_float* HeI = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HeI);
+  const gr_float* HeII = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HeII);
+  const gr_float* HeIII = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HeIII);
   FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HM(
-      my_fields->HM_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> H2I(
-      my_fields->H2I_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-  FortranView<gr_float***> H2II(
-      my_fields->H2II_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
   FortranView<gr_float***> metal(
       my_fields->metal_density, my_fields->grid_dimension[0],
       my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
@@ -96,203 +75,109 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
       if (itmask[i] != MASK_FALSE) {
         // Compute the electron density rate-of-change
 
-        dedot[i] =
-            +kcol_buf[CollisionalRxnLUT::k1][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k3][i] *
-                HeI(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. +
-            kcol_buf[CollisionalRxnLUT::k5][i] *
-                HeII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. -
-            kcol_buf[CollisionalRxnLUT::k2][i] *
-                HII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k4][i] *
-                HeII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. -
-            kcol_buf[CollisionalRxnLUT::k6][i] *
-                HeIII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. +
-            kcol_buf[CollisionalRxnLUT::k57][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k58][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HeI(i, idx_range.j, idx_range.k) / 4. +
-            (kph_buf[PhotoRxnLUT::k24][i] * HI(i, idx_range.j, idx_range.k) +
-             kph_buf[PhotoRxnLUT::k25][i] * HeII(i, idx_range.j, idx_range.k) /
-                 4. +
-             kph_buf[PhotoRxnLUT::k26][i] * HeI(i, idx_range.j, idx_range.k) /
-                 4.);
+        dedot[i] = +kcol_buf[CollisionalRxnLUT::k1][i] * HI[i] * de[i] +
+                   kcol_buf[CollisionalRxnLUT::k3][i] * HeI[i] * de[i] / 4. +
+                   kcol_buf[CollisionalRxnLUT::k5][i] * HeII[i] * de[i] / 4. -
+                   kcol_buf[CollisionalRxnLUT::k2][i] * HII[i] * de[i] -
+                   kcol_buf[CollisionalRxnLUT::k4][i] * HeII[i] * de[i] / 4. -
+                   kcol_buf[CollisionalRxnLUT::k6][i] * HeIII[i] * de[i] / 4. +
+                   kcol_buf[CollisionalRxnLUT::k57][i] * HI[i] * HI[i] +
+                   kcol_buf[CollisionalRxnLUT::k58][i] * HI[i] * HeI[i] / 4. +
+                   (kph_buf[PhotoRxnLUT::k24][i] * HI[i] +
+                    kph_buf[PhotoRxnLUT::k25][i] * HeII[i] / 4. +
+                    kph_buf[PhotoRxnLUT::k26][i] * HeI[i] / 4.);
 
         // Compute the HI density rate-of-change
 
-        HIdot[i] =
-            -kcol_buf[CollisionalRxnLUT::k1][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k2][i] *
-                HII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k57][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k58][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HeI(i, idx_range.j, idx_range.k) / 4. -
-            kph_buf[PhotoRxnLUT::k24][i] * HI(i, idx_range.j, idx_range.k);
+        HIdot[i] = -kcol_buf[CollisionalRxnLUT::k1][i] * HI[i] * de[i] +
+                   kcol_buf[CollisionalRxnLUT::k2][i] * HII[i] * de[i] -
+                   kcol_buf[CollisionalRxnLUT::k57][i] * HI[i] * HI[i] -
+                   kcol_buf[CollisionalRxnLUT::k58][i] * HI[i] * HeI[i] / 4. -
+                   kph_buf[PhotoRxnLUT::k24][i] * HI[i];
       }
     }
   } else {
     // Include molecular hydrogen rates for HIdot
 
+    const gr_float* HM = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HM);
+    const gr_float* H2I = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::H2I);
+    const gr_float* H2II = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::H2II);
+
     for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
       if (itmask[i] != MASK_FALSE) {
         HIdot[i] =
-            -kcol_buf[CollisionalRxnLUT::k1][i] *
-                de(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k7][i] *
-                de(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k8][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k9][i] *
-                HII(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k10][i] *
-                H2II(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) / 2. -
-            2. * kcol_buf[CollisionalRxnLUT::k22][i] *
-                std::pow(HI(i, idx_range.j, idx_range.k), 2) *
-                HI(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k2][i] *
-                HII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) +
-            2. * kcol_buf[CollisionalRxnLUT::k13][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                H2I(i, idx_range.j, idx_range.k) / 2. +
-            kcol_buf[CollisionalRxnLUT::k11][i] *
-                HII(i, idx_range.j, idx_range.k) *
-                H2I(i, idx_range.j, idx_range.k) / 2. +
-            2. * kcol_buf[CollisionalRxnLUT::k12][i] *
-                de(i, idx_range.j, idx_range.k) *
-                H2I(i, idx_range.j, idx_range.k) / 2. +
-            kcol_buf[CollisionalRxnLUT::k14][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k15][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) +
-            2. * kcol_buf[CollisionalRxnLUT::k16][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                HII(i, idx_range.j, idx_range.k) +
-            2. * kcol_buf[CollisionalRxnLUT::k18][i] *
-                H2II(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 2. +
-            kcol_buf[CollisionalRxnLUT::k19][i] *
-                H2II(i, idx_range.j, idx_range.k) *
-                HM(i, idx_range.j, idx_range.k) / 2. -
-            kcol_buf[CollisionalRxnLUT::k57][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k58][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HeI(i, idx_range.j, idx_range.k) / 4. -
-            kph_buf[PhotoRxnLUT::k24][i] * HI(i, idx_range.j, idx_range.k) +
-            2.0 * kph_buf[PhotoRxnLUT::k31][i] *
-                H2I(i, idx_range.j, idx_range.k) / 2.0;
+            -kcol_buf[CollisionalRxnLUT::k1][i] * de[i] * HI[i] -
+            kcol_buf[CollisionalRxnLUT::k7][i] * de[i] * HI[i] -
+            kcol_buf[CollisionalRxnLUT::k8][i] * HM[i] * HI[i] -
+            kcol_buf[CollisionalRxnLUT::k9][i] * HII[i] * HI[i] -
+            kcol_buf[CollisionalRxnLUT::k10][i] * H2II[i] * HI[i] / 2. -
+            2. * kcol_buf[CollisionalRxnLUT::k22][i] * std::pow(HI[i], 2) *
+                HI[i] +
+            kcol_buf[CollisionalRxnLUT::k2][i] * HII[i] * de[i] +
+            2. * kcol_buf[CollisionalRxnLUT::k13][i] * HI[i] * H2I[i] / 2. +
+            kcol_buf[CollisionalRxnLUT::k11][i] * HII[i] * H2I[i] / 2. +
+            2. * kcol_buf[CollisionalRxnLUT::k12][i] * de[i] * H2I[i] / 2. +
+            kcol_buf[CollisionalRxnLUT::k14][i] * HM[i] * de[i] +
+            kcol_buf[CollisionalRxnLUT::k15][i] * HM[i] * HI[i] +
+            2. * kcol_buf[CollisionalRxnLUT::k16][i] * HM[i] * HII[i] +
+            2. * kcol_buf[CollisionalRxnLUT::k18][i] * H2II[i] * de[i] / 2. +
+            kcol_buf[CollisionalRxnLUT::k19][i] * H2II[i] * HM[i] / 2. -
+            kcol_buf[CollisionalRxnLUT::k57][i] * HI[i] * HI[i] -
+            kcol_buf[CollisionalRxnLUT::k58][i] * HI[i] * HeI[i] / 4. -
+            kph_buf[PhotoRxnLUT::k24][i] * HI[i] +
+            2.0 * kph_buf[PhotoRxnLUT::k31][i] * H2I[i] / 2.0;
 
         // Add H2 formation on dust grains
 
         if (anydust != MASK_FALSE) {
           if (metal(i, idx_range.j, idx_range.k) >
               1.e-9 * d(i, idx_range.j, idx_range.k)) {
-            HIdot[i] = HIdot[i] - 2. * h2dust[i] * rhoH[i] *
-                                      HI(i, idx_range.j, idx_range.k);
+            HIdot[i] = HIdot[i] - 2. * h2dust[i] * rhoH[i] * HI[i];
           }
         }
 
         // Compute the electron density rate-of-change
 
-        dedot[i] =
-            +kcol_buf[CollisionalRxnLUT::k1][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k3][i] *
-                HeI(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. +
-            kcol_buf[CollisionalRxnLUT::k5][i] *
-                HeII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. +
-            kcol_buf[CollisionalRxnLUT::k8][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k15][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k17][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                HII(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k14][i] *
-                HM(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k2][i] *
-                HII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k4][i] *
-                HeII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. -
-            kcol_buf[CollisionalRxnLUT::k6][i] *
-                HeIII(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 4. -
-            kcol_buf[CollisionalRxnLUT::k7][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) -
-            kcol_buf[CollisionalRxnLUT::k18][i] *
-                H2II(i, idx_range.j, idx_range.k) *
-                de(i, idx_range.j, idx_range.k) / 2. +
-            kcol_buf[CollisionalRxnLUT::k57][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HI(i, idx_range.j, idx_range.k) +
-            kcol_buf[CollisionalRxnLUT::k58][i] *
-                HI(i, idx_range.j, idx_range.k) *
-                HeI(i, idx_range.j, idx_range.k) / 4. +
-            (kph_buf[PhotoRxnLUT::k24][i] * HI(i, idx_range.j, idx_range.k) +
-             kph_buf[PhotoRxnLUT::k25][i] * HeII(i, idx_range.j, idx_range.k) /
-                 4. +
-             kph_buf[PhotoRxnLUT::k26][i] * HeI(i, idx_range.j, idx_range.k) /
-                 4.);
+        dedot[i] = +kcol_buf[CollisionalRxnLUT::k1][i] * HI[i] * de[i] +
+                   kcol_buf[CollisionalRxnLUT::k3][i] * HeI[i] * de[i] / 4. +
+                   kcol_buf[CollisionalRxnLUT::k5][i] * HeII[i] * de[i] / 4. +
+                   kcol_buf[CollisionalRxnLUT::k8][i] * HM[i] * HI[i] +
+                   kcol_buf[CollisionalRxnLUT::k15][i] * HM[i] * HI[i] +
+                   kcol_buf[CollisionalRxnLUT::k17][i] * HM[i] * HII[i] +
+                   kcol_buf[CollisionalRxnLUT::k14][i] * HM[i] * de[i] -
+                   kcol_buf[CollisionalRxnLUT::k2][i] * HII[i] * de[i] -
+                   kcol_buf[CollisionalRxnLUT::k4][i] * HeII[i] * de[i] / 4. -
+                   kcol_buf[CollisionalRxnLUT::k6][i] * HeIII[i] * de[i] / 4. -
+                   kcol_buf[CollisionalRxnLUT::k7][i] * HI[i] * de[i] -
+                   kcol_buf[CollisionalRxnLUT::k18][i] * H2II[i] * de[i] / 2. +
+                   kcol_buf[CollisionalRxnLUT::k57][i] * HI[i] * HI[i] +
+                   kcol_buf[CollisionalRxnLUT::k58][i] * HI[i] * HeI[i] / 4. +
+                   (kph_buf[PhotoRxnLUT::k24][i] * HI[i] +
+                    kph_buf[PhotoRxnLUT::k25][i] * HeII[i] / 4. +
+                    kph_buf[PhotoRxnLUT::k26][i] * HeI[i] / 4.);
 
         // H2 formation heating
 
         // Equation 23 from Omukai (2000)
-        h2heatfac[i] =
-            std::pow((1. + (chemheatrates_buf.n_cr_n[i] /
-                            (dom * (HI(i, idx_range.j, idx_range.k) *
-                                        chemheatrates_buf.n_cr_d1[i] +
-                                    H2I(i, idx_range.j, idx_range.k) * 0.5 *
-                                        chemheatrates_buf.n_cr_d2[i])))),
-                     (-1.));
+        h2heatfac[i] = std::pow(
+            (1. + (chemheatrates_buf.n_cr_n[i] /
+                   (dom * (HI[i] * chemheatrates_buf.n_cr_d1[i] +
+                           H2I[i] * 0.5 * chemheatrates_buf.n_cr_d2[i])))),
+            (-1.));
 
         // We only want to apply this if the formation dominates, but we
         // need to apply it outside the delta calculation.
 
         // formation channels: H- + H (k8, 3.53 eV), H2+ + H (k10, 1.83 eV),
         // 3-body (k22, 4.48 eV); collisional dissociation (k13, -4.48 eV)
-        H2delta[i] = HI(i, idx_range.j, idx_range.k) *
-                     ((3.53 * kcol_buf[CollisionalRxnLUT::k8][i] *
-                           HM(i, idx_range.j, idx_range.k) +
-                       1.83 * kcol_buf[CollisionalRxnLUT::k10][i] *
-                           H2II(i, idx_range.j, idx_range.k) / 2. +
-                       4.48 * kcol_buf[CollisionalRxnLUT::k22][i] *
-                           std::pow(HI(i, idx_range.j, idx_range.k), 2.)) *
-                          h2heatfac[i] -
-                      4.48 * kcol_buf[CollisionalRxnLUT::k13][i] *
-                          H2I(i, idx_range.j, idx_range.k) / 2.);
+        H2delta[i] =
+            HI[i] *
+            ((3.53 * kcol_buf[CollisionalRxnLUT::k8][i] * HM[i] +
+              1.83 * kcol_buf[CollisionalRxnLUT::k10][i] * H2II[i] / 2. +
+              4.48 * kcol_buf[CollisionalRxnLUT::k22][i] *
+                  std::pow(HI[i], 2.)) *
+                 h2heatfac[i] -
+             4.48 * kcol_buf[CollisionalRxnLUT::k13][i] * H2I[i] / 2.);
         // ! corrected by GC 202002
 
         // !          if(H2delta(i).gt.0._DKIND) then
@@ -302,9 +187,8 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
         if (anydust != MASK_FALSE) {
           if (metal(i, idx_range.j, idx_range.k) >
               1.e-9 * d(i, idx_range.j, idx_range.k)) {
-            H2delta[i] = H2delta[i] + h2dust[i] *
-                                          HI(i, idx_range.j, idx_range.k) *
-                                          rhoH[i] * (0.2 + 4.2 * h2heatfac[i]);
+            H2delta[i] = H2delta[i] + h2dust[i] * HI[i] * rhoH[i] *
+                                          (0.2 + 4.2 * h2heatfac[i]);
           }
         }
 
@@ -325,7 +209,7 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
 
   // Add contribution from HDI photo-dissociation
   if (my_chemistry->primordial_chemistry > 2) {
-    const gr_float* HDI = sp_dens.contig1d_ptr(p_offset + PrimordialSpLUT::HDI);
+    const gr_float* HDI = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HDI);
 
     for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
       if (itmask[i] != MASK_FALSE) {
