@@ -14,7 +14,6 @@
 // rate_timestep_g function from FORTRAN to C++
 
 #include <cstdio>
-#include <vector>
 
 #include "grackle.h"
 #include "fortran_func_decls.h"
@@ -36,8 +35,6 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const SpeciesMultiView<const gr_float>& sp_dens,
                      IndexRange idx_range, ChemHeatingRates chemheatrates_buf,
                      FullRxnRateBuf rxn_rate_buf) {
-  // Density fields
-
   if (my_chemistry->primordial_chemistry == 0) {
     return;
   }
@@ -65,13 +62,8 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
   const double* const* kcol_buf = FullRxnRateBuf_kcol_bufs(&rxn_rate_buf);
   const double* const* kph_buf = FullRxnRateBuf_kph_bufs(&rxn_rate_buf);
 
-  int i;
-  double atten;
-  std::vector<double> h2heatfac(my_fields->grid_dimension[0]);
-  std::vector<double> H2delta(my_fields->grid_dimension[0]);
-
   if (my_chemistry->primordial_chemistry == 1) {
-    for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         // Compute the electron density rate-of-change
 
@@ -103,7 +95,7 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
     const gr_float* H2I = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::H2I);
     const gr_float* H2II = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::H2II);
 
-    for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         HIdot[i] =
             -kcol_buf[CollisionalRxnLUT::k1][i] * de[i] * HI[i] -
@@ -159,7 +151,7 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
         // H2 formation heating
 
         // Equation 23 from Omukai (2000)
-        h2heatfac[i] = std::pow(
+        double h2heatfac = std::pow(
             (1. + (chemheatrates_buf.n_cr_n[i] /
                    (dom * (HI[i] * chemheatrates_buf.n_cr_d1[i] +
                            H2I[i] * 0.5 * chemheatrates_buf.n_cr_d2[i])))),
@@ -170,25 +162,25 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
 
         // formation channels: H- + H (k8, 3.53 eV), H2+ + H (k10, 1.83 eV),
         // 3-body (k22, 4.48 eV); collisional dissociation (k13, -4.48 eV)
-        H2delta[i] =
+        double H2delta =
             HI[i] *
             ((3.53 * kcol_buf[CollisionalRxnLUT::k8][i] * HM[i] +
               1.83 * kcol_buf[CollisionalRxnLUT::k10][i] * H2II[i] / 2. +
               4.48 * kcol_buf[CollisionalRxnLUT::k22][i] *
                   std::pow(HI[i], 2.)) *
-                 h2heatfac[i] -
+                 h2heatfac -
              4.48 * kcol_buf[CollisionalRxnLUT::k13][i] * H2I[i] / 2.);
-        // ! corrected by GC 202002
 
-        // !          if(H2delta(i).gt.0._DKIND) then
-        // !            H2delta(i) = H2delta(i) * h2heatfac(i)
+        // ! corrected by GC 202002
+        // !          if(H2delta.gt.0._DKIND) then
+        // !            H2delta = H2delta * h2heatfac
         // !          endif
 
         if (anydust != MASK_FALSE) {
           if (metal(i, idx_range.j, idx_range.k) >
               1.e-9 * d(i, idx_range.j, idx_range.k)) {
-            H2delta[i] = H2delta[i] + h2dust[i] * HI[i] * rhoH[i] *
-                                          (0.2 + 4.2 * h2heatfac[i]);
+            H2delta =
+                H2delta + h2dust[i] * HI[i] * rhoH[i] * (0.2 + 4.2 * h2heatfac);
           }
         }
 
@@ -198,8 +190,8 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
         //        tau = (H2dmag/1e-5_DKIND)**-1.0_DKIND
         //        tau = max(tau, 1.e-5_DKIND)
         //        atten = min((1.-exp(-tau))/tau,1._DKIND)
-        atten = 1.;
-        edot[i] = edot[i] + chunit * H2delta[i] * atten;
+        double atten = 1.;
+        edot[i] = edot[i] + chunit * H2delta * atten;
         //      &       + H2I(i,j,k)*( k21(i) * HI(i,j,k)**2.0_DKIND
         //      &                    - k23(i) * H2I(i,j,k))
         // H * (k22 * H^2 - k13 * H_2) + H_2 * (k21 * H^2 - k23 * H_2) */
@@ -211,7 +203,7 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
   if (my_chemistry->primordial_chemistry > 2) {
     const gr_float* HDI = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HDI);
 
-    for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         HIdot[i] += kph_buf[PhotoRxnLUT::k31][i] * HDI[i] / 3.0;
       }
@@ -228,7 +220,7 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
     const gr_float* OHI = sp_dens.contig1d_ptr(m_offset + MetalSpLUT::OHI);
     const gr_float* H2OI = sp_dens.contig1d_ptr(m_offset + MetalSpLUT::H2OI);
 
-    for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         dedot[i] = dedot[i] + kph_buf[PhotoRxnLUT::kphCI][i] * CI[i] / 12.0 +
                    kph_buf[PhotoRxnLUT::kphOI][i] * OI[i] / 16.0;
