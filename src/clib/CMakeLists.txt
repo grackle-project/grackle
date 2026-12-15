@@ -105,7 +105,7 @@ add_library(Grackle_Grackle
   cool/cool1d_multi.cpp cool/cool1d_multi.hpp
   cool/primordial_opac_table.cpp cool/primordial_opac_table.hpp
   cool/TabMDSpCooler.cpp cool/TabMDSpCooler.hpp
-  collisional_rate_props.cpp collisional_rate_props.hpp
+  collisional_rate_props.hpp
   collisional_rxn/internal_rates.hpp
   dust/calc_all_tdust_gasgr_1d.cpp dust/calc_all_tdust_gasgr_1d.hpp
   dust/calc_tdust_1d.hpp
