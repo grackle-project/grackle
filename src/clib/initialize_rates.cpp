@@ -57,6 +57,7 @@
 #include "opaque_storage.hpp" // gr_opaque_storage
 #include "phys_constants.hpp"
 #include "support/config.hpp"
+#include "support/expected.hpp"
 #include "support/status_reporting.hpp"
 
 // this function pointer type is defined inside an extern "C" block because all
@@ -340,24 +341,32 @@ int setup_h2dust_grain_rates(chemistry_data* my_chemistry,
 
 
 /// allocate and initialize the table of standard collisional rates that is
-/// stored within 
-int init_kcol_rate_tables(
+/// stored within @ref gr_opaque_storage::kcol_rate_tables
+GRIMPL_NS::Expected<void, GRIMPL_NS::Error> init_kcol_rate_tables(
   gr_opaque_storage* opaque_storage, chemistry_data* my_chemistry,
   double kunit_2bdy, double kunit_3bdy
 ) {
+  // todo: stick this whole function inside of internal namespace so we can
+  //       remove the next 4 lines
   using GRIMPL_NS::KColProp;
   using GRIMPL_NS::visit_rate_props;
+  using GRIMPL_NS::Expected;
+  using GRIMPL_NS::Error;
 
   // count up the number of rates used by the current implementation
   unsigned int n_kcol_rate_indices = 0;
   visit_rate_props(
       my_chemistry, 
       [&](const KColProp& rate_prop) { n_kcol_rate_indices++; });
+
+  // perform 2 sanity checks:
   if (n_kcol_rate_indices > (unsigned int)CollisionalRxnLUT::NUM_ENTRIES) {
-    GRIMPL_ERROR("something went very wrong when counting up rates");
+    return GRIMPL_NS::Unexpected(Error::msg_literal(
+        "something went very wrong when counting up rates"));
   } else if (n_kcol_rate_indices == 0) {
-    return GrPrintAndReturnErr("this logic shouldn't be executed in a config "
-                               "with 0 \"ordinary\" collisional rxn rates");
+    return GRIMPL_NS::Unexpected(Error::msg_literal(
+        "this logic shouldn't be executed in a config "
+        "with 0 \"ordinary\" collisional rxn rates"));
   }
 
   // NOLINTBEGIN(clang-analyzer-core.CallAndMessage)
@@ -406,7 +415,7 @@ int init_kcol_rate_tables(
   opaque_storage->kcol_rate_tables = tables;
   opaque_storage->used_kcol_rate_indices = used_kcol_rate_indices;
   opaque_storage->n_kcol_rate_indices = (int)n_kcol_rate_indices;
-  return GR_SUCCESS;
+  return GRIMPL_NS::Expected<void, GRIMPL_NS::Error>{};  // <- success
 }
 
 
@@ -639,10 +648,12 @@ int initialize_rates(
     if (my_chemistry->primordial_chemistry > 0){
 
       // handle all "standard" collisional rates
-      if (init_kcol_rate_tables(
-            my_rates->opaque_storage, my_chemistry, kUnit, kUnit_3Bdy
-          ) != GR_SUCCESS) {
-        fprintf(stderr, "Error in init_kcol_rate_tables.\n");
+      Expected<void, Error> kcol_tabs_rslt = init_kcol_rate_tables(
+          my_rates->opaque_storage, my_chemistry, kUnit, kUnit_3Bdy);
+      if (!kcol_tabs_rslt.has_value()) {
+        kcol_tabs_rslt.error()
+                      .context_literal("Error in init_kcol_rate_tables.")
+                      .write(stderr);
         return GR_FAIL;
       }
 
