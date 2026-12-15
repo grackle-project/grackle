@@ -338,21 +338,7 @@ int setup_h2dust_grain_rates(chemistry_data* my_chemistry,
   return GR_SUCCESS;
 }
 
-// Down below we define functionality to initialize the table of ordinary
-// collisional rates. If we more fully embraced C++ (and used templates rather
-// than C-style function pointers), this could all be a lot more concise.
-
-/// this is a callback function that simply counts up the number of rates that
-/// will be used from a grackle::impl::CollisionalRxnRateCollection instance
-/// during a given calculation
-///
-/// @param ctx A pointer to an unsigned int
-void tables_counter_callback(grackle::impl::KColProp /* ignored */, void* ctx) {
-  *((unsigned int*)ctx) = 1u + *((unsigned int*)ctx);
-}
-
-
-/// tracks state between calls to @ref table_init_callback
+/// a temporary callback function (this will probably become a lambda function)
 struct TablesInitCallbackCtx{
   GRIMPL_NS::CollisionalRxnRateCollection* tables;
   int* used_kcol_rate_indices;
@@ -373,23 +359,15 @@ struct TablesInitCallbackCtx{
   }
 };
 
-/// this function is repeatedly called once for each rate table that will be
-/// held by a grackle::impl::CollisionalRxnRateCollection instance
-///
-/// @param rate_prop Specifies information about the current rate
-/// @param ctx A pointer to an instance of @ref TablesInitCallbackCtx
-void tables_init_callback(struct grackle::impl::KColProp rate_prop,
-                          void* ctx) {
-  TablesInitCallbackCtx& my_ctx = *((TablesInitCallbackCtx*)ctx);
-  my_ctx(rate_prop);
-}
-
 /// allocate and initialize the table of standard collisional rates that is
 /// stored within 
 int init_kcol_rate_tables(
   gr_opaque_storage* opaque_storage, chemistry_data* my_chemistry,
   double kunit_2bdy, double kunit_3bdy
 ) {
+  using GRIMPL_NS::KColProp;
+  using GRIMPL_NS::visit_rate_props;
+
   // allocate storage for kcol_rate_tables
   grackle::impl::CollisionalRxnRateCollection* tables =
     new grackle::impl::CollisionalRxnRateCollection;
@@ -400,8 +378,9 @@ int init_kcol_rate_tables(
 
   // count up the number of rates & allocate used_kcol_rate_indices
   unsigned int n_kcol_rate_indices = 0;
-  grackle::impl::visit_rate_props(my_chemistry, &tables_counter_callback,
-                                  (void*)(&n_kcol_rate_indices));
+  visit_rate_props(
+      my_chemistry, 
+      [&](const KColProp& rate_prop) { n_kcol_rate_indices++; });
   if (n_kcol_rate_indices > (unsigned int)CollisionalRxnLUT::NUM_ENTRIES) {
     GRIMPL_ERROR("something went very wrong when counting up rates");
   } else if (n_kcol_rate_indices == 0) {
@@ -412,11 +391,10 @@ int init_kcol_rate_tables(
   int* used_kcol_rate_indices = new int[n_kcol_rate_indices];
 
   // now its time to initialize the storage
-  TablesInitCallbackCtx ctx{
+  TablesInitCallbackCtx callback{
     tables, used_kcol_rate_indices, my_chemistry, kunit_2bdy, kunit_3bdy, 0
   };
-  grackle::impl::visit_rate_props(my_chemistry, &tables_init_callback,
-                                  (void*)(&ctx));
+  visit_rate_props(my_chemistry, callback);
 
   // wrap things up!
   opaque_storage->kcol_rate_tables = tables;
