@@ -101,12 +101,12 @@ add_library(Grackle_Grackle
   chem_model/rxn_eqn_props.cpp chem_model/rxn_eqn_props.hpp
   chem_model/species_builder.cpp chem_model/species_builder.hpp
   chem_model/species.cpp chem_model/species.hpp
+  collisional_rxn/internal_rates.hpp
+  collisional_rxn/rate_props.hpp
   cool/cie_thin_cooling_rate_tables.hpp
   cool/cool1d_multi.cpp cool/cool1d_multi.hpp
   cool/primordial_opac_table.cpp cool/primordial_opac_table.hpp
   cool/TabMDSpCooler.cpp cool/TabMDSpCooler.hpp
-  collisional_rate_props.hpp
-  collisional_rxn/internal_rates.hpp
   dust/calc_all_tdust_gasgr_1d.cpp dust/calc_all_tdust_gasgr_1d.hpp
   dust/calc_tdust_1d.hpp
   dust/calc_tdust_3d.cpp dust/calc_tdust_3d.hpp

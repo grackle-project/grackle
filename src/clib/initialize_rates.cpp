@@ -46,7 +46,7 @@
 #include "grackle.h"
 #include "grackle_macros.h"
 #include "grackle_rate_functions.h"
-#include "collisional_rate_props.hpp"  // init_extra_collisional_rates
+#include "collisional_rxn/rate_props.hpp"
 #include "cool/primordial_opac_table.hpp"
 #include "cool/TabMDSpCooler.hpp"
 #include "inject_model/load_data.hpp"  // load_inject_path_data
