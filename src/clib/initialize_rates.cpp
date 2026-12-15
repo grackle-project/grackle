@@ -338,26 +338,6 @@ int setup_h2dust_grain_rates(chemistry_data* my_chemistry,
   return GR_SUCCESS;
 }
 
-/// a temporary callback function (this will probably become a lambda function)
-struct TablesInitCallbackCtx{
-  GRIMPL_NS::CollisionalRxnRateCollection* tables;
-  int* used_kcol_rate_indices;
-  chemistry_data* my_chemistry;
-  double kunit_2bdy;
-  double kunit_3bdy;
-  unsigned int counter;
-
-  /// initialize the relevant table
-  void operator()(const GRIMPL_NS::KColProp& rate_prop) {
-    init_preallocated_rate(
-        tables->data[rate_prop.kcol_lut_index],
-        rate_prop.fn_ptr,
-        (rate_prop.is_2body) ? kunit_2bdy : kunit_3bdy,
-        my_chemistry);
-    used_kcol_rate_indices[counter] = rate_prop.kcol_lut_index;
-    counter++;
-  }
-};
 
 /// allocate and initialize the table of standard collisional rates that is
 /// stored within 
@@ -368,14 +348,6 @@ int init_kcol_rate_tables(
   using GRIMPL_NS::KColProp;
   using GRIMPL_NS::visit_rate_props;
 
-  // allocate storage for kcol_rate_tables
-  grackle::impl::CollisionalRxnRateCollection* tables =
-    new grackle::impl::CollisionalRxnRateCollection;
-
-  // allocate storage within kcol_rate_tables
-  *tables = grackle::impl::new_CollisionalRxnRateCollection(
-    my_chemistry->NumberOfTemperatureBins);
-
   // count up the number of rates & allocate used_kcol_rate_indices
   unsigned int n_kcol_rate_indices = 0;
   visit_rate_props(
@@ -384,16 +356,30 @@ int init_kcol_rate_tables(
   if (n_kcol_rate_indices > (unsigned int)CollisionalRxnLUT::NUM_ENTRIES) {
     GRIMPL_ERROR("something went very wrong when counting up rates");
   } else if (n_kcol_rate_indices == 0) {
-    delete tables;
     return GrPrintAndReturnErr("this logic shouldn't be executed in a config "
                                "with 0 \"ordinary\" collisional rxn rates");
   }
-  int* used_kcol_rate_indices = new int[n_kcol_rate_indices];
 
-  // now its time to initialize the storage
-  TablesInitCallbackCtx callback{
-    tables, used_kcol_rate_indices, my_chemistry, kunit_2bdy, kunit_3bdy, 0
+  // allocate storage for kcol_rate_tables
+  GRIMPL_NS::CollisionalRxnRateCollection* tables =
+      new GRIMPL_NS::CollisionalRxnRateCollection;
+
+  // allocate storage within kcol_rate_tables
+  *tables = GRIMPL_NS::new_CollisionalRxnRateCollection(
+      my_chemistry->NumberOfTemperatureBins);
+
+  int* used_kcol_rate_indices = new int[n_kcol_rate_indices];
+  int counter = 0;
+  auto callback = [&](const KColProp& rate_prop) {
+    init_preallocated_rate(
+        tables->data[rate_prop.kcol_lut_index],
+        rate_prop.fn_ptr,
+        (rate_prop.is_2body) ? kunit_2bdy : kunit_3bdy,
+        my_chemistry);
+    used_kcol_rate_indices[counter] = rate_prop.kcol_lut_index;
+    counter++;
   };
+
   visit_rate_props(my_chemistry, callback);
 
   // wrap things up!
