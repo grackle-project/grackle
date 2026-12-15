@@ -8,8 +8,8 @@
 /// @file
 /// Defines collision reaction rate functions that are only used internally
 ///
-/// See collisional_rxn_rate_members.def for listings of all collisional
-/// reaction rates and their associated formula
+/// See @ref rate_props.hpp for listings of all collisional reaction rates and
+/// their associated formula
 ///
 //===----------------------------------------------------------------------===//
 

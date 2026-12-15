@@ -453,7 +453,7 @@ grackle::impl::ratequery::Entry get_CollisionalRxn_Entry
   //   constants (excluding CollisionalRxnLUT::NUM_ENTRIES) in the enum
   switch (i) {
 #define TO_STR(s) #s
-#define ENTRY(NAME, DUMMY)                                                     \
+#define ENTRY(NAME)                                                         \
   case CollisionalRxnLUT::NAME: { return new_Entry(data[i], TO_STR(NAME)); }
 #include "collisional_rxn/rate_members.def"
 
