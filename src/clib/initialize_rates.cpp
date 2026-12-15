@@ -354,12 +354,23 @@ void tables_counter_callback(grackle::impl::KColProp /* ignored */, void* ctx) {
 
 /// tracks state between calls to @ref table_init_callback
 struct TablesInitCallbackCtx{
-  grackle::impl::CollisionalRxnRateCollection* tables;
+  GRIMPL_NS::CollisionalRxnRateCollection* tables;
   int* used_kcol_rate_indices;
   chemistry_data* my_chemistry;
   double kunit_2bdy;
   double kunit_3bdy;
   unsigned int counter;
+
+  /// initialize the relevant table
+  void operator()(const GRIMPL_NS::KColProp& rate_prop) {
+    init_preallocated_rate(
+        tables->data[rate_prop.kcol_lut_index],
+        rate_prop.fn_ptr,
+        (rate_prop.is_2body) ? kunit_2bdy : kunit_3bdy,
+        my_chemistry);
+    used_kcol_rate_indices[counter] = rate_prop.kcol_lut_index;
+    counter++;
+  }
 };
 
 /// this function is repeatedly called once for each rate table that will be
@@ -370,14 +381,7 @@ struct TablesInitCallbackCtx{
 void tables_init_callback(struct grackle::impl::KColProp rate_prop,
                           void* ctx) {
   TablesInitCallbackCtx& my_ctx = *((TablesInitCallbackCtx*)ctx);
-  init_preallocated_rate(
-    my_ctx.tables->data[rate_prop.kcol_lut_index],
-    rate_prop.fn_ptr,
-    (rate_prop.is_2body) ? my_ctx.kunit_2bdy : my_ctx.kunit_3bdy,
-    my_ctx.my_chemistry
-  );
-  my_ctx.used_kcol_rate_indices[my_ctx.counter] = rate_prop.kcol_lut_index;
-  my_ctx.counter++;
+  my_ctx(rate_prop);
 }
 
 /// allocate and initialize the table of standard collisional rates that is
