@@ -67,6 +67,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 static void enforce_max_heatcool_subcycle_dt_(
   double* dtit, GRIMPL_NS::IndexRange idx_range, double dt, const double* ttot,
   const gr_mask_type* itmask, const double* tgas, double* edot, double* edot_frac,
+  int* flipped,
   const chemistry_data* my_chemistry, const grackle_field_data* my_fields
 ) {
 
@@ -102,10 +103,16 @@ static void enforce_max_heatcool_subcycle_dt_(
       // enforce the floor
       if (std::fabs(edot[i]) < tiny8) { edot[i] = tiny8; }
 
-      // Compute timestep for 10% change
-      dtit[i] = grackle::impl::fmin(
+      if (flipped[i]) {
+        dtit[i] = std::min(dt - ttot[i], dtit[i]);
+      }
+      else {
+
+        // Compute timestep for 10% change
+        dtit[i] = grackle::impl::fmin(
         (double)(std::fabs(edot_frac[i] * energy / edot[i])), dt - ttot[i], dtit[i]
-      );
+        );
+      }
 
       if (dtit[i] != dtit[i]) {
         OMP_PRAGMA_CRITICAL
@@ -771,8 +778,10 @@ int solve_rate_cool(
     std::vector<double> nelec_times_mH(my_fields->grid_dimension[0]);
     std::vector<double> edot(my_fields->grid_dimension[0]);
     std::vector<double> edot_last(my_fields->grid_dimension[0]);
+    std::vector<double> e_last(my_fields->grid_dimension[0]);
     std::vector<double> edot_frac(my_fields->grid_dimension[0]);
     std::vector<int> flips(my_fields->grid_dimension[0]);
+    std::vector<int> flipped(my_fields->grid_dimension[0]);
 
     // allocate (if applicable) for the 2D view for holding each relevant dust
     // temperature
@@ -873,6 +882,7 @@ int solve_rate_cool(
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           if (itmask[i] != MASK_FALSE)  {
             dtit[i] = huge8;
+            flipped[i] = false;
           }
         }
 
@@ -902,13 +912,6 @@ int solve_rate_cool(
           for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
             if (itmask[i] != MASK_FALSE)  {
               edot_last[i] = edot[i];
-            }
-          }
-        }
-        else {
-          for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-            if (itmask[i] != MASK_FALSE)  {
-              edot_last[i] = (itmask[i] == MASK_FALSE) * tiny_fortran_val;
             }
           }
         }
@@ -1014,10 +1017,20 @@ int solve_rate_cool(
 
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           if (itmask[i] != MASK_FALSE) {
-            if (std::signbit(edot[i]) != std::signbit(edot_last[i])) {
-              flips[i] ++;
-              edot_frac[i] /= 2.0;
-              edot[i] /= std::pow(2., flips[i]);
+            fprintf(stderr, "%d: %g %g %g %g\n", iter, e(i,j,k), e_last[i], edot[i], edot_last[i]);
+          }
+        }
+
+
+        if (iter > 1) {
+          for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+            if (itmask[i] != MASK_FALSE) {
+              if (std::signbit(edot[i]) != std::signbit(edot_last[i])) {
+                flipped[i] = true;
+                flips[i] ++;
+                // edot_frac[i] = std::max(edot_frac[i] / 1.1, 0.0001);
+                // edot[i] /= std::pow(1.1, flips[i]);
+              }
             }
           }
         }
@@ -1028,7 +1041,7 @@ int solve_rate_cool(
         // -> zones that will use Newton-Raphson scheme are ignored
         enforce_max_heatcool_subcycle_dt_(
           dtit.data(), idx_range, dt, ttot.data(), energy_itmask, tgas.data(),
-          edot.data(), edot_frac.data(), my_chemistry, my_fields
+          edot.data(), edot_frac.data(), flipped.data(), my_chemistry, my_fields
         );
 
         // Update total and gas energy
@@ -1036,7 +1049,16 @@ int solve_rate_cool(
         if (my_chemistry->with_radiative_cooling == 1)  {
           for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
             if (energy_itmask[i] != MASK_FALSE) {
-              e(i,j,k) = e(i,j,k) + (gr_float)(edot[i]/d(i,j,k)*dtit[i]);
+              if (flipped[i]) {
+                double e_temp;
+                e_temp = e(i,j,k);
+                e(i,j,k) = 0.5 * (e(i,j,k) + e_last[i]);
+                e_last[i] = e_temp;
+              }
+              else {
+                e_last[i] = e(i,j,k);
+                e(i,j,k) = e(i,j,k) + (gr_float)(edot[i]/d(i,j,k)*dtit[i]);
+              }
             }
           }
         }
