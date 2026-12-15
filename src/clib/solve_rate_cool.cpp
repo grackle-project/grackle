@@ -66,8 +66,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[in] my_fields specifies the field data
 static void enforce_max_heatcool_subcycle_dt_(
   double* dtit, GRIMPL_NS::IndexRange idx_range, double dt, const double* ttot,
-  const gr_mask_type* itmask, const double* tgas, double* edot, double* edot_frac,
-  int* flipped,
+  const gr_mask_type* itmask, const double* tgas, double* edot, int* flipped,
   const chemistry_data* my_chemistry, const grackle_field_data* my_fields
 ) {
 
@@ -103,14 +102,10 @@ static void enforce_max_heatcool_subcycle_dt_(
       // enforce the floor
       if (std::fabs(edot[i]) < tiny8) { edot[i] = tiny8; }
 
-      if (flipped[i]) {
-        dtit[i] = std::min(dt - ttot[i], dtit[i]);
-      }
-      else {
-
+      if (my_chemistry->oscillation_correction != 4 | flipped[i] < 1) {
         // Compute timestep for 10% change
         dtit[i] = grackle::impl::fmin(
-        (double)(std::fabs(edot_frac[i] * energy / edot[i])), dt - ttot[i], dtit[i]
+        (double)(std::fabs(0.1 * energy / edot[i])), dt - ttot[i], dtit[i]
         );
       }
 
@@ -777,9 +772,9 @@ int solve_rate_cool(
     // of the e_density field
     std::vector<double> nelec_times_mH(my_fields->grid_dimension[0]);
     std::vector<double> edot(my_fields->grid_dimension[0]);
+    // oscillation correction variables
     std::vector<double> edot_last(my_fields->grid_dimension[0]);
     std::vector<double> e_last(my_fields->grid_dimension[0]);
-    std::vector<double> edot_frac(my_fields->grid_dimension[0]);
     std::vector<int> flips(my_fields->grid_dimension[0]);
     std::vector<int> flipped(my_fields->grid_dimension[0]);
 
@@ -861,7 +856,6 @@ int solve_rate_cool(
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         ttot[i] = 0.;
         flips[i] = 0;
-        edot_frac[i] = 0.1;
       }
 
       // A useful slice variable since we do this a lot
@@ -882,7 +876,7 @@ int solve_rate_cool(
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           if (itmask[i] != MASK_FALSE)  {
             dtit[i] = huge8;
-            flipped[i] = false;
+            flipped[i] = 0;
           }
         }
 
@@ -1015,21 +1009,22 @@ int solve_rate_cool(
           (my_chemistry->primordial_chemistry == 0)
           ? itmask.data() : spsolvbuf.itmask_gs;
 
-        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-          if (itmask[i] != MASK_FALSE) {
-            fprintf(stderr, "%d: %g %g %g %g\n", iter, e(i,j,k), e_last[i], edot[i], edot_last[i]);
-          }
-        }
-
-
-        if (iter > 1) {
+        // Enable oscillation correction.
+        // Check for a change in the sign of edot as a means of detecting
+        // an oscillation about an equilibrium temperature.
+        if ((my_chemistry->oscillation_correction > 0) & (iter > 1)) {
           for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
             if (itmask[i] != MASK_FALSE) {
               if (std::signbit(edot[i]) != std::signbit(edot_last[i])) {
-                flipped[i] = true;
+                // a sign flip has just occurred
+                flipped[i] = 1;
+                // running count of the number of sign flips.
                 flips[i] ++;
-                // edot_frac[i] = std::max(edot_frac[i] / 1.1, 0.0001);
-                // edot[i] /= std::pow(1.1, flips[i]);
+
+                // oscillation correction method 1: damp edot by 10% for each flip
+                if (my_chemistry->oscillation_correction == 1) {
+                  edot[i] /= std::pow(1.1, flips[i]);
+                }
               }
             }
           }
@@ -1041,7 +1036,7 @@ int solve_rate_cool(
         // -> zones that will use Newton-Raphson scheme are ignored
         enforce_max_heatcool_subcycle_dt_(
           dtit.data(), idx_range, dt, ttot.data(), energy_itmask, tgas.data(),
-          edot.data(), edot_frac.data(), flipped.data(), my_chemistry, my_fields
+          edot.data(), flipped.data(), my_chemistry, my_fields
         );
 
         // Update total and gas energy
@@ -1049,15 +1044,24 @@ int solve_rate_cool(
         if (my_chemistry->with_radiative_cooling == 1)  {
           for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
             if (energy_itmask[i] != MASK_FALSE) {
-              if (flipped[i]) {
+
+              // Secant method oscillation correction
+              // Essentially, perform a Secant root-finding method
+              // for edot(e).
+              // Either do this only if we have just flipped (method 2)
+              // or do this if we have sign flipped at least once (method 3)
+              if ((my_chemistry->oscillation_correction == 2 & flipped[i] > 0)
+                  ||
+                  ((my_chemistry->oscillation_correction == 3 ||
+                    my_chemistry->oscillation_correction == 4) & flips[i] > 0)) {
+
                 double e_temp = e(i,j,k);
-                // bisection
-                // e(i,j,k) = 0.5 * (e(i,j,k) + e_last[i]);
-                // secant
                 e(i,j,k) = e(i,j,k) - edot[i] * (e(i,j,k) - e_last[i]) /
                   (edot[i] - edot_last[i]);
                 e_last[i] = e_temp;
               }
+
+              // Traditional forward Euler update.
               else {
                 e_last[i] = e(i,j,k);
                 e(i,j,k) = e(i,j,k) + (gr_float)(edot[i]/d(i,j,k)*dtit[i]);
