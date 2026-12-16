@@ -59,9 +59,13 @@ extern "C" int gr_initialize_field_data(grackle_field_data *my_fields)
   // to hold datafields, to have values of NULL
 
   // part 1: modify species-field members that grackle can evolve
-  #define ENTRY(SPECIES_NAME, DUMMY_ARG1, DUMMY_ARG2) \
-      my_fields->SPECIES_NAME ## _density = nullptr;
+
+  #define ENTRY_SINGLE(SP_NAME) my_fields->SP_NAME ## _density = nullptr;
+  #define ENTRY_AGGREGATED(NAME) /* ... */
+  #define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
   #include "field_data_evolved_species.def"
+  #undef ENTRY_SINGLE
+  #undef ENTRY_AGGREGATED
   #undef ENTRY
 
   // part 2: modify all other field members
@@ -71,6 +75,7 @@ extern "C" int gr_initialize_field_data(grackle_field_data *my_fields)
 
   // Part 3: modify aggregated field slots
   std::pair<gr_float**, int> pairs[] = {
+    {my_fields->dyn_dustsp_density, GRIMPL_MAX_DYN_DUSTSP},
     {my_fields->inject_pathway_metal_density, GRIMPL_MAX_INJ_PATHWAYS},
     {my_fields->radiative_rxn_rates, GRIMPL_MAX_EXT_RAD_RXN_RATES}
   };

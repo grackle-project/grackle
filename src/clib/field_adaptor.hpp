@@ -57,10 +57,14 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
   dest->MEMBER_NAME =                                                          \
       (src->MEMBER_NAME == NULL) ? NULL : src->MEMBER_NAME + offset;
 
-// part 1: handle species-field members that grackle can evolve
-#define ENTRY(SPECIES_NAME, DUMMY_ARG1, DUMMY_ARG2)                            \
-  GRIMPL_OFFSET_PTR_CPY(SPECIES_NAME##_density)
+  // part 1: handle species-field members that grackle can evolve
+
+#define ENTRY_SINGLE(SP_NAME) GRIMPL_OFFSET_PTR_CPY(SP_NAME##_density)
+#define ENTRY_AGGREGATED(NAME) /* ... */
+#define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
 #include "field_data_evolved_species.def"
+#undef ENTRY_SINGLE
+#undef ENTRY_AGGREGATED
 #undef ENTRY
 
 // part 2: modify all other field members
@@ -70,6 +74,8 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
 
   // Part 3: modify aggregated field slots
   std::tuple<gr_float* const*, gr_float**, int> packs[] = {
+      {src->dyn_dustsp_density, dest->dyn_dustsp_density,
+       GRIMPL_MAX_DYN_DUSTSP},
       {src->inject_pathway_metal_density, dest->inject_pathway_metal_density,
        GRIMPL_MAX_INJ_PATHWAYS},
       {src->radiative_rxn_rates, dest->radiative_rxn_rates,
@@ -104,11 +110,27 @@ inline void copy_contigSpTable_fieldmember_ptrs_(grackle_field_data* my_fields,
   GRIMPL_REQUIRE(nelem_per_species > 0,
                  "The number of elements per species must exceed 0");
 
-#define ENTRY(SPECIES_NAME, DUMMY_ARG1, DUMMY_ARG2)                            \
-  my_fields->SPECIES_NAME##_density =                                          \
-      (&species_table[nelem_per_species * SpLUT::SPECIES_NAME]);
+#define ENTRY_SINGLE(SP_NAME)                                                  \
+  my_fields->SP_NAME##_density =                                               \
+      (&species_table[nelem_per_species * SpLUT::SP_NAME]);
+#define ENTRY_AGGREGATED(NAME) /* ... */
+#define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
 #include "field_data_evolved_species.def"
+#undef ENTRY_SINGLE
+#undef ENTRY_AGGREGATED
 #undef ENTRY
+
+  // todo: revisit this logic (I it simplifies if the function is passed
+  //       sp_kind_map as an argument)
+  static_assert(DustSpLUT::NUM_ENTRIES <= GRIMPL_MAX_DYN_DUSTSP);
+  constexpr int metal_offset = PrimordialSpLUT::NUM_ENTRIES;
+  constexpr int dust_offset = metal_offset + MetalSpLUT::NUM_ENTRIES;
+  static_assert(SpLUT::AC_dust == (dust_offset + DustSpLUT::AC_dust),
+                "sanity-check failed!");
+  for (int id = 0; id < DustSpLUT::NUM_ENTRIES; id++) {
+    my_fields->dyn_dustsp_density[id] =
+        &species_table[nelem_per_species * (dust_offset + id)];
+  }
 }
 
 /// @brief Acts as 2D view of all dynamically evolved species data.
@@ -192,10 +214,25 @@ public:
     // the following call does nothing if the size doesn't change
     sp_arr_of_ptrs_.resize(MAX_EVOLVED_SPECIES_FIELDS);
 
-#define ENTRY(SPECIES_NAME, DUMMY_ARG1, DUMMY_ARG2)                            \
-  sp_arr_of_ptrs_[SpLUT::SPECIES_NAME] = field_data->SPECIES_NAME##_density;
+#define ENTRY_SINGLE(SP_NAME)                                                  \
+  sp_arr_of_ptrs_[SpLUT::SP_NAME] = field_data->SP_NAME##_density;
+#define ENTRY_AGGREGATED(NAME) /* ... */
+#define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
 #include "field_data_evolved_species.def"
+#undef ENTRY_SINGLE
+#undef ENTRY_AGGREGATED
 #undef ENTRY
+
+    // todo: revisit this logic (I think it simplifies if we track sp_kind_map
+    //       as an attribute)
+    static_assert(DustSpLUT::NUM_ENTRIES <= GRIMPL_MAX_DYN_DUSTSP);
+    constexpr int metal_offset = PrimordialSpLUT::NUM_ENTRIES;
+    constexpr int dust_offset = metal_offset + MetalSpLUT::NUM_ENTRIES;
+    static_assert(SpLUT::AC_dust == (dust_offset + DustSpLUT::AC_dust),
+                  "sanity-check failed!");
+    for (int id = 0; id < DustSpLUT::NUM_ENTRIES; id++) {
+      sp_arr_of_ptrs_[dust_offset + id] = field_data->dyn_dustsp_density[id];
+    }
   }
 
   /// @brief Construct a new instance
