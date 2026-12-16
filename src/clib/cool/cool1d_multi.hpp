@@ -16,13 +16,14 @@
 #ifndef COOL_COOL1D_MULTI_HPP
 #define COOL_COOL1D_MULTI_HPP
 
-#include "grackle.h"                 // gr_float
-#include "field_adaptor.hpp"         // SpeciesMultiView
-#include "fortran_func_decls.h"      // gr_mask_int
-#include "internal_units.hpp"        // InternalGrUnits
-#include "internal_types.hpp"        // GrainSpeciesCollection
-#include "lnT_prep.hpp"              // LnTLinInterpBuf
-#include "support/index_helper.hpp"  // IndexRange
+#include "grackle.h"                         // gr_float
+#include "field_adaptor.hpp"                 // SpeciesMultiView
+#include "fortran_func_decls.h"              // gr_mask_int
+#include "internal_units.hpp"                // InternalGrUnits
+#include "internal_types.hpp"                // GrainSpeciesCollection
+#include "lnT_prep.hpp"                      // LnTLinInterpBuf
+#include "radiative/photo_rate_storage.hpp"  // PhotoRateStorage
+#include "support/index_helper.hpp"          // IndexRange
 #include "support/config.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -82,10 +83,10 @@ void cool1d_multi(double* edot, double* alpha_continuum, const double* tgas,
                   chemistry_data_storage* my_rates,
                   grackle_field_data* my_fields,
                   SpeciesMultiView<const gr_float> sp_densities,
-                  photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
-                  IndexRange idx_range,
-                  grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-                  grackle::impl::CoolHeatScratchBuf coolingheating_buf);
+                  const PhotoRateStorage& my_uvb_rates,
+                  InternalGrUnits internalu, IndexRange idx_range,
+                  LnTLinInterpBuf logTlininterp_buf,
+                  CoolHeatScratchBuf coolingheating_buf);
 
 };  // namespace GRIMPL_NAMESPACE_DECL
 
