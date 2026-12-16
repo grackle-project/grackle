@@ -95,6 +95,7 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
     const gr_float* H2I = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::H2I);
     const gr_float* H2II = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::H2II);
 
+    // start calculating HIdot and edot
     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         HIdot[i] =
@@ -147,7 +148,12 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                    (kph_buf[PhotoRxnLUT::k24][i] * HI[i] +
                     kph_buf[PhotoRxnLUT::k25][i] * HeII[i] / 4. +
                     kph_buf[PhotoRxnLUT::k26][i] * HeI[i] / 4.);
+      }
+    }
 
+    // H2 formation heating contributions to edot
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+      if (itmask[i] != MASK_FALSE) {
         // H2 formation heating
 
         // Equation 23 from Omukai (2000)
