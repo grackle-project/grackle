@@ -29,10 +29,10 @@ namespace GRIMPL_NAMESPACE_DECL {
 
 void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const double* rhoH, const gr_mask_type* itmask,
-                     double* edot, const InternalGrUnits& internalu,
+                     const gr_mask_type* itmask_metal, double* edot,
+                     const InternalGrUnits& internalu,
                      const chemistry_data* my_chemistry,
                      const chemistry_data_storage* my_rates,
-                     const grackle_field_data* my_fields,
                      const SpeciesMultiView<const gr_float>& sp_dens,
                      const IndexRange& idx_range,
                      const LnTLinInterpBuf& logTlininterp_buf,
@@ -55,12 +55,6 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
   const gr_float* HeI = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HeI);
   const gr_float* HeII = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HeII);
   const gr_float* HeIII = sp_dens.contig1d_ptr(p_off + PrimordialSpLUT::HeIII);
-  FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
-                             my_fields->grid_dimension[1],
-                             my_fields->grid_dimension[2]);
-  FortranView<gr_float***> metal(
-      my_fields->metal_density, my_fields->grid_dimension[0],
-      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
 
   // locals
   const double* h2dust = FullRxnRateBuf_h2dust(&rxn_rate_buf);
@@ -127,11 +121,8 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
 
         // Add H2 formation on dust grains
 
-        if (anydust != MASK_FALSE) {
-          if (metal(i, idx_range.j, idx_range.k) >
-              1.e-9 * d(i, idx_range.j, idx_range.k)) {
-            HIdot[i] = HIdot[i] - 2. * h2dust[i] * rhoH[i] * HI[i];
-          }
+        if (anydust != MASK_FALSE && itmask[i] != MASK_FALSE) {
+          HIdot[i] = HIdot[i] - 2. * h2dust[i] * rhoH[i] * HI[i];
         }
 
         // Compute the electron density rate-of-change
@@ -189,12 +180,9 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
         // !            H2delta = H2delta * h2heatfac
         // !          endif
 
-        if (anydust != MASK_FALSE) {
-          if (metal(i, idx_range.j, idx_range.k) >
-              1.e-9 * d(i, idx_range.j, idx_range.k)) {
-            H2delta =
-                H2delta + h2dust[i] * HI[i] * rhoH[i] * (0.2 + 4.2 * h2heatfac);
-          }
+        if (anydust != MASK_FALSE && itmask[i] != MASK_FALSE) {
+          H2delta =
+              H2delta + h2dust[i] * HI[i] * rhoH[i] * (0.2 + 4.2 * h2heatfac);
         }
 
         //        H2dmag = abs(H2delta)/(

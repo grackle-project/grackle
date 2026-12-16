@@ -522,9 +522,10 @@ inline void derivatives(
     rate_timestep_g(
       &dummy_dedot, &dummy_HIdot,
       pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
-      pack.other_scratch_buf.itmask, pack.other_scratch_buf.edot,
+      pack.other_scratch_buf.itmask, &pack.local_itmask_metal,
+      pack.other_scratch_buf.edot,
       internalu, my_chemistry, my_rates,
-      &pack.fields, sp_densities,
+      sp_densities,
       pack.idx_range_1_element,
       pack.main_scratch_buf.logTlininterp_buf,
       pack.main_scratch_buf.rxn_rate_buf

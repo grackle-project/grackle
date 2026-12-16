@@ -34,19 +34,22 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// At the time of writing, this also updates edot with contributions from
 /// H2 formation heating (in the future, we should relocate this logic)
 ///
-/// @param[in] dedot Time derivatives of free electron mass density
-/// @param[in] HIdot Time derivatives of HI mass density
+/// @param[out] dedot Time derivatives of free electron mass density
+/// @param[out] HIdot Time derivatives of HI mass density
 /// @param[in] anydust Indicates whether we are modelling dust
 /// @param[in] rhoH Indicates the mass density of all Hydrogen
 /// @param[in] itmask Specifies the `idx_range`'s iteration-mask for this
 ///    calculation
+/// @param[in] itmask_metal Specifies the general metal-focused iteration-mask
+///     of the @p idx_range for this calculation. Essentially, it is used to
+///     skip metal-related calculations in zones that are extremely metal-poor
+///     (or even metal-free).
 /// @param[in,out] edot Specifies the time derivative of internal energy
 ///    density for each location in `idx_range`
 /// @param[in] internalu Specifies Grackle's internal unit-system
 /// @param[in] my_chemistry Holds a number of configuration parameters
 /// @param[in] my_rates Holds assorted rate data and other internal
 ///     configuration info.
-/// @param[in] my_fields Specifies the field data
 /// @param[in] sp_densities Specifies the densities of the various species
 ///     that Grackle evolves (if any) in a format that allows the values to be
 ///     accessed with the index lookup table. Wherever possible, data should be
@@ -63,10 +66,10 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// port
 void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const double* rhoH, const gr_mask_type* itmask,
-                     double* edot, const InternalGrUnits& internalu,
+                     const gr_mask_type* itmask_metal, double* edot,
+                     const InternalGrUnits& internalu,
                      const chemistry_data* my_chemistry,
                      const chemistry_data_storage* my_rates,
-                     const grackle_field_data* my_fields,
                      const SpeciesMultiView<const gr_float>& sp_densities,
                      const IndexRange& idx_range,
                      const LnTLinInterpBuf& logTlininterp_buf,
