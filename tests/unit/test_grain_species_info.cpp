@@ -60,7 +60,7 @@ std::vector<SpNameIndexPair> selected_sp_info_(UnaryPred p) {
   int count = 0;
 
 #define STRINGIFY_(NAME) #NAME
-#define ENTRY(NAME, DUMMY)                                                     \
+#define ENTRY(NAME, DUMMY_ARG1, DUMMY_ARG2)                                    \
   if (p(STRINGIFY_(NAME))) {                                                   \
     out.push_back(SpNameIndexPair{STRINGIFY_(NAME), count});                   \
   }                                                                            \

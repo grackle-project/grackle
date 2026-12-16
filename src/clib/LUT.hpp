@@ -77,7 +77,7 @@ struct SpLUT {
   // XMacros provided in grackle_field_data_fdatamembers.def (or we may need to
   // slightly revise the system?)
   enum {
-#define ENTRY(NAME, DUMMY_ARG) NAME,
+#define ENTRY(NAME, DUMMY_ARG1, DUMMY_ARG2) NAME,
 #include "field_data_evolved_species.def"
 #undef ENTRY
 
@@ -92,7 +92,7 @@ struct PrimordialSpLUT {
 #define ENUMERATOR_Primordial(NAME) NAME,
 #define ENUMERATOR_Metal(NAME) /* ... */
 #define ENUMERATOR_Dust(NAME)  /* ... */
-#define ENTRY(NAME, KIND) ENUMERATOR_##KIND(NAME)
+#define ENTRY(NAME, KIND, DUMMY_ARG) ENUMERATOR_##KIND(NAME)
 
 #include "field_data_evolved_species.def"
 
@@ -111,7 +111,7 @@ struct MetalSpLUT {
 #define ENUMERATOR_Primordial(NAME) /* ... */
 #define ENUMERATOR_Metal(NAME) NAME,
 #define ENUMERATOR_Dust(NAME) /* ... */
-#define ENTRY(NAME, KIND) ENUMERATOR_##KIND(NAME)
+#define ENTRY(NAME, KIND, DUMMY_ARG) ENUMERATOR_##KIND(NAME)
 
 #include "field_data_evolved_species.def"
 
@@ -130,7 +130,7 @@ struct DustSpLUT {
 #define ENUMERATOR_Primordial(NAME) /* ... */
 #define ENUMERATOR_Metal(NAME)      /* ... */
 #define ENUMERATOR_Dust(NAME) NAME,
-#define ENTRY(NAME, KIND) ENUMERATOR_##KIND(NAME)
+#define ENTRY(NAME, KIND, DUMMY_ARG) ENUMERATOR_##KIND(NAME)
 
 #include "field_data_evolved_species.def"
 
