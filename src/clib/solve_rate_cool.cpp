@@ -1023,7 +1023,8 @@ int solve_rate_cool(
 
                 // oscillation correction method 1: damp edot by 10% for each flip
                 if (my_chemistry->oscillation_correction == 1) {
-                  edot[i] /= std::pow(1.1, flips[i]);
+                  double edot_damp = edot[i] / std::pow(1.1, flips[i]);
+                  edot[i] = std::fabs(edot_damp) > tiny8 ? edot_damp : tiny8;
                 }
               }
             }
