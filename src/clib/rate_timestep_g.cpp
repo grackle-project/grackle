@@ -17,6 +17,7 @@
 
 #include "grackle.h"
 #include "fortran_func_decls.h"
+#include "internal_units.hpp"
 #include "opaque_storage.hpp"
 #include "support/index_helper.hpp"
 #include "LUT.hpp"
@@ -28,7 +29,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 
 void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const double* rhoH, const gr_mask_type* itmask,
-                     double* edot, double chunit, double dom,
+                     double* edot, const InternalGrUnits& internalu,
                      const chemistry_data* my_chemistry,
                      const chemistry_data_storage* my_rates,
                      const grackle_field_data* my_fields,
@@ -39,6 +40,9 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
   if (my_chemistry->primordial_chemistry == 0) {
     return;
   }
+
+  const double dom = internalu_calc_dom_(internalu);
+  const double chunit = internalu_get_chunit_(internalu);
 
   const PartMap<SpKind>& sp_kind_map = my_rates->opaque_storage->sp_kind_map;
 

@@ -525,7 +525,7 @@ inline void derivatives(
       pack.other_scratch_buf.dedot, pack.other_scratch_buf.HIdot,
       pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
       pack.other_scratch_buf.itmask, pack.other_scratch_buf.edot,
-      pack.fwd_args.chunit, pack.fwd_args.dom, my_chemistry, my_rates,
+      internalu, my_chemistry, my_rates,
       &pack.fields, sp_densities,
       pack.idx_range_1_element,
       pack.main_scratch_buf.logTlininterp_buf,

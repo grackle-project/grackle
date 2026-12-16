@@ -944,7 +944,7 @@ int solve_rate_cool(
           rate_timestep_g(
             spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
             rhoH.data(), itmask.data(), edot.data(),
-            chunit, dom, my_chemistry, my_rates, my_fields, sp_densities,
+            internalu, my_chemistry, my_rates, my_fields, sp_densities,
             idx_range, logTlininterp_buf, spsolvbuf.rxn_rate_buf
           );
 
