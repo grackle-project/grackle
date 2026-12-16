@@ -99,6 +99,13 @@ cdef extern from "grackle.h":
       double a_units
       double a_value
 
+    # these constants are implementation details (the name may change over time)
+    cdef enum GRIMPL_MAX_LENS:
+      GRIMPL_MAX_DYN_METALSP
+      GRIMPL_MAX_DYN_DUSTSP
+      GRIMPL_MAX_INJ_PATHWAYS
+      GRIMPL_MAX_EXT_RAD_RXN_RATES
+
     ctypedef struct c_field_data "grackle_field_data":
       int grid_rank;
       int *grid_dimension;
@@ -128,42 +135,16 @@ cdef extern from "grackle.h":
       gr_float *HDII_density;
       gr_float *HeHII_density;
 
-      # the array-length should be kept synchronized with the value of the
-      # GRIMPL_MAX_DYN_METALSP macro
-      # -> cython prevents us from directly using GRIMPL_MAX_DYN_DUSTSP
-      # -> unfortunately cython doesn't complain if the values differ
-      # -> I suspect the specified length may not actually matter, but that
-      #    is NOT confirmed by the documentation
-      gr_float *dyn_metalsp_density[23];
-
-      # the array-length should be kept synchronized with the value of the
-      # GRIMPL_MAX_DYN_DUSTSP macro
-      # -> cython prevents us from directly using GRIMPL_MAX_DYN_DUSTSP
-      # -> unfortunately cython doesn't complain if the values differ
-      # -> I suspect the specified length may not actually matter, but that
-      #    is NOT confirmed by the documentation
-      gr_float *dyn_dustsp_density[13];
-
-      # the array-length should be kept synchronized with the value of the
-      # GRIMPL_MAX_INJ_PATHWAYS macro
-      # -> cython prevents us from directly using GRIMPL_MAX_INJ_PATHWAYS
-      # -> unfortunately cython doesn't complain if the values differ
-      # -> I suspect the specified length may not actually matter, but that
-      #    is NOT confirmed by the documentation
-      gr_float *inject_pathway_metal_density[12];
+      gr_float *dyn_metalsp_density[GRIMPL_MAX_DYN_METALSP];
+      gr_float *dyn_dustsp_density[GRIMPL_MAX_DYN_DUSTSP];
+      gr_float *inject_pathway_metal_density[GRIMPL_MAX_INJ_PATHWAYS];
 
       gr_float *volumetric_heating_rate;
       gr_float *specific_heating_rate;
       gr_float *temperature_floor;
       gr_float *RT_heating_rate;
 
-      # the array-length should be kept synchronized with the value of the
-      # GRIMPL_MAX_EXT_RAD_RXN_RATES macro
-      # -> cython prevents us from directly using GRIMPL_MAX_EXT_RAD_RXN_RATES
-      # -> unfortunately cython doesn't complain if the values differ
-      # -> I suspect the specified length may not actually matter, but that
-      #    is NOT confirmed by the documentation
-      gr_float *radiative_rxn_rates[13];
+      gr_float *radiative_rxn_rates[GRIMPL_MAX_EXT_RAD_RXN_RATES];
 
       gr_float *H2_self_shielding_length;
       gr_float *isrf_habing;
