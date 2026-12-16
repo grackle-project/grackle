@@ -52,7 +52,8 @@
 // -> we reserve the right to change the values associated with a constant name
 //    at any time 
 #endif
-#define GR_FIELD_CAT_INJ_PATHWAY 0
-#define GR_FIELD_CAT_EXT_RAD_RXNRATE 1
+#define GR_FIELD_CAT_DYN_DUSTSP_DENS 0
+#define GR_FIELD_CAT_INJ_PATHWAY 1
+#define GR_FIELD_CAT_EXT_RAD_RXNRATE 2
 
 #endif

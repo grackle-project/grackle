@@ -21,6 +21,7 @@
 #include "../support/FrozenKeyIdxBiMap.hpp"
 #include "../support/PartMap.hpp"
 #include "chem_model/nuclide_model.hpp"
+#include "grackle.h"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
@@ -117,6 +118,11 @@ struct SpInitializeInfo {
 Expected<SpInitializeInfo, Error> infer_species_maps(
     int primordial_chemistry, int metal_chemistry,
     const GrainSpeciesInfo* grain_info);
+
+/// configure the relevant maps in rates for querying the fields holding
+/// dynamically evolved species densities
+Expected<void, Error> setup_dyn_dustsp_field_query_maps(
+    chemistry_data_storage* my_rates, const SpInitializeInfo& sp_init_info);
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 

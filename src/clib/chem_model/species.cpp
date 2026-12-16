@@ -12,6 +12,7 @@
 
 #include "chem_model/species.hpp"
 #include "chem_model/species_builder.hpp"
+#include "opaque_storage.hpp"
 #include "support/expected.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -77,6 +78,36 @@ Expected<SpInitializeInfo, Error> infer_species_maps(
   }
 
   return builder.build();
+}
+
+Expected<void, Error> setup_dyn_dustsp_field_query_maps(
+    chemistry_data_storage* my_rates, const SpInitializeInfo& sp_init_info) {
+  std::tuple<const char*, SpKind, FrozenKeyIdxBiMap&> itr_packs[] = {
+      {"dust", SpKind::DUST,
+       my_rates->opaque_storage->field_query_dyn_dustsp_densities}};
+  for (auto& pack : itr_packs) {
+    auto [kind_name, kind, dest_bimap] = pack;
+
+    GRIMPL_NS::IndexInterval1D bounds =
+        my_rates->opaque_storage->sp_kind_map.part_bounds(SpKind::DUST);
+    std::vector<std::string> field_names;
+    for (int id = bounds.start; id < bounds.stop; id++) {
+      const char* sp_name = sp_init_info.name_map.inverse_find(id);
+      std::string field_name = std::string(sp_name) + "_density";
+      field_names.emplace_back(std::move(field_name));
+    }
+
+    Expected<FrozenKeyIdxBiMap, Error> rslt =
+        FrozenKeyIdxBiMap::create(field_names);
+    if (!rslt.has_value()) {
+      return Unexpected(rslt.error().contextf(
+          "Unable to build bimap to support querying of dynamically evolved "
+          "%s species",
+          kind_name));
+    }
+    dest_bimap = std::move(rslt).value();
+  }
+  return Expected<void, Error>();  // <- success!
 }
 
 }  // namespace GRIMPL_NAMESPACE_DECL

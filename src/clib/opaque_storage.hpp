@@ -168,6 +168,9 @@ struct gr_opaque_storage {
   // The following is used to implement field_id query machinery (over time
   // we'll gradually collect more and more bimaps for this purpose)
 
+  /// Tracks the names of the dynamically evolved dust species densities
+  GRIMPL_NS::FrozenKeyIdxBiMap field_query_dyn_dustsp_densities;
+
   /// Tracks the names of the expected fields to be provided within
   /// @ref grackle_field_data::inject_pathway_metal_density (in any)
   GRIMPL_NS::FrozenKeyIdxBiMap field_query_inject_pathway_names;
