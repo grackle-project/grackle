@@ -939,16 +939,11 @@ int solve_rate_cool(
         if (my_chemistry->primordial_chemistry > 0)  {
 
           // Look-up rates as a function of temperature for 1D set of zones
-          //  (maybe should add itmask to this call)
-          //
-          // -> TODO: passing dt to this function is probably incorrect. See
-          //    the C++ docstring for a longer discussion
           lookup_cool_rates1d(
               idx_range, tgas.data(), mmw.data(), dom, dx_cgs, c_ljeans,
               itmask.data(), itmask_metal.data(), my_chemistry,
               my_rates, my_fields, sp_densities, *my_uvb_rates, internalu,
-              logTlininterp_buf, spsolvbuf.rxn_rate_buf,
-              spsolvbuf.chemheatrates_buf);
+              logTlininterp_buf, spsolvbuf.rxn_rate_buf);
 
           // Compute dedot and HIdot, the rates of change of de and HI
           // (also updates edot contributions from H2 formation heating)
@@ -957,7 +952,8 @@ int solve_rate_cool(
             spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
             rhoH.data(), itmask.data(), edot.data(),
             chunit, dom, my_chemistry, my_rates, my_fields, sp_densities,
-            idx_range, spsolvbuf.chemheatrates_buf, spsolvbuf.rxn_rate_buf
+            idx_range, spsolvbuf.chemheatrates_buf, logTlininterp_buf,
+            spsolvbuf.rxn_rate_buf
           );
 
           // Setup masks to identify which chemistry schemes to use. We split

@@ -514,8 +514,7 @@ inline void derivatives(
     pack.other_scratch_buf.itmask, &pack.local_itmask_metal,
     my_chemistry, my_rates, &pack.fields, sp_densities, my_uvb_rates, internalu,
     pack.main_scratch_buf.logTlininterp_buf,
-    pack.main_scratch_buf.rxn_rate_buf,
-    pack.main_scratch_buf.chemheatrates_buf
+    pack.main_scratch_buf.rxn_rate_buf
   );
 
 
@@ -534,6 +533,7 @@ inline void derivatives(
       &pack.fields, sp_densities,
       pack.idx_range_1_element,
       pack.main_scratch_buf.chemheatrates_buf,
+      pack.main_scratch_buf.logTlininterp_buf,
       pack.main_scratch_buf.rxn_rate_buf
     );
 

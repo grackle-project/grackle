@@ -26,6 +26,30 @@
 
 namespace GRIMPL_NAMESPACE_DECL {
 
+/// interpolate terms used to compute heating due to H2 formation for each each
+/// index in the index-range that is also selected by the given itmask
+///
+/// @param[out] chemheatrates_buf A struct containing the buffers that are
+///     filled by this call
+/// @param[in]  idx_range Specifies the current index-range
+/// @param[in]  my_rates Contains the input interpolation tables
+/// @param[in]  itmask Specifies the `idx_range`'s iteration-mask for this
+///    calculation
+/// @param[in]  logTlininterp_buf Specifies the information related to the
+///    position in the logT interpolations (for a number of chemistry zones)
+inline void interpolate_h2_heating_terms_(
+    ChemHeatingRates& chemheatrates_buf, IndexRange idx_range,
+    const chemistry_data_storage* my_rates, const gr_mask_type* itmask,
+    const LnTLinInterpBuf& lnTinterp) {
+  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+    if (itmask[i] != MASK_FALSE) {
+      chemheatrates_buf.n_cr_n[i] = lnTinterp.interp(my_rates->n_cr_n, i);
+      chemheatrates_buf.n_cr_d1[i] = lnTinterp.interp(my_rates->n_cr_d1, i);
+      chemheatrates_buf.n_cr_d2[i] = lnTinterp.interp(my_rates->n_cr_d2, i);
+    }
+  }
+}
+
 void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const double* rhoH, const gr_mask_type* itmask,
                      double* edot, double chunit, double dom,
@@ -33,8 +57,10 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const chemistry_data_storage* my_rates,
                      const grackle_field_data* my_fields,
                      const SpeciesMultiView<const gr_float>& sp_dens,
-                     IndexRange idx_range, ChemHeatingRates chemheatrates_buf,
-                     FullRxnRateBuf rxn_rate_buf) {
+                     const IndexRange& idx_range,
+                     ChemHeatingRates chemheatrates_buf,
+                     const LnTLinInterpBuf& logTlininterp_buf,
+                     const FullRxnRateBuf& rxn_rate_buf) {
   if (my_chemistry->primordial_chemistry == 0) {
     return;
   }
@@ -152,6 +178,9 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
     }
 
     // H2 formation heating contributions to edot
+    interpolate_h2_heating_terms_(chemheatrates_buf, idx_range, my_rates,
+                                  itmask, logTlininterp_buf);
+
     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         // H2 formation heating

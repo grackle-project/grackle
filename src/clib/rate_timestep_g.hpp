@@ -21,6 +21,7 @@
 #include "field_adaptor.hpp"
 #include "full_rxn_rate_buf.hpp"
 #include "internal_types.hpp"
+#include "lnT_prep.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
 
@@ -54,6 +55,9 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[in] idx_range Specifies the current index-range
 /// @param[in] chemheatrates_buf Holds various pre-computed chemistry-heating
 /// rates at each index-range location
+/// @param[in] logTlininterp_buf Hold values for each location in @p idx_range
+///     that are used to linearly interpolate tables with respect to the natural
+///     log of @p tgas1d.
 /// @param[in] rxn_rate_buf Holds pre-computed reaction rates for each location
 ///    in `idx_range`.
 /// @par History
@@ -67,8 +71,10 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const chemistry_data_storage* my_rates,
                      const grackle_field_data* my_fields,
                      const SpeciesMultiView<const gr_float>& sp_densities,
-                     IndexRange idx_range, ChemHeatingRates chemheatrates_buf,
-                     FullRxnRateBuf rxn_rate_buf);
+                     const IndexRange& idx_range,
+                     ChemHeatingRates chemheatrates_buf,
+                     const LnTLinInterpBuf& logTlininterp_buf,
+                     const FullRxnRateBuf& rxn_rate_buf);
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
