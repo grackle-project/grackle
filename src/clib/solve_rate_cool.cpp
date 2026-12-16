@@ -1046,8 +1046,7 @@ int solve_rate_cool(
             if (energy_itmask[i] != MASK_FALSE) {
 
               // Secant method oscillation correction
-              // Essentially, perform a Secant root-finding method
-              // for edot(e).
+              // Essentially, perform a Secant root-finding method for edot(e).
               // Either do this only if we have just flipped (method 2)
               // or do this if we have sign flipped at least once (method 3)
               if ((my_chemistry->oscillation_correction == 2 & flipped[i] > 0)
@@ -1056,8 +1055,13 @@ int solve_rate_cool(
                     my_chemistry->oscillation_correction == 4) & flips[i] > 0)) {
 
                 double e_temp = e(i,j,k);
-                e(i,j,k) = e(i,j,k) - edot[i] * (e(i,j,k) - e_last[i]) /
+                double de_sec, de_fe, de;
+                de_sec = - edot[i] * (e(i,j,k) - e_last[i]) /
                   (edot[i] - edot_last[i]);
+                de_fe = (gr_float)(edot[i]/d(i,j,k)*dtit[i]);
+                // use minimum of secant and direct euler updates
+                de = std::fabs(de_sec) < std::fabs(de_fe) ? de_sec : de_fe;
+                e(i,j,k) += de;
                 e_last[i] = e_temp;
               }
 
