@@ -202,7 +202,8 @@ class FieldAdaptorManager {
   PartMap<SpKind> sp_kind_map_;
 
 public:
-  /// Override the wrapped @ref grackle_field_data pointer
+  /// Override the wrapped @ref grackle_field_data pointer (and associated
+  /// sp_kind_map).
   ///
   /// This is pretty dangerous to use:
   /// - challenging, difficult-to-understand bugs will arise if you try to
@@ -212,14 +213,23 @@ public:
   ///   overwrite one instance with a new instance (i.e. it lets avoid a heap
   ///   allocation). We should remove this (or make it private) when we stop
   ///   tracking an instance within @ref time_deriv_0d::ContextPack.
-  void unsafe_reset_wrapped_ptr(const grackle_field_data* field_data) {
+  ///
+  /// @note
+  /// If we remove the default constructor, we'll have the option to drop the
+  /// @p sp_kind_map argument (and assume that value specified during
+  /// construction doesn't change during this operation)
+  void unsafe_reset_wrapped_ptr(const grackle_field_data* field_data,
+                                const PartMap<SpKind>& sp_kind_map) {
     // we are going to need to use a chemistry_data* pointer to carry out this
     // work in the near future
     GRIMPL_REQUIRE(field_data != nullptr, "field_data is a nullptr");
     field_data_ = field_data;
+    sp_kind_map_ = sp_kind_map;
 
-    // the following call does nothing if the size doesn't change
-    sp_arr_of_ptrs_.resize(MAX_EVOLVED_SPECIES_FIELDS);
+    // the `assign` call overwrites the vector of pointers such that it has
+    // a length of `size` and each element is a nullptr
+    std::size_t size = MAX_EVOLVED_SPECIES_FIELDS;
+    sp_arr_of_ptrs_.assign(size, nullptr);
 
 #define ENTRY_SINGLE(SP_NAME)                                                  \
   sp_arr_of_ptrs_[SpLUT::SP_NAME] = field_data->SP_NAME##_density;
@@ -230,41 +240,24 @@ public:
 #undef ENTRY_AGGREGATED
 #undef ENTRY
 
-    // todo: revisit this logic (I think it simplifies if we track sp_kind_map
-    //       as an attribute)
-    static_assert(DustSpLUT::NUM_ENTRIES <= GRIMPL_MAX_DYN_DUSTSP);
-    constexpr int metal_offset = PrimordialSpLUT::NUM_ENTRIES;
-    constexpr int dust_offset = metal_offset + MetalSpLUT::NUM_ENTRIES;
-    static_assert(SpLUT::CI == (metal_offset + MetalSpLUT::CI),
-                  "sanity-check failed!");
-    static_assert(SpLUT::AC_dust == (dust_offset + DustSpLUT::AC_dust),
-                  "sanity-check failed!");
-    for (int id = 0; id < MetalSpLUT::NUM_ENTRIES; id++) {
-      sp_arr_of_ptrs_[metal_offset + id] = field_data->dyn_metalsp_density[id];
+    std::pair<SpKind, gr_float* const*> pairs[] = {
+        {SpKind::METAL, field_data->dyn_metalsp_density},
+        {SpKind::DUST, field_data->dyn_dustsp_density}};
+    for (const std::pair<SpKind, gr_float* const*>& pair : pairs) {
+      auto [kind, src] = pair;
+      IndexInterval1D bounds = sp_kind_map_.part_bounds(kind);
+      int n = bounds.stop - bounds.start;
+      for (int id = 0; id < n; id++) {
+        sp_arr_of_ptrs_[bounds.start + id] = src[id];
+      }
     }
-    for (int id = 0; id < DustSpLUT::NUM_ENTRIES; id++) {
-      sp_arr_of_ptrs_[dust_offset + id] = field_data->dyn_dustsp_density[id];
-    }
-
-    // why doesn't the following logic work?
-    //   std::pair<SpKind, gr_float*const*> pairs[] = {
-    //       {SpKind::METAL, field_data->dyn_metalsp_density},
-    //       {SpKind::DUST, field_data->dyn_dustsp_density}};
-    //   for (const std::pair<SpKind, gr_float*const*>& pair : pairs) {
-    //     auto [kind, src] = pair;
-    //     IndexInterval1D bounds = sp_kind_map_.part_bounds(kind);
-    //     int n = bounds.stop - bounds.start;
-    //     for (int id = 0; id < n; id++) {
-    //       sp_arr_of_ptrs_[bounds.start + id] = src[id];
-    //     }
-    //   }
   }
 
   /// @brief Construct a new instance
   FieldAdaptorManager(const grackle_field_data* field_data,
-                      PartMap<SpKind> sp_kind_map)
-      : field_data_(nullptr), sp_kind_map_(sp_kind_map) {
-    unsafe_reset_wrapped_ptr(field_data);
+                      const PartMap<SpKind>& sp_kind_map)
+      : field_data_(nullptr) {
+    unsafe_reset_wrapped_ptr(field_data, sp_kind_map);
   }
 
   FieldAdaptorManager() = default;  // this exists to support move-operations

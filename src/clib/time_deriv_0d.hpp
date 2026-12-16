@@ -301,7 +301,8 @@ inline void configure_ContextPack(
   // let's overwrite the pointer wrapped by FieldAdaptorManager
   // -> it's safe to use this here since we make sure that we never retain
   //    view-like objects constructed from field_adaptor_mgr before this call
-  pack->field_adaptor_mgr.unsafe_reset_wrapped_ptr(&pack->fields);
+  pack->field_adaptor_mgr.unsafe_reset_wrapped_ptr(&pack->fields,
+                                                   ostorage->sp_kind_map);
 
   // it's now time to copy over previously computed values
   // -----------------------------------------------------
