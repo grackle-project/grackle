@@ -17,30 +17,29 @@
 #include <cstdlib> // std::malloc, std::free
 #include <cstring> // std::memcpy
 #include <vector>
-#include "gas_props.hpp"
-#include "grackle.h"
 
 #include "cool/cool1d_multi.hpp"
+#include "enforce_species_floor.hpp"
 #include "full_rxn_rate_buf.hpp"
-#include "support/index_helper.hpp"
+#include "gas_props.hpp"
+#include "grackle.h"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "internal_types.hpp"
 #include "internal_units.hpp"
 #include "lookup_cool_rates1d.hpp"
 #include "make_consistent.hpp"
 #include "mask.hpp"
+#include "misc_rhospdot_props.hpp"
 #include "opaque_storage.hpp"
+#include "scale_fields.hpp"
+#include "solve_rate_cool.hpp"
 #include "step_rate_gauss_seidel.hpp"
 #include "step_rate_newton_raphson.hpp"
 #include "support/config.hpp"
+#include "support/index_helper.hpp"
 #include "utils-cpp.hpp"
 #include "visitor/common.hpp"
 #include "visitor/memory.hpp"
-
-#include "enforce_species_floor.hpp"
-#include "rate_timestep_g.hpp"
-#include "scale_fields.hpp"
-#include "solve_rate_cool.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
@@ -607,10 +606,6 @@ struct SpeciesRateSolverScratchBuf {
   /// all reaction rates
   FullRxnRateBuf rxn_rate_buf;
 
-  // buffers in the following data structure are used to temporarily hold
-  // the interpolated chemistry-heating rates at each index-range location
-  grackle::impl::ChemHeatingRates chemheatrates_buf;
-
 };
 
 /// used to help implement the visitor design pattern
@@ -635,9 +630,6 @@ void visit_member_pair(SpeciesRateSolverScratchBuf& obj0,
 
   vis::previsit_struct_member(VIS_MEMBER_NAME("rxn_rate_buf"), f);
   visit_member_pair(obj0.rxn_rate_buf, obj1.rxn_rate_buf, f);
-
-  vis::previsit_struct_member(VIS_MEMBER_NAME("chemheatrates_buf"), f);
-  visit_member_pair(obj0.chemheatrates_buf, obj1.chemheatrates_buf, f);
 
   vis::end_visit(f);
 }
@@ -939,26 +931,24 @@ int solve_rate_cool(
         if (my_chemistry->primordial_chemistry > 0)  {
 
           // Look-up rates as a function of temperature for 1D set of zones
-          //  (maybe should add itmask to this call)
-          //
-          // -> TODO: passing dt to this function is probably incorrect. See
-          //    the C++ docstring for a longer discussion
           lookup_cool_rates1d(
               idx_range, tgas.data(), mmw.data(), dom, dx_cgs, c_ljeans,
               itmask.data(), itmask_metal.data(), my_chemistry,
               my_rates, my_fields, sp_densities, *my_uvb_rates, internalu,
-              logTlininterp_buf, spsolvbuf.rxn_rate_buf,
-              spsolvbuf.chemheatrates_buf);
+              logTlininterp_buf, spsolvbuf.rxn_rate_buf);
 
           // Compute dedot and HIdot, the rates of change of de and HI
-          //   (should add itmask to this call)
+          calc_dedot_HIdot(spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
+                           rhoH.data(), itmask.data(), itmask_metal.data(),
+                           my_chemistry, my_rates, sp_densities, idx_range, 
+                           spsolvbuf.rxn_rate_buf);
 
-          grackle::impl::rate_timestep_g(
-            spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
-            rhoH.data(), itmask.data(), edot.data(),
-            chunit, dom, my_chemistry, my_fields, idx_range,
-            spsolvbuf.chemheatrates_buf, spsolvbuf.rxn_rate_buf
-          );
+          // update edot with chemical reaction contributions
+          add_chem_rxn_edot_contrib(
+              edot.data(), anydust, rhoH.data(), itmask.data(),
+              itmask_metal.data(), internalu, my_chemistry, my_rates,
+              sp_densities, idx_range, logTlininterp_buf,
+              spsolvbuf.rxn_rate_buf);
 
           // Setup masks to identify which chemistry schemes to use. We split
           // cells by density:
@@ -1027,15 +1017,13 @@ int solve_rate_cool(
           // Solve rate equations with one linearly implicit Gauss-Seidel
           // sweep of a backward Euler method (for all cells specified by
           // itmask_nr)
-          grackle::impl::step_rate_newton_raphson(
+          step_rate_newton_raphson(
             idx_range, dom, chunit, dx_cgs, c_ljeans,
             dtit.data(), tgas.data(), tdust,
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
-            my_fields, sp_densities, *my_uvb_rates, internalu,
-            logTlininterp_buf, coolingheating_buf,
-            spsolvbuf.chemheatrates_buf
+            my_fields, sp_densities, *my_uvb_rates, internalu
           );
 
         }

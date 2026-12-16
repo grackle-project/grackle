@@ -140,6 +140,7 @@ add_library(Grackle_Grackle
   math/solve_eqn.cpp math/solve_eqn.hpp
   math/misc.hpp
   math/value_with_deriv.hpp
+  misc_rhospdot_props.cpp misc_rhospdot_props.hpp
   opaque_storage.cpp opaque_storage.hpp
   phys_constants.hpp
   radiative/initialize_UVbackground_data.cpp
@@ -151,7 +152,6 @@ add_library(Grackle_Grackle
   radiative/update_UVbackground_rates.hpp
   ratequery.cpp ratequery.hpp
   rate_functions.cpp
-  rate_timestep_g.cpp rate_timestep_g.hpp
   scale_fields.cpp scale_fields.hpp
   self_shielding_err_check.hpp
   solve_rate_cool.cpp solve_rate_cool.hpp
