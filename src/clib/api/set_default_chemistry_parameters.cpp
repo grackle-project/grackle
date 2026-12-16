@@ -75,6 +75,7 @@ extern "C" int gr_initialize_field_data(grackle_field_data *my_fields)
 
   // Part 3: modify aggregated field slots
   std::pair<gr_float**, int> pairs[] = {
+    {my_fields->dyn_metalsp_density, GRIMPL_MAX_DYN_METALSP},
     {my_fields->dyn_dustsp_density, GRIMPL_MAX_DYN_DUSTSP},
     {my_fields->inject_pathway_metal_density, GRIMPL_MAX_INJ_PATHWAYS},
     {my_fields->radiative_rxn_rates, GRIMPL_MAX_EXT_RAD_RXN_RATES}

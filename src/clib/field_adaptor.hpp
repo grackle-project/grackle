@@ -76,6 +76,8 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
 
   // Part 3: modify aggregated field slots
   std::tuple<gr_float* const*, gr_float**, int> packs[] = {
+      {src->dyn_metalsp_density, dest->dyn_metalsp_density,
+       GRIMPL_MAX_DYN_METALSP},
       {src->dyn_dustsp_density, dest->dyn_dustsp_density,
        GRIMPL_MAX_DYN_DUSTSP},
       {src->inject_pathway_metal_density, dest->inject_pathway_metal_density,
@@ -122,13 +124,15 @@ inline void copy_contigSpTable_fieldmember_ptrs_(
 #undef ENTRY_AGGREGATED
 #undef ENTRY
 
-  SpKind kinds[] = {SpKind::DUST};
-  for (SpKind kind : kinds) {
+  std::pair<SpKind, gr_float**> pairs[] = {
+      {SpKind::METAL, my_fields->dyn_metalsp_density},
+      {SpKind::DUST, my_fields->dyn_dustsp_density}};
+  for (const std::pair<SpKind, gr_float**>& pair : pairs) {
+    auto [kind, dest] = pair;
     IndexInterval1D bounds = sp_kind_map.part_bounds(kind);
     int n = bounds.stop - bounds.start;
     for (int id = 0; id < n; id++) {
-      my_fields->dyn_dustsp_density[id] =
-          &species_table[nelem_per_species * (bounds.start + id)];
+      dest[id] = &species_table[nelem_per_species * (bounds.start + id)];
     }
   }
 }
@@ -231,20 +235,27 @@ public:
     static_assert(DustSpLUT::NUM_ENTRIES <= GRIMPL_MAX_DYN_DUSTSP);
     constexpr int metal_offset = PrimordialSpLUT::NUM_ENTRIES;
     constexpr int dust_offset = metal_offset + MetalSpLUT::NUM_ENTRIES;
+    static_assert(SpLUT::CI == (metal_offset + MetalSpLUT::CI),
+                  "sanity-check failed!");
     static_assert(SpLUT::AC_dust == (dust_offset + DustSpLUT::AC_dust),
                   "sanity-check failed!");
+    for (int id = 0; id < MetalSpLUT::NUM_ENTRIES; id++) {
+      sp_arr_of_ptrs_[metal_offset + id] = field_data->dyn_metalsp_density[id];
+    }
     for (int id = 0; id < DustSpLUT::NUM_ENTRIES; id++) {
       sp_arr_of_ptrs_[dust_offset + id] = field_data->dyn_dustsp_density[id];
     }
 
     // why doesn't the following logic work?
-    //   SpKind kinds[] = {SpKind::DUST};
-    //   for (SpKind kind : kinds) {
+    //   std::pair<SpKind, gr_float*const*> pairs[] = {
+    //       {SpKind::METAL, field_data->dyn_metalsp_density},
+    //       {SpKind::DUST, field_data->dyn_dustsp_density}};
+    //   for (const std::pair<SpKind, gr_float*const*>& pair : pairs) {
+    //     auto [kind, src] = pair;
     //     IndexInterval1D bounds = sp_kind_map_.part_bounds(kind);
     //     int n = bounds.stop - bounds.start;
     //     for (int id = 0; id < n; id++) {
-    //       sp_arr_of_ptrs_[bounds.start + id] =
-    //       field_data->dyn_dustsp_density[id];
+    //       sp_arr_of_ptrs_[bounds.start + id] = src[id];
     //     }
     //   }
   }

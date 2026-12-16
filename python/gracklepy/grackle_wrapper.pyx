@@ -774,34 +774,12 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
     my_fields.HDII_density = get_field(fc, "HDII_density")
     my_fields.HeHII_density = get_field(fc, "HeHII_density")
 
-    my_fields.CI_density = get_field(fc, "CI_density")
-    my_fields.CII_density = get_field(fc, "CII_density")
-    my_fields.COI_density = get_field(fc, "COI_density")
-    my_fields.CO2I_density = get_field(fc, "CO2I_density")
-    my_fields.OI_density = get_field(fc, "OI_density")
-    my_fields.OHI_density = get_field(fc, "OHI_density")
-    my_fields.H2OI_density = get_field(fc, "H2OI_density")
-    my_fields.O2I_density = get_field(fc, "O2I_density")
-    my_fields.SiI_density = get_field(fc, "SiI_density")
-    my_fields.SiOI_density = get_field(fc, "SiOI_density")
-    my_fields.SiO2I_density = get_field(fc, "SiO2I_density")
-    my_fields.CHI_density = get_field(fc, "CHI_density")
-    my_fields.CH2I_density = get_field(fc, "CH2I_density")
-    my_fields.COII_density = get_field(fc, "COII_density")
-    my_fields.OII_density = get_field(fc, "OII_density")
-    my_fields.OHII_density = get_field(fc, "OHII_density")
-    my_fields.H2OII_density = get_field(fc, "H2OII_density")
-    my_fields.H3OII_density = get_field(fc, "H3OII_density")
-    my_fields.O2II_density = get_field(fc, "O2II_density")
-
-    my_fields.Mg_density = get_field(fc, "Mg_density")
-
-    my_fields.Al_density = get_field(fc, "Al_density")
-    my_fields.S_density = get_field(fc, "S_density")
-    my_fields.Fe_density = get_field(fc, "Fe_density")
-
     # copy over pointers to all (if any) aggregated groups of field pointers
     # -> the data already has the order expected by the Grackle solver
+    setup_field_subarray(
+        dst=my_fields.dyn_metalsp_density,
+        src=fc._dyn_metalsp_density_arrays
+    )
     setup_field_subarray(
         dst=my_fields.dyn_dustsp_density,
         src=fc._dyn_dustsp_density_arrays

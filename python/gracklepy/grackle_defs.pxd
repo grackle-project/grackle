@@ -129,39 +129,15 @@ cdef extern from "grackle.h":
       gr_float *HeHII_density;
 
       # the array-length should be kept synchronized with the value of the
-      # GRIMPL_MAX_INJ_PATHWAYS macro
+      # GRIMPL_MAX_DYN_METALSP macro
       # -> cython prevents us from directly using GRIMPL_MAX_DYN_DUSTSP
       # -> unfortunately cython doesn't complain if the values differ
       # -> I suspect the specified length may not actually matter, but that
       #    is NOT confirmed by the documentation
       gr_float *dyn_metalsp_density[23];
 
-      gr_float *CI_density;
-      gr_float *CII_density;
-      gr_float *COI_density;
-      gr_float *CO2I_density;
-      gr_float *OI_density;
-      gr_float *OHI_density;
-      gr_float *H2OI_density;
-      gr_float *O2I_density;
-      gr_float *SiI_density;
-      gr_float *SiOI_density;
-      gr_float *SiO2I_density;
-      gr_float *CHI_density;
-      gr_float *CH2I_density;
-      gr_float *COII_density;
-      gr_float *OII_density;
-      gr_float *OHII_density;
-      gr_float *H2OII_density;
-      gr_float *H3OII_density;
-      gr_float *O2II_density;
-      gr_float *Mg_density;
-      gr_float *Al_density;
-      gr_float *S_density;
-      gr_float *Fe_density;
-
       # the array-length should be kept synchronized with the value of the
-      # GRIMPL_MAX_INJ_PATHWAYS macro
+      # GRIMPL_MAX_DYN_DUSTSP macro
       # -> cython prevents us from directly using GRIMPL_MAX_DYN_DUSTSP
       # -> unfortunately cython doesn't complain if the values differ
       # -> I suspect the specified length may not actually matter, but that
