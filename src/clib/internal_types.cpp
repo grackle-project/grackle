@@ -96,19 +96,3 @@ void grackle::impl::drop_CollisionalRxnRateCollection(
   // since we only allocate a single pointer, we only need to call free once
   free(ptr->data[0]);
 }
-
-// -----------------------------------------------------------------
-
-grackle::impl::ChemHeatingRates grackle::impl::new_ChemHeatingRates(int nelem) {
-  GRIMPL_REQUIRE(nelem > 0, "nelem must be positive");
-  ChemHeatingRates out;
-  grackle::impl::visitor::VisitorCtx ctx{static_cast<unsigned int>(nelem)};
-  grackle::impl::visit_member(&out,
-                              grackle::impl::visitor::AllocateMembers{ctx});
-  return out;
-}
-
-void grackle::impl::drop_ChemHeatingRates(
-    grackle::impl::ChemHeatingRates* ptr) {
-  grackle::impl::visit_member(ptr, grackle::impl::visitor::FreeMembers{});
-}

@@ -63,7 +63,6 @@ struct FrozenSimpleArgs {
 struct MainScratchBuf {
   LnTLinInterpBuf logTlininterp_buf;
   CoolHeatScratchBuf coolingheating_buf;
-  ChemHeatingRates chemheatrates_buf;
   InternalDustPropBuf internal_dust_prop_scratch_buf;
 
   // if tdust_data isn't a nullptr, then it will be wrapped by tdust (otherwise
@@ -86,7 +85,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
   MainScratchBuf out;
   out.logTlininterp_buf = new_LnTLinInterpBuf(nelem);
   out.coolingheating_buf = new_CoolHeatScratchBuf(nelem);
-  out.chemheatrates_buf = new_ChemHeatingRates(nelem);
   out.internal_dust_prop_scratch_buf =
     new_InternalDustPropBuf(nelem, grain_opacity_table_size);
 
@@ -104,7 +102,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
 inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
   drop_LnTLinInterpBuf(&ptr->logTlininterp_buf);
   drop_CoolHeatScratchBuf(&ptr->coolingheating_buf);
-  drop_ChemHeatingRates(&ptr->chemheatrates_buf);
   drop_InternalDustPropBuf(&ptr->internal_dust_prop_scratch_buf);
 
   if (ptr->tdust_data != nullptr) {
@@ -521,8 +518,7 @@ inline void derivatives(
   // The following function nominally computes dedot and HIdot (the time
   // derivatives in the mass densities of electrons and HI)
   // -> we don't care about these quantities (we recompute them later)
-  // -> I'm pretty sure we care about how the following function also modifies
-  //    edot
+  // -> we only care about how the following function also modifies edot
   if (pack.calculate_edot)  {
 
     rate_timestep_g(
@@ -532,7 +528,6 @@ inline void derivatives(
       pack.fwd_args.chunit, pack.fwd_args.dom, my_chemistry, my_rates,
       &pack.fields, sp_densities,
       pack.idx_range_1_element,
-      pack.main_scratch_buf.chemheatrates_buf,
       pack.main_scratch_buf.logTlininterp_buf,
       pack.main_scratch_buf.rxn_rate_buf
     );

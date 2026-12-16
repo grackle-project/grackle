@@ -53,8 +53,6 @@ namespace GRIMPL_NAMESPACE_DECL {
 ///     accessed with the index lookup table. Wherever possible, data should be
 ///     be accessed through this argument, rather than with @p my_fields
 /// @param[in] idx_range Specifies the current index-range
-/// @param[in] chemheatrates_buf Holds various pre-computed chemistry-heating
-/// rates at each index-range location
 /// @param[in] logTlininterp_buf Hold values for each location in @p idx_range
 ///     that are used to linearly interpolate tables with respect to the natural
 ///     log of @p tgas1d.
@@ -72,7 +70,6 @@ void rate_timestep_g(double* dedot, double* HIdot, gr_mask_type anydust,
                      const grackle_field_data* my_fields,
                      const SpeciesMultiView<const gr_float>& sp_densities,
                      const IndexRange& idx_range,
-                     ChemHeatingRates chemheatrates_buf,
                      const LnTLinInterpBuf& logTlininterp_buf,
                      const FullRxnRateBuf& rxn_rate_buf);
 

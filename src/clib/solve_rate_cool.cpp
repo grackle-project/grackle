@@ -607,10 +607,6 @@ struct SpeciesRateSolverScratchBuf {
   /// all reaction rates
   FullRxnRateBuf rxn_rate_buf;
 
-  // buffers in the following data structure are used to temporarily hold
-  // the interpolated chemistry-heating rates at each index-range location
-  grackle::impl::ChemHeatingRates chemheatrates_buf;
-
 };
 
 /// used to help implement the visitor design pattern
@@ -635,9 +631,6 @@ void visit_member_pair(SpeciesRateSolverScratchBuf& obj0,
 
   vis::previsit_struct_member(VIS_MEMBER_NAME("rxn_rate_buf"), f);
   visit_member_pair(obj0.rxn_rate_buf, obj1.rxn_rate_buf, f);
-
-  vis::previsit_struct_member(VIS_MEMBER_NAME("chemheatrates_buf"), f);
-  visit_member_pair(obj0.chemheatrates_buf, obj1.chemheatrates_buf, f);
 
   vis::end_visit(f);
 }
@@ -952,8 +945,7 @@ int solve_rate_cool(
             spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
             rhoH.data(), itmask.data(), edot.data(),
             chunit, dom, my_chemistry, my_rates, my_fields, sp_densities,
-            idx_range, spsolvbuf.chemheatrates_buf, logTlininterp_buf,
-            spsolvbuf.rxn_rate_buf
+            idx_range, logTlininterp_buf, spsolvbuf.rxn_rate_buf
           );
 
           // Setup masks to identify which chemistry schemes to use. We split
