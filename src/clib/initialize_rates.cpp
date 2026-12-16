@@ -46,7 +46,7 @@
 #include "grackle.h"
 #include "grackle_macros.h"
 #include "grackle_rate_functions.h"
-#include "collisional_rate_props.hpp"  // init_extra_collisional_rates
+#include "collisional_rxn/rate_props.hpp"
 #include "cool/primordial_opac_table.hpp"
 #include "cool/TabMDSpCooler.hpp"
 #include "inject_model/load_data.hpp"  // load_inject_path_data
@@ -57,6 +57,7 @@
 #include "opaque_storage.hpp" // gr_opaque_storage
 #include "phys_constants.hpp"
 #include "support/config.hpp"
+#include "support/expected.hpp"
 #include "support/status_reporting.hpp"
 
 // this function pointer type is defined inside an extern "C" block because all
@@ -338,87 +339,84 @@ int setup_h2dust_grain_rates(chemistry_data* my_chemistry,
   return GR_SUCCESS;
 }
 
-// Down below we define functionality to initialize the table of ordinary
-// collisional rates. If we more fully embraced C++ (and used templates rather
-// than C-style function pointers), this could all be a lot more concise.
-
-/// this is a callback function that simply counts up the number of rates that
-/// will be used from a grackle::impl::CollisionalRxnRateCollection instance
-/// during a given calculation
-///
-/// @param ctx A pointer to an unsigned int
-void tables_counter_callback(grackle::impl::KColProp /* ignored */, void* ctx) {
-  *((unsigned int*)ctx) = 1u + *((unsigned int*)ctx);
-}
-
-
-/// tracks state between calls to @ref table_init_callback
-struct TablesInitCallbackCtx{
-  grackle::impl::CollisionalRxnRateCollection* tables;
-  int* used_kcol_rate_indices;
-  chemistry_data* my_chemistry;
-  double kunit_2bdy;
-  double kunit_3bdy;
-  unsigned int counter;
-};
-
-/// this function is repeatedly called once for each rate table that will be
-/// held by a grackle::impl::CollisionalRxnRateCollection instance
-///
-/// @param rate_prop Specifies information about the current rate
-/// @param ctx A pointer to an instance of @ref TablesInitCallbackCtx
-void tables_init_callback(struct grackle::impl::KColProp rate_prop,
-                          void* ctx) {
-  TablesInitCallbackCtx& my_ctx = *((TablesInitCallbackCtx*)ctx);
-  init_preallocated_rate(
-    my_ctx.tables->data[rate_prop.kcol_lut_index],
-    rate_prop.fn_ptr,
-    (rate_prop.is_2body) ? my_ctx.kunit_2bdy : my_ctx.kunit_3bdy,
-    my_ctx.my_chemistry
-  );
-  my_ctx.used_kcol_rate_indices[my_ctx.counter] = rate_prop.kcol_lut_index;
-  my_ctx.counter++;
-}
 
 /// allocate and initialize the table of standard collisional rates that is
-/// stored within 
-int init_kcol_rate_tables(
+/// stored within @ref gr_opaque_storage::kcol_rate_tables
+GRIMPL_NS::Expected<void, GRIMPL_NS::Error> init_kcol_rate_tables(
   gr_opaque_storage* opaque_storage, chemistry_data* my_chemistry,
   double kunit_2bdy, double kunit_3bdy
 ) {
+  // todo: stick this whole function inside of internal namespace so we can
+  //       remove the next 4 lines
+  using GRIMPL_NS::KColProp;
+  using GRIMPL_NS::visit_rate_props;
+  using GRIMPL_NS::Expected;
+  using GRIMPL_NS::Error;
+
+  // count up the number of rates used by the current implementation
+  unsigned int n_kcol_rate_indices = 0;
+  visit_rate_props(
+      my_chemistry->primordial_chemistry, my_chemistry->metal_chemistry,
+      [&](const KColProp& rate_prop) { n_kcol_rate_indices++; });
+
+  // perform 2 sanity checks:
+  if (n_kcol_rate_indices > (unsigned int)CollisionalRxnLUT::NUM_ENTRIES) {
+    return GRIMPL_NS::Unexpected(Error::msg_literal(
+        "something went very wrong when counting up rates"));
+  } else if (n_kcol_rate_indices == 0) {
+    return GRIMPL_NS::Unexpected(Error::msg_literal(
+        "this logic shouldn't be executed in a config "
+        "with 0 \"ordinary\" collisional rxn rates"));
+  }
+
+  // NOLINTBEGIN(clang-analyzer-core.CallAndMessage)
+  // -> the linter doesn't understand that assigning the result of
+  //    GRIMPL_NS::new_CollisionalRxnRateCollection to `*tables` will initialize
+  //    each pointer inside of tables->data
+  // -> this seems to be a bug/limitation with the linter. It doesn't matter
+  //    if I convert new_CollisionalRxnRateCollection to an inline function AND
+  //    add an assertion that my_chemistry->NumberOfTemperatureBins > 0
+  // -> the only way to satisfy the linter is to either:
+  //    - store the output of GRIMPL_NS::new_CollisionalRxnRateCollection in
+  //      a stack variable, use a reference to the stack variable in callbacks
+  //      and then copy the stack variable into the tables pointer at the very
+  //      end of the function OR
+  //    - explicitly set each element of tables->data to a nullptr before the
+  //      assignment to *tables
+
   // allocate storage for kcol_rate_tables
-  grackle::impl::CollisionalRxnRateCollection* tables =
-    new grackle::impl::CollisionalRxnRateCollection;
+  GRIMPL_NS::CollisionalRxnRateCollection* tables =
+      new GRIMPL_NS::CollisionalRxnRateCollection;
 
   // allocate storage within kcol_rate_tables
-  *tables = grackle::impl::new_CollisionalRxnRateCollection(
-    my_chemistry->NumberOfTemperatureBins);
+  // -> this sets `tables->data[i]` to a valid value for each valid index `i`
+  *tables = GRIMPL_NS::new_CollisionalRxnRateCollection(
+      my_chemistry->NumberOfTemperatureBins);
 
-  // count up the number of rates & allocate used_kcol_rate_indices
-  unsigned int n_kcol_rate_indices = 0;
-  grackle::impl::visit_rate_props(my_chemistry, &tables_counter_callback,
-                                  (void*)(&n_kcol_rate_indices));
-  if (n_kcol_rate_indices > (unsigned int)CollisionalRxnLUT::NUM_ENTRIES) {
-    GRIMPL_ERROR("something went very wrong when counting up rates");
-  } else if (n_kcol_rate_indices == 0) {
-    delete tables;
-    return GrPrintAndReturnErr("this logic shouldn't be executed in a config "
-                               "with 0 \"ordinary\" collisional rxn rates");
-  }
+  // allocate array that tracks the indices that are actually used
   int* used_kcol_rate_indices = new int[n_kcol_rate_indices];
+  {
+    int counter = 0;
+    auto callback = [&](const KColProp& rate_prop) -> void {
+      init_preallocated_rate(
+          tables->data[rate_prop.kcol_lut_index],
+          rate_prop.fn_ptr,
+          (rate_prop.is_2body) ? kunit_2bdy : kunit_3bdy,
+          my_chemistry);
+      used_kcol_rate_indices[counter] = rate_prop.kcol_lut_index;
+      counter++;
+    };
 
-  // now its time to initialize the storage
-  TablesInitCallbackCtx ctx{
-    tables, used_kcol_rate_indices, my_chemistry, kunit_2bdy, kunit_3bdy, 0
-  };
-  grackle::impl::visit_rate_props(my_chemistry, &tables_init_callback,
-                                  (void*)(&ctx));
+    visit_rate_props(my_chemistry->primordial_chemistry,
+                     my_chemistry->metal_chemistry, callback);
+  }
+  // NOLINTEND(clang-analyzer-core.CallAndMessage)
 
   // wrap things up!
   opaque_storage->kcol_rate_tables = tables;
   opaque_storage->used_kcol_rate_indices = used_kcol_rate_indices;
   opaque_storage->n_kcol_rate_indices = (int)n_kcol_rate_indices;
-  return GR_SUCCESS;
+  return GRIMPL_NS::Expected<void, GRIMPL_NS::Error>{};  // <- success
 }
 
 
@@ -445,7 +443,7 @@ grackle::impl::ratequery::Entry get_CollisionalRxn_Entry
 
   // this implementation leverages the following properties of the
   // CollisionalRxnLUT enum:
-  // - each entry of collisional_rxn_rate_members.def has a corresponding
+  // - each entry of collisional_rxn/rate_members.def has a corresponding
   //   enumeration-constant
   // - the very first enumeration constant has a value of 0 (since a value
   //   wasn't explicitly specified)
@@ -455,9 +453,9 @@ grackle::impl::ratequery::Entry get_CollisionalRxn_Entry
   //   constants (excluding CollisionalRxnLUT::NUM_ENTRIES) in the enum
   switch (i) {
 #define TO_STR(s) #s
-#define ENTRY(NAME, DUMMY)                                                     \
+#define ENTRY(NAME)                                                         \
   case CollisionalRxnLUT::NAME: { return new_Entry(data[i], TO_STR(NAME)); }
-#include "collisional_rxn_rate_members.def"
+#include "collisional_rxn/rate_members.def"
 
 #undef ENTRY
 #undef TO_STR
@@ -651,10 +649,12 @@ int initialize_rates(
     if (my_chemistry->primordial_chemistry > 0){
 
       // handle all "standard" collisional rates
-      if (init_kcol_rate_tables(
-            my_rates->opaque_storage, my_chemistry, kUnit, kUnit_3Bdy
-          ) != GR_SUCCESS) {
-        fprintf(stderr, "Error in init_kcol_rate_tables.\n");
+      Expected<void, Error> kcol_tabs_rslt = init_kcol_rate_tables(
+          my_rates->opaque_storage, my_chemistry, kUnit, kUnit_3Bdy);
+      if (!kcol_tabs_rslt.has_value()) {
+        kcol_tabs_rslt.error()
+                      .context_literal("Error in init_kcol_rate_tables.")
+                      .write(stderr);
         return GR_FAIL;
       }
 

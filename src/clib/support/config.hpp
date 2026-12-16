@@ -197,4 +197,57 @@
 /// and enforce that private functions shouldn't be used outside of Grackle
 #define GRIMPL_NAMESPACE_DECL GRIMPL_NS
 
+/// Annotating a function with this macro means that "symbol" is hidden when
+/// compiling shared libraries.
+///
+/// This is currently intended to be used over the `static` keyword when we
+/// want a function to have C linkage but not be publicly exposed. To 0th
+/// order, you can think of this as being equivalent to the `static` keyword.
+/// (In reality it means something somewhat different).
+///
+/// For functions with (ordinary) C++ linkage, the use of GRIMPL_NAMESPACE_DECL
+/// should eventually handle this for us automatically.
+///
+/// More Context
+/// ============
+/// If the gnu::visibility attribute is not known to the compiler (e.g. you
+/// aren't using g++ or clang++), this doesn't do anything.
+///
+/// If you aren't familiar with the concept of symbol visibility, this paper
+/// may be useful to read
+/// https://cs.dartmouth.edu/~sergey/cs258/ABI/UlrichDrepper-How-To-Write-Shared-Libraries.pdf
+///
+/// But, let's give a quick overview. When you create a shared C library,
+/// all functions and global variables are associated with "symbols". By
+/// default, in unix environments, all of the symbols (except functions/global
+/// variables declared with `static`) are fully exposed (i.e. visible) to
+/// external programs in a table (stored in the shared library).
+/// - An external C program typically accesses these functions by forward
+///   declaring the signatures. The convention is to only access the symbols
+///   with declarations provided in public headers and expressly described as
+///   part of the public API (but in principle, a user could access any visible
+///   symbol).
+/// - An external C program might dynamically load symbols at runtime (via
+///   dlopen), but that's a topic for another time.
+///
+/// The macro described here explicitly indicates that all annotated functions
+/// should not be visible (i.e. they are hidden from external programs).
+///
+/// If we want to apply this more broadly
+/// =====================================
+/// In an ideal world, every single Grackle function, other than public API,
+/// would be hidden. The benefits include:
+/// - reducing the size of the Grackle shared library
+/// - improving startup time of programs linked agains a Grackle shared library
+/// - enforcing that private functions shouldn't be used everywhere
+///
+/// If we choose to go this path, then it would be better to make all functions
+/// have hidden visibility, by default, and explicitly annotate the public
+/// functions. This exact strategy is used on Windows. CMake has support to
+/// help do this across compiler vendors
+///   https://cmake.org/cmake/help/latest/module/GenerateExportHeader.html
+/// Here is a guide that applies to gcc (and probably clang)
+///   https://gcc.gnu.org/wiki/Visibility
+#define GRIMPL_NOEXPORT [[gnu::visibility("hidden")]]
+
 #endif  // SUPPORT_CONFIG_HPP

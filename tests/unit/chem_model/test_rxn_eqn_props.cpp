@@ -17,7 +17,9 @@
 #include "chem_model/nuclide_model.hpp"
 #include "chem_model/parse.hpp"
 #include "chem_model/rxn_eqn_props.hpp"
+#include "collisional_rxn/rate_props.hpp"
 #include "gmock/gmock.h"
+#include "grackle.h"
 #include "grtestutils/googletest/chem_model_tools.hpp"
 #include "gtest/gtest.h"
 #include "support/FrozenKeyIdxBiMap.hpp"
@@ -56,15 +58,17 @@ TEST(ParseRxnEqnCompsErr, MissingRightPlus) {
   EXPECT_FALSE(GRIMPL_NS::parse::rxn_eqn("HI + e -> HII 2e").has_value());
 }
 
+// parameter spec that tries to enable as large a chemical network as possible
+static constexpr grtest::ParameterSpec rich_network_spec_{
+    .primordial_chemistry = 4, .metal_chemistry = 1, .dust_species = 3};
+
 // attempt to build a "rich" species name map object (i.e. enabling as many
 // Grackle species as is easily possible) or immediately abort the executable
 // -> if this triggers an abort, that will signal that there's a programming
 //    oversight that needs to be fixed
 static GRIMPL_NS::SpInitializeInfo rich_SpInitializeInfo_or_abort_() {
-  grtest::ParameterSpec spec{
-      .primordial_chemistry = 4, .metal_chemistry = 1, .dust_species = 3};
   GRIMPL_NS::Expected<GRIMPL_NS::SpInitializeInfo, GRIMPL_NS::Error> tmp =
-      grtest::infer_species_maps(spec);
+      grtest::infer_species_maps(rich_network_spec_);
   if (!tmp.has_value()) {
     GR_INTERNAL_ERROR(
         "something changed somewhere and this function "
@@ -310,35 +314,61 @@ TEST(RxnEqnPropsInferNuclideRatios, Misc) {
 // it's definitely useful! Since it's not really a unit-test it *might* make
 // sense to move this test
 
-struct RxnNameEquationPair {
+struct RxnNameEqnPair {
   std::string_view name;
   const char* equation;
 };
 
-void PrintTo(const RxnNameEquationPair& p, std::ostream* os) {
+void PrintTo(const RxnNameEqnPair& p, std::ostream* os) {
   *os << "{name=\"" << p.name << "\", equation=\"" << p.equation << "\"}";
 }
 
-#define STRINGIFY(s) STRINGIFY_INNER(s)
-#define STRINGIFY_INNER(s) #s
+// helper function that assists with constructing RXN_PAIRS_ARR
+// -> it tries to fill `out` with each valid RxnNameEqnPair (i.e. the equation
+//    string is not a nullptr) corresponding to a "normal" collisional reaction
+//    in the chemical network specified by "rich_network_spec_" (i.e. the
+//    largest possible chemical network) AND returns the number of elements
+//    that it fills
+// -> if out is a nullptr, then it returns the number of elements it would fill
+constexpr std::size_t count_and_fill_(RxnNameEqnPair* out) {
+  std::size_t count = 0;
+  auto fn = [&](const GRIMPL_NS::KColProp& rate_prop) {
+    if (rate_prop.eqn_str != nullptr) {
+      if (out != nullptr) {
+        out[count] = RxnNameEqnPair{rate_prop.name, rate_prop.eqn_str};
+      }
+      count++;
+    }
+  };
+  GRIMPL_NS::visit_rate_props(rich_network_spec_.primordial_chemistry,
+                              rich_network_spec_.metal_chemistry, fn);
+  return count;
+}
+
+// define RXN_PAIRS_ARR as a std::array<RxnNameEqnPair, N> object that is
+// computed at compile time
+// -> this is accomplished by defining a constexpr lambda function and
+//    immediately evaluating that lambda function in the same expression.
+constexpr static auto RXN_PAIRS_ARR = []() constexpr {
+  // phase 1: determine the number of reaction pairs
+  constexpr std::size_t N_RXN_PAIRS = count_and_fill_(nullptr);
+  static_assert(N_RXN_PAIRS > 80, "we expect 80+ rxn pairs");
+
+  // phase 2: fill the output array
+  std::array<RxnNameEqnPair, N_RXN_PAIRS> out;
+  count_and_fill_(out.data());
+  return out;
+}();
 
 TEST(EqnChargeConsistency, StandardCollisional) {
   using GRIMPL_NS::Error;
   using GRIMPL_NS::Expected;
   using GRIMPL_NS::NuclideAndChargeCounter;
 
-  // construct a list of all standard collisional equations
-
-#define ENTRY(name, formula) {STRINGIFY(name), formula},
-  RxnNameEquationPair pairs[] = {
-#include "collisional_rxn_rate_members.def"
-  };
-#undef ENTRY
-
   // initialize the species_info that will be used to parse the above rxns
   GRIMPL_NS::SpInitializeInfo species_info = rich_SpInitializeInfo_or_abort_();
 
-  for (const RxnNameEquationPair& pair : pairs) {
+  for (const RxnNameEqnPair& pair : RXN_PAIRS_ARR) {
     if (pair.equation == nullptr) {
       continue;
     }

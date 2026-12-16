@@ -154,8 +154,8 @@ using OnlyGrainSpLUT = DustSpLUT;
 /// `get_CollisionalRxn_rateprop_` to not use this enum
 struct CollisionalRxnLUT {
   enum {
-#define ENTRY(NAME, DUMMY) NAME,
-#include "collisional_rxn_rate_members.def"
+#define ENTRY(NAME) NAME,
+#include "collisional_rxn/rate_members.def"
 #undef ENTRY
 
     NUM_ENTRIES  // <- always last (so it specifies the number of species)

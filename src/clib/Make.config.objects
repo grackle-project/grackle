@@ -30,7 +30,6 @@ OBJS_CONFIG_LIB = \
         cool/cool1d_multi.lo \
         cool/primordial_opac_table.lo \
         cool/TabMDSpCooler.lo \
-        collisional_rate_props.lo \
         tabulated/cool1d_cloudy.lo \
         tabulated/cool1d_cloudy_old_tables.lo \
         dust/calc_all_tdust_gasgr_1d.lo \
