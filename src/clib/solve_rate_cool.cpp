@@ -17,30 +17,29 @@
 #include <cstdlib> // std::malloc, std::free
 #include <cstring> // std::memcpy
 #include <vector>
-#include "gas_props.hpp"
-#include "grackle.h"
 
 #include "cool/cool1d_multi.hpp"
+#include "enforce_species_floor.hpp"
 #include "full_rxn_rate_buf.hpp"
-#include "support/index_helper.hpp"
+#include "gas_props.hpp"
+#include "grackle.h"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "internal_types.hpp"
 #include "internal_units.hpp"
 #include "lookup_cool_rates1d.hpp"
 #include "make_consistent.hpp"
 #include "mask.hpp"
+#include "misc_rhospdot_props.hpp"
 #include "opaque_storage.hpp"
+#include "scale_fields.hpp"
+#include "solve_rate_cool.hpp"
 #include "step_rate_gauss_seidel.hpp"
 #include "step_rate_newton_raphson.hpp"
 #include "support/config.hpp"
+#include "support/index_helper.hpp"
 #include "utils-cpp.hpp"
 #include "visitor/common.hpp"
 #include "visitor/memory.hpp"
-
-#include "enforce_species_floor.hpp"
-#include "rate_timestep_g.hpp"
-#include "scale_fields.hpp"
-#include "solve_rate_cool.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 

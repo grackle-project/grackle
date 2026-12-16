@@ -13,12 +13,11 @@
 #include "grackle.h"
 #include "fortran_func_decls.h"
 #include "internal_units.hpp"
+#include "LUT.hpp"
+#include "misc_rhospdot_props.hpp"
 #include "opaque_storage.hpp"
 #include "support/index_helper.hpp"
-#include "LUT.hpp"
 #include "support/status_reporting.hpp"
-
-#include "rate_timestep_g.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 

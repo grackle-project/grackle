@@ -6,12 +6,13 @@
 //===----------------------------------------------------------------------===//
 ///
 /// @file
-/// Declares signature of the rate_timestep_g function
+/// declares/implements functions for computing particular species time
+/// derivatives or associated properties
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef RATE_TIMESTEP_HPP
-#define RATE_TIMESTEP_HPP
+#ifndef MISC_RHOSPDOT_PROPS_HPP
+#define MISC_RHOSPDOT_PROPS_HPP
 
 #include "grackle.h"             // gr_float
 #include "fortran_func_decls.h"  // gr_mask_int
@@ -241,4 +242,4 @@ void add_chem_rxn_edot_contrib(double* edot, gr_mask_type anydust,
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
-#endif /* RATE_TIMESTEP_H */
+#endif  // MISC_RHOSPDOT_PROPS_HPP

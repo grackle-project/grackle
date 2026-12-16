@@ -23,10 +23,10 @@
 #include "grackle.h"
 #include "internal_types.hpp"
 #include "lnT_prep.hpp"
-#include "mask.hpp"
-#include "rate_timestep_g.hpp"
-#include "radiative/photo_rate_storage.hpp"
 #include "lookup_cool_rates1d.hpp"
+#include "mask.hpp"
+#include "misc_rhospdot_props.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
 
