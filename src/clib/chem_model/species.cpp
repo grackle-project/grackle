@@ -107,6 +107,15 @@ Expected<void, Error> setup_dyn_dustsp_field_query_maps(
     }
     dest_bimap = std::move(rslt).value();
   }
+
+  // maybe there's a better spot for this?
+  int n_dust_sp =
+      my_rates->opaque_storage->field_query_dyn_dustsp_densities.size();
+  GR_INTERNAL_REQUIRE(
+      n_dust_sp <= GRIMPL_MAX_DYN_DUSTSP,
+      "GRIMPL_MAX_DYN_DUSTSP_DENS macro is currently too small. The current "
+      "configuration requires it to be at least %d",
+      n_dust_sp);
   return Expected<void, Error>();  // <- success!
 }
 

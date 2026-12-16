@@ -88,6 +88,7 @@ c     This is the fortran definition of grackle_field_data
          TYPE(C_PTR) :: Al_density
          TYPE(C_PTR) :: S_density
          TYPE(C_PTR) :: Fe_density
+         TYPE(C_PTR) :: dyn_dustsp_density(GRIMPL_MAX_DYN_DUSTSP)
          TYPE(C_PTR) :: MgSiO3_dust_density
          TYPE(C_PTR) :: AC_dust_density
          TYPE(C_PTR) :: SiM_dust_density

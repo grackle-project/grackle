@@ -127,6 +127,8 @@ typedef struct
   gr_float *S_density;
   gr_float *Fe_density;
 
+  gr_float* dyn_dustsp_density[GRIMPL_MAX_DYN_DUSTSP];
+
   // dust_species = 1
   gr_float *MgSiO3_dust_density; // enstatite
   gr_float *AC_dust_density; // amorphous carbon
