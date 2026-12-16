@@ -10,6 +10,8 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include <utility>  // std::pair
+
 #include "chem_model/species.hpp"
 #include "chem_model/species_builder.hpp"
 #include "opaque_storage.hpp"
@@ -82,14 +84,15 @@ Expected<SpInitializeInfo, Error> infer_species_maps(
 
 Expected<void, Error> setup_dyn_dustsp_field_query_maps(
     chemistry_data_storage* my_rates, const SpInitializeInfo& sp_init_info) {
-  std::tuple<const char*, SpKind, FrozenKeyIdxBiMap&> itr_packs[] = {
-      {"dust", SpKind::DUST,
-       my_rates->opaque_storage->field_query_dyn_dustsp_densities}};
+  gr_opaque_storage* storage = my_rates->opaque_storage;
+  std::pair<SpKind, FrozenKeyIdxBiMap&> itr_packs[] = {
+      {SpKind::METAL, storage->field_query_dyn_metalsp_densities},
+      {SpKind::DUST, storage->field_query_dyn_dustsp_densities}};
   for (auto& pack : itr_packs) {
-    auto [kind_name, kind, dest_bimap] = pack;
+    auto [kind, dest_bimap] = pack;
 
     GRIMPL_NS::IndexInterval1D bounds =
-        my_rates->opaque_storage->sp_kind_map.part_bounds(SpKind::DUST);
+        my_rates->opaque_storage->sp_kind_map.part_bounds(kind);
     std::vector<std::string> field_names;
     for (int id = bounds.start; id < bounds.stop; id++) {
       const char* sp_name = sp_init_info.name_map.inverse_find(id);
@@ -103,7 +106,7 @@ Expected<void, Error> setup_dyn_dustsp_field_query_maps(
       return Unexpected(rslt.error().contextf(
           "Unable to build bimap to support querying of dynamically evolved "
           "%s species",
-          kind_name));
+          stringify(kind)));
     }
     dest_bimap = std::move(rslt).value();
   }

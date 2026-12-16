@@ -30,6 +30,7 @@ from gracklepy.utilities.physical_constants import \
     mass_hydrogen_cgs
 
 # approximate masses of each "element" we follow
+# TODO: use values returned by my_chemistry._experimental_nuclide_mass_factors
 _element_masses = {
     "H": 1,
     "D": 2,
@@ -45,6 +46,8 @@ _element_masses = {
     "metal": 16,
 }
 
+# Each species's nuclide composition and total mass is computed internally by
+# grackle. It probably makes sense to try to provide that information directly
 _species_info = {
     "HI": {"H": 1},
     "HII": {"H": 1},
@@ -181,47 +184,13 @@ _primordial_chemistry_densities[4] = \
    "HDII_density",
    "HeHII_density"]
 
-# controlled by metal_chemistry parameter
-_metal_chemistry_densities = {0: []}
-_metal_chemistry_densities[1] = \
-  ["CI_density",
-   "CII_density",
-   "COI_density",
-   "CO2I_density",
-   "OI_density",
-   "OHI_density",
-   "H2OI_density",
-   "O2I_density",
-   "SiI_density",
-   "SiOI_density",
-   "SiO2I_density",
-   "CHI_density",
-   "CH2I_density",
-   "COII_density",
-   "OII_density",
-   "OHII_density",
-   "H2OII_density",
-   "H3OII_density",
-   "O2II_density"]
-
-# controlled by dust_species parameter
-_dust_metal_densities = {0: []}
-_dust_metal_densities[1] = \
-  ["Mg_density"]
-_dust_metal_densities[2] = \
-  _dust_metal_densities[1] + \
-  ["Al_density",
-   "S_density",
-   "Fe_density"]
-_dust_metal_densities[3] = \
-  _dust_metal_densities[2]
-
 
 def _required_nuclides(my_chemistry):
     """
     Return the names of all the elements that we are following in an atomic
     state in some form, either as individual ions or as the entire element.
     """
+    # todo: it would be nice to directly query grackle for this information
     elements = ()
     if my_chemistry.primordial_chemistry > 0:
         elements += ("H", "He")
@@ -257,6 +226,13 @@ def _ordered_inject_pathway_yield_densities(my_chemistry):
 
 _base_radiation_transfer_fields = ["RT_heating_rate"]
 
+def _ordered_dyn_metalsp_densities(my_chemistry):
+    """
+    Returns the names of dynamically evolved dust species density field names
+    (if any) in the appropriate order
+    """
+    return my_chemistry._dyn_metalsp_density_field_names()
+
 def _ordered_dyn_dustsp_densities(my_chemistry):
     """
     Returns the names of dynamically evolved dust species density field names
@@ -267,15 +243,16 @@ def _ordered_dyn_dustsp_densities(my_chemistry):
 def _required_density_fields(my_chemistry):
     my_fields = \
       _primordial_chemistry_densities[my_chemistry.primordial_chemistry].copy() + \
-      _metal_chemistry_densities[my_chemistry.metal_chemistry].copy()
+      _ordered_dyn_metalsp_densities(my_chemistry)
     if my_chemistry.metal_cooling == 1:
         my_fields.append("metal_density")
     if my_chemistry.use_dust_density_field == 1:
         my_fields.append("dust_density")
     if my_chemistry.dust_chemistry == 2:
-        my_fields.extend(_dust_metal_densities[my_chemistry.dust_species])
-        # todo: investigate why hoisting the next line out of the if-statement
-        #       causes test-failures...
+        # todo: why does hoisting the next line out of the if-statement cause
+        #       causes test-failures?
+        # -> I think it's because metal_chemistry=1 currently uses inject
+        #    pathways (for make_consistent)
         my_fields.extend(_ordered_inject_pathway_yield_densities(my_chemistry))
     my_fields.extend(_ordered_dyn_dustsp_densities(my_chemistry))
     return my_fields
@@ -387,6 +364,8 @@ class FluidContainer(dict):
         # -> care is taken so that this works even if there are 0 fields in a
         #    field_pack
         pairs = [
+            ("_dyn_metalsp_density_arrays",
+             _ordered_dyn_metalsp_densities(chemistry_data)),
             ("_dyn_dustsp_density_arrays",
              _ordered_dyn_dustsp_densities(chemistry_data)),
             ("_inj_path_density_arrays",

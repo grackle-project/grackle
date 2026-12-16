@@ -98,6 +98,10 @@ typedef struct
   gr_float *HDII_density;
   gr_float *HeHII_density;
 
+
+  // will be used to track dynamically evolved metal species densities
+  gr_float* dyn_metalsp_density[GRIMPL_MAX_DYN_METALSP];
+
   // metal_chemistry = 1
   gr_float *CI_density;
   gr_float *CII_density;
@@ -127,6 +131,7 @@ typedef struct
   gr_float *S_density;
   gr_float *Fe_density;
 
+  // tracks dynamically evolved dust species densities
   gr_float* dyn_dustsp_density[GRIMPL_MAX_DYN_DUSTSP];
 
   // metal_chemistry = 1 && multi_metals = 1

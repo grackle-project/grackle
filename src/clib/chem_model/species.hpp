@@ -22,6 +22,7 @@
 #include "../support/PartMap.hpp"
 #include "chem_model/nuclide_model.hpp"
 #include "grackle.h"
+#include "support/status_reporting.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 
@@ -63,6 +64,23 @@ enum class SpKind {
   FILLER_A,    ///< right now, this is temporary
   FILLER_B     ///< right now, this is temporary
 };
+
+inline const char* stringify(SpKind kind) {
+  switch (kind) {
+    case SpKind::PRIMORDIAL:
+      return "primordial";
+    case SpKind::METAL:
+      return "metal";
+    case SpKind::DUST:
+      return "dust";
+    case SpKind::FILLER_A:
+      return "<filler-kind-a>";
+    case SpKind::FILLER_B:
+      return "<filler-kind-b>";
+    default:
+      GR_INTERNAL_UNREACHABLE_ERROR();
+  }
+}
 
 /// @brief aggregates queryable information about the species model
 ///

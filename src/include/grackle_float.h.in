@@ -35,14 +35,15 @@
 //    value(s) used in grackle_defs.pxd
 //
 // The macros are for:
+// - GRIMPL_MAX_DYN_METALSP: for dynamically evolved metal species
 // - GRIMPL_MAX_DYN_DUSTSP: for dynamically evolved dust species
 // - GRIMPL_MAX_INJ_PATHWAYS: for injection pathways
 // - GRIMPL_MAX_EXT_RAD_RXN_RATES: for external radiative reaction rates
 #endif
+#define GRIMPL_MAX_DYN_METALSP 23
 #define GRIMPL_MAX_DYN_DUSTSP 13
 #define GRIMPL_MAX_INJ_PATHWAYS 12
 #define GRIMPL_MAX_EXT_RAD_RXN_RATES 13
-
 
 
 #ifdef __cplusplus
@@ -54,8 +55,9 @@
 // -> we reserve the right to change the values associated with a constant name
 //    at any time 
 #endif
-#define GR_FIELD_CAT_DYN_DUSTSP_DENS 0
-#define GR_FIELD_CAT_INJ_PATHWAY 1
-#define GR_FIELD_CAT_EXT_RAD_RXNRATE 2
+#define GR_FIELD_CAT_DYN_METALSP_DENS 0
+#define GR_FIELD_CAT_DYN_DUSTSP_DENS 1
+#define GR_FIELD_CAT_INJ_PATHWAY 2
+#define GR_FIELD_CAT_EXT_RAD_RXNRATE 3
 
 #endif

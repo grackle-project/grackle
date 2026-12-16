@@ -127,6 +127,15 @@ cdef extern from "grackle.h":
       gr_float *DM_density;
       gr_float *HDII_density;
       gr_float *HeHII_density;
+
+      # the array-length should be kept synchronized with the value of the
+      # GRIMPL_MAX_INJ_PATHWAYS macro
+      # -> cython prevents us from directly using GRIMPL_MAX_DYN_DUSTSP
+      # -> unfortunately cython doesn't complain if the values differ
+      # -> I suspect the specified length may not actually matter, but that
+      #    is NOT confirmed by the documentation
+      gr_float *dyn_metalsp_density[23];
+
       gr_float *CI_density;
       gr_float *CII_density;
       gr_float *COI_density;
@@ -291,6 +300,7 @@ cdef extern from "grackle.h":
     # named constant(s) that are passed to gr_get_field_id & gr_get_field_name
     # -> since these are declared as macros, we just treat them as if they are
     #    global variables (as recommended by cython docs)
+    int GR_FIELD_CAT_DYN_METALSP_DENS
     int GR_FIELD_CAT_DYN_DUSTSP_DENS
     int GR_FIELD_CAT_INJ_PATHWAY
     int GR_FIELD_CAT_EXT_RAD_RXNRATE
