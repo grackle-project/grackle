@@ -132,9 +132,6 @@ struct Assorted1ElemBuf {
   // the remaining buffers were originally reallocated (on the stack)
   // every time calculated the time derivatives were computed.
   gr_mask_type itmask[1];
-  // These are used to compute values that we totally ignore in this context
-  double dedot[1];
-  double HIdot[1];
 };
 
 /// this struct is used to organize some temporary data that is used for
@@ -520,9 +517,10 @@ inline void derivatives(
   // -> we don't care about these quantities (we recompute them later)
   // -> we only care about how the following function also modifies edot
   if (pack.calculate_edot)  {
+    double dummy_dedot, dummy_HIdot;
 
     rate_timestep_g(
-      pack.other_scratch_buf.dedot, pack.other_scratch_buf.HIdot,
+      &dummy_dedot, &dummy_HIdot,
       pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
       pack.other_scratch_buf.itmask, pack.other_scratch_buf.edot,
       internalu, my_chemistry, my_rates,
