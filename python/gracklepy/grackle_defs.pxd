@@ -296,6 +296,7 @@ cdef extern from "grackle.h":
     # named constant(s) that are passed to gr_get_field_id & gr_get_field_name
     # -> since these are declared as macros, we just treat them as if they are
     #    global variables (as recommended by cython docs)
+    int GR_FIELD_CAT_DYN_DUSTSP_DENS
     int GR_FIELD_CAT_INJ_PATHWAY
     int GR_FIELD_CAT_EXT_RAD_RXNRATE
 

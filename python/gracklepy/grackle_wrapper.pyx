@@ -202,6 +202,15 @@ cdef class chemistry_data:
             f"'{type(self).__name__}' object has no attribute '{name}'"
         )
 
+    
+    def _dyn_dustsp_density_field_names(self) -> list[str]:
+        """
+        Return the expected dynamically evolved dust species field names for
+        the current configuration
+        """
+        return _query_field_names(&self.rates, GR_FIELD_CAT_DYN_DUSTSP_DENS,
+                                  "dynamically-evolved dust species fields")
+
     def _inj_path_field_names(self) -> list[str]:
         """Return the expected inject path field names for current configuration
         """

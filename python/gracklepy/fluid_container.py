@@ -128,7 +128,25 @@ _calculated_fields = \
    "pressure",
    "temperature"]
 
-_indirectly_calculated_fields = {}
+# these are fields that are currently tracked inside of the grackle_field_data
+# struct that are computed as a side effect of invoking Grackle's functions.
+# -> in the near future, these fields will ALL be removed and will be directly
+#    computed by a grackle cease to function in this manner
+_indirectly_calculated_fields = {
+    "MgSiO3_dust_temperature" : "calculate_dust_temperature",
+    "AC_dust_temperature" : "calculate_dust_temperature",
+    "SiM_dust_temperature" : "calculate_dust_temperature",
+    "FeM_dust_temperature" : "calculate_dust_temperature",
+    "Mg2SiO4_dust_temperature" : "calculate_dust_temperature",
+    "Fe3O4_dust_temperature" : "calculate_dust_temperature",
+    "SiO2_dust_temperature" : "calculate_dust_temperature",
+    "MgO_dust_temperature" : "calculate_dust_temperature",
+    "FeS_dust_temperature" : "calculate_dust_temperature",
+    "Al2O3_dust_temperature" : "calculate_dust_temperature",
+    "ref_org_dust_temperature" : "calculate_dust_temperature",
+    "vol_org_dust_temperature" : "calculate_dust_temperature",
+    "H2O_ice_dust_temperature" : "calculate_dust_temperature"
+}
 
 # These are calculated by the FluidContainer as
 # combinations of other fields. They do not
@@ -198,36 +216,6 @@ _dust_metal_densities[2] = \
 _dust_metal_densities[3] = \
   _dust_metal_densities[2]
 
-# controlled by dust_species parameter
-_dust_species = {0: []}
-_dust_species[1] = \
-  ["MgSiO3",
-   "AC"]
-_dust_species[2] = \
-  _dust_species[1] + \
-  ["SiM",
-   "FeM",
-   "Mg2SiO4",
-   "Fe3O4",
-   "SiO2",
-   "MgO",
-   "FeS",
-   "Al2O3"]
-_dust_species[3] = \
-  _dust_species[2] + \
-  ["ref_org",
-   "vol_org",
-   "H2O_ice"]
-_dust_densities = {idust: [f"{spec}_dust_density"
-                           for spec in _dust_species[idust]]
-                   for idust in _dust_species}
-_dust_temperatures = {idust: [f"{spec}_dust_temperature"
-                              for spec in _dust_species[idust]]
-                      for idust in _dust_species}
-_indirectly_calculated_fields.update(
-    {field: "calculate_dust_temperature"
-     for field in _dust_temperatures[max(_dust_temperatures.keys())]}
-)
 
 def _required_nuclides(my_chemistry):
     """
@@ -250,7 +238,7 @@ def _required_nuclides(my_chemistry):
 def _ordered_inject_pathway_yield_densities(my_chemistry):
     """
     Returns the names of metal yield density field names for each injection
-    pathway in the appropriate order
+    pathway (if any) in the appropriate order
     """
     inject_path_names = my_chemistry._inj_path_field_names()
 
@@ -267,8 +255,14 @@ def _ordered_inject_pathway_yield_densities(my_chemistry):
             )
     return inject_path_names
 
-_base_radiation_transfer_fields = \
-  ["RT_heating_rate"]
+_base_radiation_transfer_fields = ["RT_heating_rate"]
+
+def _ordered_dyn_dustsp_densities(my_chemistry):
+    """
+    Returns the names of dynamically evolved dust species density field names
+    (if any) in the appropriate order
+    """
+    return my_chemistry._dyn_dustsp_density_field_names()
 
 def _required_density_fields(my_chemistry):
     my_fields = \
@@ -280,8 +274,10 @@ def _required_density_fields(my_chemistry):
         my_fields.append("dust_density")
     if my_chemistry.dust_chemistry == 2:
         my_fields.extend(_dust_metal_densities[my_chemistry.dust_species])
-        my_fields.extend(_dust_densities[my_chemistry.dust_species])
+        # todo: investigate why hoisting the next line out of the if-statement
+        #       causes test-failures...
         my_fields.extend(_ordered_inject_pathway_yield_densities(my_chemistry))
+    my_fields.extend(_ordered_dyn_dustsp_densities(my_chemistry))
     return my_fields
 
 def _required_radiation_transfer_fields(my_chemistry):
@@ -310,8 +306,15 @@ def _required_extra_fields(my_chemistry):
 
 def _required_calculated_fields(my_chemistry):
     my_fields = _calculated_fields.copy()
+    # todo: maybe we only conditionally include dust_temperature if
+    #       my_chemistry.dust_chemistry == 1? We certainly don't want it if
+    #       we have temperatures for each dust-species...
+
     if my_chemistry.dust_chemistry == 2 and my_chemistry.dust_species > 0:
-        my_fields.extend(_dust_temperatures[my_chemistry.dust_species])
+        my_fields.extend(
+            f"{dustsp_dens_name[:-13]}_dust_temperature"
+            for dustsp_dens_name in _ordered_dyn_dustsp_densities(my_chemistry)
+        )
     return my_fields
 
 def _photo_units(my_chemistry):
@@ -384,6 +387,8 @@ class FluidContainer(dict):
         # -> care is taken so that this works even if there are 0 fields in a
         #    field_pack
         pairs = [
+            ("_dyn_dustsp_densities",
+             _ordered_dyn_dustsp_densities(chemistry_data)),
             ("_inj_path_density_arrays",
              self.inject_pathway_density_yield_fields),
             ("_rad_rxn_rates", _required_photo_rate_fields(chemistry_data))
