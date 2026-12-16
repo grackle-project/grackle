@@ -24,6 +24,7 @@
 #include "internal_types.hpp"
 #include "lnT_prep.hpp"
 #include "mask.hpp"
+#include "opaque_storage.hpp"
 #include "rate_timestep_g.hpp"
 #include "radiative/photo_rate_storage.hpp"
 #include "lookup_cool_rates1d.hpp"
@@ -292,7 +293,9 @@ inline void configure_ContextPack(
   copy_offset_fieldmember_ptrs_(&pack->fields, my_fields, field_idx1d);
   // now we overwrite each field corresponding to a dynamically evolved quantity
   // to point to a pre-allocated quantity
-  copy_contigSpTable_fieldmember_ptrs_(&pack->fields, pack->sp_density_buf, 1);
+  const gr_opaque_storage* ostorage = pack->fwd_args.my_rates->opaque_storage;
+  copy_contigSpTable_fieldmember_ptrs_(&pack->fields, pack->sp_density_buf, 1,
+                                       ostorage->sp_kind_map);
   pack->fields.internal_energy = pack->eint_field_buf;
 
   // let's overwrite the pointer wrapped by FieldAdaptorManager

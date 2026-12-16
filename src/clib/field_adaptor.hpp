@@ -17,10 +17,12 @@
 #include <cstddef>
 #include <tuple>
 #include <vector>
+#include "chem_model/species.hpp"
 #include "grackle.h"
 #include "LUT.hpp"
-#include "support/index_helper.hpp"
 #include "support/config.hpp"
+#include "support/index_helper.hpp"
+#include "support/PartMap.hpp"
 #include "support/status_reporting.hpp"
 #include "support/View.hpp"
 
@@ -104,9 +106,9 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
 /// transcription. In the long-term, the full grackle_field_data struct is not
 /// well suited to be the common container that all chemistry functions operate
 /// on.
-inline void copy_contigSpTable_fieldmember_ptrs_(grackle_field_data* my_fields,
-                                                 gr_float* species_table,
-                                                 long long nelem_per_species) {
+inline void copy_contigSpTable_fieldmember_ptrs_(
+    grackle_field_data* my_fields, gr_float* species_table,
+    long long nelem_per_species, const PartMap<SpKind>& sp_kind_map) {
   GRIMPL_REQUIRE(nelem_per_species > 0,
                  "The number of elements per species must exceed 0");
 
@@ -120,16 +122,14 @@ inline void copy_contigSpTable_fieldmember_ptrs_(grackle_field_data* my_fields,
 #undef ENTRY_AGGREGATED
 #undef ENTRY
 
-  // todo: revisit this logic (I it simplifies if the function is passed
-  //       sp_kind_map as an argument)
-  static_assert(DustSpLUT::NUM_ENTRIES <= GRIMPL_MAX_DYN_DUSTSP);
-  constexpr int metal_offset = PrimordialSpLUT::NUM_ENTRIES;
-  constexpr int dust_offset = metal_offset + MetalSpLUT::NUM_ENTRIES;
-  static_assert(SpLUT::AC_dust == (dust_offset + DustSpLUT::AC_dust),
-                "sanity-check failed!");
-  for (int id = 0; id < DustSpLUT::NUM_ENTRIES; id++) {
-    my_fields->dyn_dustsp_density[id] =
-        &species_table[nelem_per_species * (dust_offset + id)];
+  SpKind kinds[] = {SpKind::DUST};
+  for (SpKind kind : kinds) {
+    IndexInterval1D bounds = sp_kind_map.part_bounds(kind);
+    int n = bounds.stop - bounds.start;
+    for (int id = 0; id < n; id++) {
+      my_fields->dyn_dustsp_density[id] =
+          &species_table[nelem_per_species * (bounds.start + id)];
+    }
   }
 }
 
@@ -194,6 +194,9 @@ class FieldAdaptorManager {
   // the backend, so we'll start out simple
   std::vector<gr_float*> sp_arr_of_ptrs_;
 
+  // tracks intervals of indices corresponding to different kinds of species
+  PartMap<SpKind> sp_kind_map_;
+
 public:
   /// Override the wrapped @ref grackle_field_data pointer
   ///
@@ -233,11 +236,23 @@ public:
     for (int id = 0; id < DustSpLUT::NUM_ENTRIES; id++) {
       sp_arr_of_ptrs_[dust_offset + id] = field_data->dyn_dustsp_density[id];
     }
+
+    // why doesn't the following logic work?
+    //   SpKind kinds[] = {SpKind::DUST};
+    //   for (SpKind kind : kinds) {
+    //     IndexInterval1D bounds = sp_kind_map_.part_bounds(kind);
+    //     int n = bounds.stop - bounds.start;
+    //     for (int id = 0; id < n; id++) {
+    //       sp_arr_of_ptrs_[bounds.start + id] =
+    //       field_data->dyn_dustsp_density[id];
+    //     }
+    //   }
   }
 
   /// @brief Construct a new instance
-  explicit FieldAdaptorManager(const grackle_field_data* field_data)
-      : field_data_(nullptr) {
+  FieldAdaptorManager(const grackle_field_data* field_data,
+                      PartMap<SpKind> sp_kind_map)
+      : field_data_(nullptr), sp_kind_map_(sp_kind_map) {
     unsafe_reset_wrapped_ptr(field_data);
   }
 

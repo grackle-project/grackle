@@ -722,7 +722,8 @@ int solve_rate_cool(
     // each OMP thread separately initializes/allocates variables defined in
     // the current scope and then enters the for-loop
 
-    FieldAdaptorManager field_adaptor_mgr(my_fields);
+    FieldAdaptorManager field_adaptor_mgr(
+        my_fields,  my_rates->opaque_storage->sp_kind_map);
 
     grackle::impl::LnTLinInterpBuf logTlininterp_buf =
       grackle::impl::new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
