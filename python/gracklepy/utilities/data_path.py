@@ -18,7 +18,7 @@ from gracklepy.utilities.misc import dirname
 
 if _is_editable_installation():
     # Note, this only works with an editable install of gracklepy.
-    _install_dir = dirname(os.path.abspath(__file__), level=5)
+    _install_dir = dirname(os.path.abspath(__file__), level=4)
     grackle_data_dir = os.path.join(_install_dir, "input")
 else:
     raise RuntimeError(
