@@ -23,6 +23,7 @@
 #include "internal_types.hpp"
 #include "math/misc.hpp"
 #include "opaque_storage.hpp"
+#include "radiative/photo_rate_storage.hpp"
 
 namespace grackle::impl {
 
@@ -48,7 +49,7 @@ namespace grackle::impl {
 void secondary_ionization_adjustments(IndexRange idx_range,
                                       const gr_mask_type* itmask,
                                       grackle_field_data* my_fields,
-                                      photo_rate_storage my_uvb_rates,
+                                      const PhotoRateStorage& my_uvb_rates,
                                       InternalGrUnits internalu,
                                       double* const* kph_buf) {
   // construct views of HI_density & HII_density fields
@@ -348,40 +349,42 @@ inline void setup_photo_rate_buffers(IndexRange idx_range,
                                      const gr_mask_type* itmask,
                                      const gr_mask_type* itmask_metal,
                                      chemistry_data* my_chemistry,
-                                     photo_rate_storage my_uvb_rates,
+                                     const PhotoRateStorage& my_uvb_rates,
                                      grackle_field_data* my_fields,
                                      double* const* kph_buf) {
-  calculate_photo_rate_buffer(idx_range, itmask, my_fields,
-                              my_chemistry->use_HI_ionization, my_uvb_rates.k24,
-                              my_fields->HI_ionization_rate,
-                              kph_buf[PhotoRxnLUT::k24]);
-  calculate_photo_rate_buffer(idx_range, itmask, my_fields,
-                              my_chemistry->use_HeII_ionization,
-                              my_uvb_rates.k25, my_fields->HeII_ionization_rate,
-                              kph_buf[PhotoRxnLUT::k25]);
-  calculate_photo_rate_buffer(idx_range, itmask, my_fields,
-                              my_chemistry->use_HeI_ionization,
-                              my_uvb_rates.k26, my_fields->HeI_ionization_rate,
-                              kph_buf[PhotoRxnLUT::k26]);
-  calculate_photo_rate_buffer(idx_range, itmask, my_fields,
-                              my_chemistry->use_HM_detachment, my_uvb_rates.k27,
-                              my_fields->HM_detachment_rate,
-                              kph_buf[PhotoRxnLUT::k27]);
+  const double* bkg_rates = my_uvb_rates.photo_rxn_rates;
+  calculate_photo_rate_buffer(
+      idx_range, itmask, my_fields, my_chemistry->use_HI_ionization,
+      bkg_rates[PhotoRxnLUT::k24], my_fields->HI_ionization_rate,
+      kph_buf[PhotoRxnLUT::k24]);
+  calculate_photo_rate_buffer(
+      idx_range, itmask, my_fields, my_chemistry->use_HeII_ionization,
+      bkg_rates[PhotoRxnLUT::k25], my_fields->HeII_ionization_rate,
+      kph_buf[PhotoRxnLUT::k25]);
+  calculate_photo_rate_buffer(
+      idx_range, itmask, my_fields, my_chemistry->use_HeI_ionization,
+      bkg_rates[PhotoRxnLUT::k26], my_fields->HeI_ionization_rate,
+      kph_buf[PhotoRxnLUT::k26]);
+  calculate_photo_rate_buffer(
+      idx_range, itmask, my_fields, my_chemistry->use_HM_detachment,
+      bkg_rates[PhotoRxnLUT::k27], my_fields->HM_detachment_rate,
+      kph_buf[PhotoRxnLUT::k27]);
   calculate_photo_rate_buffer(
       idx_range, itmask, my_fields, my_chemistry->use_H2II_dissociation,
-      my_uvb_rates.k28, my_fields->H2II_dissociation_rate,
+      bkg_rates[PhotoRxnLUT::k28], my_fields->H2II_dissociation_rate,
       kph_buf[PhotoRxnLUT::k28]);
-  calculate_photo_rate_buffer(idx_range, itmask, my_fields,
-                              my_chemistry->use_H2I_ionization,
-                              my_uvb_rates.k29, my_fields->H2I_ionization_rate,
-                              kph_buf[PhotoRxnLUT::k29]);
   calculate_photo_rate_buffer(
-      idx_range, itmask, my_fields,
-      my_chemistry->use_H2II_dissociative_ionization, my_uvb_rates.k30,
-      my_fields->H2II_dissociative_ionization_rate, kph_buf[PhotoRxnLUT::k30]);
+      idx_range, itmask, my_fields, my_chemistry->use_H2I_ionization,
+      bkg_rates[PhotoRxnLUT::k29], my_fields->H2I_ionization_rate,
+      kph_buf[PhotoRxnLUT::k29]);
+  calculate_photo_rate_buffer(idx_range, itmask, my_fields,
+                              my_chemistry->use_H2II_dissociative_ionization,
+                              bkg_rates[PhotoRxnLUT::k30],
+                              my_fields->H2II_dissociative_ionization_rate,
+                              kph_buf[PhotoRxnLUT::k30]);
   calculate_photo_rate_buffer(
       idx_range, itmask, my_fields, my_chemistry->use_H2I_dissociation,
-      my_uvb_rates.k31, my_fields->H2I_dissociation_rate,
+      bkg_rates[PhotoRxnLUT::k31], my_fields->H2I_dissociation_rate,
       kph_buf[PhotoRxnLUT::k31]);
   // metal photo-ionization/photo-dissociation rates. Each buffer holds
   // the total rate: the UV background part set here plus the
@@ -393,26 +396,26 @@ inline void setup_photo_rate_buffers(IndexRange idx_range,
   // gas is transparent.
   calculate_photo_rate_buffer(
       idx_range, itmask_metal, my_fields, my_chemistry->use_CI_ionization,
-      my_uvb_rates.kphCI_bg, my_fields->CI_ionization_rate,
+      bkg_rates[PhotoRxnLUT::kphCI], my_fields->CI_ionization_rate,
       kph_buf[PhotoRxnLUT::kphCI]);
   calculate_photo_rate_buffer(
       idx_range, itmask_metal, my_fields, my_chemistry->use_OI_ionization,
-      my_uvb_rates.kphOI_bg, my_fields->OI_ionization_rate,
+      bkg_rates[PhotoRxnLUT::kphOI], my_fields->OI_ionization_rate,
       kph_buf[PhotoRxnLUT::kphOI]);
   calculate_photo_rate_buffer(
       idx_range, itmask_metal, my_fields, my_chemistry->use_COI_dissociation,
-      my_uvb_rates.kdissCO_bg, my_fields->COI_dissociation_rate,
+      bkg_rates[PhotoRxnLUT::kdissCO], my_fields->COI_dissociation_rate,
       kph_buf[PhotoRxnLUT::kdissCO]);
   calculate_photo_rate_buffer(
       idx_range, itmask_metal, my_fields, my_chemistry->use_OHI_dissociation,
-      my_uvb_rates.kdissOH_bg, my_fields->OHI_dissociation_rate,
+      bkg_rates[PhotoRxnLUT::kdissOH], my_fields->OHI_dissociation_rate,
       kph_buf[PhotoRxnLUT::kdissOH]);
   // TODO: the Leiden H2O cross section has two dissociation branches
   // (H2O -> OH + H and H2O -> O + H2/2H). The table stores the total
   // and grackle only implements the OH + H channel; revisit this.
   calculate_photo_rate_buffer(
       idx_range, itmask_metal, my_fields, my_chemistry->use_H2OI_dissociation,
-      my_uvb_rates.kdissH2O_bg, my_fields->H2OI_dissociation_rate,
+      bkg_rates[PhotoRxnLUT::kdissH2O], my_fields->H2OI_dissociation_rate,
       kph_buf[PhotoRxnLUT::kdissH2O]);
 }
 
@@ -421,7 +424,7 @@ inline void model_H2I_dissociation_shielding(
     double* const* kph_buf, IndexRange idx_range, const double* tgas1d,
     const double* mmw, double dom, double dx_cgs, double c_ljeans,
     const gr_mask_type* itmask, chemistry_data* my_chemistry,
-    grackle_field_data* my_fields, photo_rate_storage my_uvb_rates,
+    grackle_field_data* my_fields, const PhotoRateStorage& my_uvb_rates,
     InternalGrUnits internalu) {
   if (my_chemistry->primordial_chemistry <= 1) {
     return;
@@ -551,11 +554,13 @@ struct ShieldFactorCalculator {
 inline ShieldFactorCalculator setup_shield_factor_calculator(
     const double* tgas1d, IndexRange idx_range, double dom,
     chemistry_data* my_chemistry, grackle_field_data* my_fields,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu) {
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu) {
   ShieldFactorCalculator calc;
   calc.tgas1d = tgas1d;
-  calc.k24_div_tbase1 = my_uvb_rates.k24 / internalu.tbase1;
-  calc.k26_div_tbase1 = my_uvb_rates.k26 / internalu.tbase1;
+  calc.k24_div_tbase1 =
+      my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k24] / internalu.tbase1;
+  calc.k26_div_tbase1 =
+      my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k26] / internalu.tbase1;
   calc.crsHI = my_uvb_rates.crsHI;
   calc.crsHeI = my_uvb_rates.crsHeI;
   calc.dom = dom;
@@ -662,7 +667,7 @@ inline ShieldFactor calc_shield_factor(const ShieldFactorCalculator* calc,
 /// function matches the value that was used to construct `calculator`
 inline void apply_misc_shield_factors(
     double* const* kph_buf, IndexRange idx_range, const gr_mask_type* itmask,
-    int self_shielding_method, photo_rate_storage my_uvb_rates,
+    int self_shielding_method, const PhotoRateStorage& my_uvb_rates,
     const ShieldFactorCalculator* calculator) {
   if (self_shielding_method == 1) {
     // approximate self shielding using Eq. 13 and 14 from
@@ -674,7 +679,7 @@ inline void apply_misc_shield_factors(
     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         ShieldFactor tmp = calc_shield_factor(calculator, i);
-        if (my_uvb_rates.k24 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k24] < tiny8) {
           kph_buf[PhotoRxnLUT::k24][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k24][i] =
@@ -682,7 +687,7 @@ inline void apply_misc_shield_factors(
         }
 
         // Scale H2 direct ionization radiation
-        if (my_uvb_rates.k29 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k29] < tiny8) {
           kph_buf[PhotoRxnLUT::k29][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k29][i] =
@@ -692,15 +697,17 @@ inline void apply_misc_shield_factors(
         // Scale O I photo-ionization (13.62 eV) using the same scaling as
         // HI. The C I ionization and CO dissociation rates are left
         // optically thin: they are driven by photons below the Lyman limit.
-        if (my_uvb_rates.kphOI_bg < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::kphOI] < tiny8) {
           kph_buf[PhotoRxnLUT::kphOI][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::kphOI][i] =
               kph_buf[PhotoRxnLUT::kphOI][i] * tmp.f_shield_H;
         }
 
-        kph_buf[PhotoRxnLUT::k25][i] = my_uvb_rates.k25;
-        kph_buf[PhotoRxnLUT::k26][i] = my_uvb_rates.k26;
+        kph_buf[PhotoRxnLUT::k25][i] =
+            my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k25];
+        kph_buf[PhotoRxnLUT::k26][i] =
+            my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k26];
       }
     }
 
@@ -718,7 +725,7 @@ inline void apply_misc_shield_factors(
     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         ShieldFactor tmp = calc_shield_factor(calculator, i);
-        if (my_uvb_rates.k24 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k24] < tiny8) {
           kph_buf[PhotoRxnLUT::k24][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k24][i] =
@@ -726,7 +733,7 @@ inline void apply_misc_shield_factors(
         }
 
         // Scale H2 direct ionization radiation
-        if (my_uvb_rates.k29 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k29] < tiny8) {
           kph_buf[PhotoRxnLUT::k29][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k29][i] =
@@ -736,7 +743,7 @@ inline void apply_misc_shield_factors(
         // Scale O I photo-ionization (13.62 eV) using the same scaling as
         // HI. The C I ionization and CO dissociation rates are left
         // optically thin: they are driven by photons below the Lyman limit.
-        if (my_uvb_rates.kphOI_bg < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::kphOI] < tiny8) {
           kph_buf[PhotoRxnLUT::kphOI][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::kphOI][i] =
@@ -745,7 +752,7 @@ inline void apply_misc_shield_factors(
 
         // Apply same equations to HeI (assumes HeI closely follows HI)
 
-        if (my_uvb_rates.k26 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k26] < tiny8) {
           kph_buf[PhotoRxnLUT::k26][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k26][i] =
@@ -753,21 +760,22 @@ inline void apply_misc_shield_factors(
         }
 
         // Scale H2+ dissociation radiation
-        if (my_uvb_rates.k28 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k28] < tiny8) {
           kph_buf[PhotoRxnLUT::k28][i] = 0.0;
         } else {
           kph_buf[PhotoRxnLUT::k28][i] =
               kph_buf[PhotoRxnLUT::k28][i] * tmp.f_shield_He;
         }
 
-        if (my_uvb_rates.k30 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k30] < tiny8) {
           kph_buf[PhotoRxnLUT::k30][i] = 0.0;
         } else {
           kph_buf[PhotoRxnLUT::k30][i] =
               kph_buf[PhotoRxnLUT::k30][i] * tmp.f_shield_He;
         }
 
-        kph_buf[PhotoRxnLUT::k25][i] = my_uvb_rates.k25;
+        kph_buf[PhotoRxnLUT::k25][i] =
+            my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k25];
       }
     }
 
@@ -778,7 +786,7 @@ inline void apply_misc_shield_factors(
     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         ShieldFactor tmp = calc_shield_factor(calculator, i);
-        if (my_uvb_rates.k24 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k24] < tiny8) {
           kph_buf[PhotoRxnLUT::k24][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k24][i] =
@@ -786,7 +794,7 @@ inline void apply_misc_shield_factors(
         }
 
         // Scale H2 direct ionization radiation
-        if (my_uvb_rates.k29 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k29] < tiny8) {
           kph_buf[PhotoRxnLUT::k29][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k29][i] =
@@ -796,7 +804,7 @@ inline void apply_misc_shield_factors(
         // Scale O I photo-ionization (13.62 eV) using the same scaling as
         // HI. The C I ionization and CO dissociation rates are left
         // optically thin: they are driven by photons below the Lyman limit.
-        if (my_uvb_rates.kphOI_bg < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::kphOI] < tiny8) {
           kph_buf[PhotoRxnLUT::kphOI][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::kphOI][i] =
@@ -805,7 +813,7 @@ inline void apply_misc_shield_factors(
 
         // Apply same equations to HeI (assumes HeI closely follows HI)
 
-        if (my_uvb_rates.k26 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k26] < tiny8) {
           kph_buf[PhotoRxnLUT::k26][i] = 0.;
         } else {
           kph_buf[PhotoRxnLUT::k26][i] =
@@ -813,14 +821,14 @@ inline void apply_misc_shield_factors(
         }
 
         // Scale H2+ dissociation radiation
-        if (my_uvb_rates.k28 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k28] < tiny8) {
           kph_buf[PhotoRxnLUT::k28][i] = 0.0;
         } else {
           kph_buf[PhotoRxnLUT::k28][i] =
               kph_buf[PhotoRxnLUT::k28][i] * tmp.f_shield_He;
         }
 
-        if (my_uvb_rates.k30 < tiny8) {
+        if (my_uvb_rates.photo_rxn_rates[PhotoRxnLUT::k30] < tiny8) {
           kph_buf[PhotoRxnLUT::k30][i] = 0.0;
         } else {
           kph_buf[PhotoRxnLUT::k30][i] =
@@ -881,7 +889,7 @@ inline void lookup_cool_rates1d(
     const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> species_densities,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu,
     grackle::impl::LnTLinInterpBuf logTlininterp_buf,
     FullRxnRateBuf rxn_rate_buf,
     grackle::impl::ChemHeatingRates chemheatrates_buf) {
