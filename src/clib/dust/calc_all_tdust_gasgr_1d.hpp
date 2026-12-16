@@ -33,14 +33,19 @@ namespace GRIMPL_NAMESPACE_DECL {
 ///  contributions to edot within this routine, rather than returning
 ///  the gasgr value(s). But that should be reconsidered in the future.
 ///
+///  @note
 ///  We could significantly reduce the amount of buffer space allocated
 ///  within the routine.
 ///
 /// @param[in]  trad CMB ratiation temperature
 /// @param[in]  tgas 1D array to hold the computed gas temperatures
-/// @param[out] tdust 1D array to hold the computed dust temperatures
+/// @param[out] tdust 2D view to hold the computed dust temperatures.
+///     The value of `tdust.extent(0)` depends on configuration:
+///     - for a single-species dust-model this is `1`
+///     - for a multi-grain species dust-model, this is the number of different
+///       dust temperatures that are computed per cell
 /// @param[in]  metallicity 1D array to hold the computed metallicity
-/// @param[out] dust2gas Holds the computed dust-to-gas ratio at each
+/// @param[in]  dust2gas Holds the pre-computed dust-to-gas ratio at each
 ///     location in the index range. In other words, this holds the dust mass
 ///     per unit gas mass (only used in certain configuration)
 /// @param[in]  nh 1D array of hydrogen number densities
@@ -52,11 +57,7 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[in]  kptot Array of total grain opacities
 /// @param[in]  my_chemistry Pointer to chemistry data structure
 /// @param[in]  my_rates Pointer to chemistry data storage structure
-/// @param[in]  my_fields Pointer to field data structure
 /// @param[in]  idx_range Specifies the current index-range
-/// @param[in]  grain_temperatures buffers to hold individual grain species
-///     temperatures. This is only used in certain configurations (i.e. when we
-///     aren't using the tdust argument)
 /// @param[in]  gas_grainsp_heatrate Gas-grain species heat rate collection
 /// @param[in]  logTlininterp_buf Scratch space used to temporarily hold values
 ///     for each location in @p idx_range .
@@ -66,13 +67,12 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @par History
 /// modified: January, 2026 by Christopher Bignamini & Matthew Abruzzo; C++ port
 void calc_all_tdust_gasgr_1d(
-    double trad, const double* tgas, double* tdust, const double* metallicity,
-    const double* dust2gas, const double* nh, double* gasgr_tdust,
-    const gr_mask_type* itmask_metal, double coolunit, double* gasgr,
-    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    IndexRange idx_range, GrainSpeciesCollection grain_temperatures,
-    GrainSpeciesCollection gas_grainsp_heatrate,
+    double trad, const double* tgas, View<double**> tdust,
+    const double* metallicity, const double* dust2gas, const double* nh,
+    double* gasgr_tdust, const gr_mask_type* itmask_metal, double coolunit,
+    double* gasgr, const double* myisrf, double* kptot,
+    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+    IndexRange idx_range, GrainSpeciesCollection gas_grainsp_heatrate,
     LnTLinInterpBuf logTlininterp_buf,
     InternalDustPropBuf internal_dust_prop_buf,
     GrainSpeciesCollection grain_kappa);
