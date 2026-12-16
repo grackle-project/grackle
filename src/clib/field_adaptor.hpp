@@ -15,6 +15,7 @@
 #define FIELD_ADAPTOR_HPP
 
 #include <cstddef>
+#include <tuple>
 #include <vector>
 #include "grackle.h"
 #include "LUT.hpp"
