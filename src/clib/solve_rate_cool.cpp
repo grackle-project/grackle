@@ -939,14 +939,17 @@ int solve_rate_cool(
               logTlininterp_buf, spsolvbuf.rxn_rate_buf);
 
           // Compute dedot and HIdot, the rates of change of de and HI
-          // (also updates edot contributions from H2 formation heating)
+          calc_dedot_HIdot(spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
+                           rhoH.data(), itmask.data(), itmask_metal.data(),
+                           my_chemistry, my_rates, sp_densities, idx_range, 
+                           spsolvbuf.rxn_rate_buf);
 
-          rate_timestep_g(
-            spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
-            rhoH.data(), itmask.data(), itmask_metal.data(), edot.data(),
-            internalu, my_chemistry, my_rates, sp_densities,
-            idx_range, logTlininterp_buf, spsolvbuf.rxn_rate_buf
-          );
+          // update edot with chemical reaction contributions
+          add_chem_rxn_edot_contrib(
+              edot.data(), anydust, rhoH.data(), itmask.data(),
+              itmask_metal.data(), internalu, my_chemistry, my_rates,
+              sp_densities, idx_range, logTlininterp_buf,
+              spsolvbuf.rxn_rate_buf);
 
           // Setup masks to identify which chemistry schemes to use. We split
           // cells by density:

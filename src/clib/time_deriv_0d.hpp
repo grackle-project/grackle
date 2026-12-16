@@ -512,25 +512,15 @@ inline void derivatives(
   );
 
 
-  // The following function nominally computes dedot and HIdot (the time
-  // derivatives in the mass densities of electrons and HI)
-  // -> we don't care about these quantities (we recompute them later)
-  // -> we only care about how the following function also modifies edot
+  // update edot with chemical reaction contributions
   if (pack.calculate_edot)  {
-    double dummy_dedot, dummy_HIdot;
-
-    rate_timestep_g(
-      &dummy_dedot, &dummy_HIdot,
-      pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
-      pack.other_scratch_buf.itmask, &pack.local_itmask_metal,
-      pack.other_scratch_buf.edot,
-      internalu, my_chemistry, my_rates,
-      sp_densities,
-      pack.idx_range_1_element,
-      pack.main_scratch_buf.logTlininterp_buf,
-      pack.main_scratch_buf.rxn_rate_buf
-    );
-
+    add_chem_rxn_edot_contrib(
+        pack.other_scratch_buf.edot, pack.fwd_args.anydust,
+        pack.other_scratch_buf.rhoH, pack.other_scratch_buf.itmask,
+        &pack.local_itmask_metal, internalu, my_chemistry, my_rates,
+        sp_densities, pack.idx_range_1_element,
+        pack.main_scratch_buf.logTlininterp_buf,
+        pack.main_scratch_buf.rxn_rate_buf);
   }
 
   // Heating/cooling rate (per unit volume -> gas mass)
