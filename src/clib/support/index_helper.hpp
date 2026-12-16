@@ -49,6 +49,8 @@ struct IndexHelper {
 struct IndexInterval1D {
   int start;
   int stop;
+
+  GRIMPL_FORCE_INLINE int size() const { return stop - start; }
 };
 
 /// Specifies the range of indices for grackle's 3D fields.

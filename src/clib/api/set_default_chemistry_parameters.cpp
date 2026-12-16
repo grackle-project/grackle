@@ -15,6 +15,7 @@
 #include <utility>
 #include "grackle.h"
 #include "grackle_macros.h"
+#include "field_adaptor.hpp"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 // set the global variables
@@ -55,25 +56,23 @@ extern "C" int gr_initialize_field_data(grackle_field_data *my_fields)
   my_fields->grid_end = nullptr;
   my_fields->grid_dx = -1.0;
 
-  // below, we use X-Macros to modify all members of my_fields, which are used
-  // to hold datafields, to have values of NULL
+  // the remainder of this function set each member of my_fields for tracking
+  // fields to be a nullptr
 
-  // part 1: modify species-field members that grackle can evolve
+  // part 1: modify each field member that can hold a density field for a
+  // primordial species members that grackle can evolve.
+  // ->  other kinds of dynamically evolved species are handled separately
+  //     because they are aggregated into arrays of pointers
+  GRIMPL_NS::for_each_primsp_dens(my_fields,
+                                  [](int i, gr_float*& ptr) {ptr = nullptr;});
 
-  #define ENTRY_SINGLE(SP_NAME) my_fields->SP_NAME ## _density = nullptr;
-  #define ENTRY_AGGREGATED(NAME) /* ... */
-  #define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
-  #include "field_data_evolved_species.def"
-  #undef ENTRY_SINGLE
-  #undef ENTRY_AGGREGATED
-  #undef ENTRY
-
-  // part 2: modify all other field members
+  // part 2: modify all other members that track an individual field
+  // -> we use X-macros for this purpose
   #define ENTRY(MEMBER_NAME) my_fields->MEMBER_NAME = nullptr;
   #include "field_data_misc_fdatamembers.def"
   #undef ENTRY
 
-  // Part 3: modify aggregated field slots
+  // Part 3: modify all members that track aggregated field slots
   std::pair<gr_float**, int> pairs[] = {
     {my_fields->dyn_metalsp_density, GRIMPL_MAX_DYN_METALSP},
     {my_fields->dyn_dustsp_density, GRIMPL_MAX_DYN_DUSTSP},

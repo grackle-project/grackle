@@ -43,6 +43,43 @@ inline int layoutleft_3D_index_to_1D_(const int* extent, int i, int j, int k) {
   return i + extent[0] * (j + extent[1] * k);
 }
 
+/// Invokes the specified function object @p f for each primordial species
+/// density pointer tracked by @p fields
+///
+/// @param fields specifies a `grackle_field_data *` or a
+///     `const grackle_field_data *`. It CANNOT be a nullptr
+/// @param f the function object, to be invoked for each pointer.
+///
+/// The function signature should look like one of the following:
+/// - `f(int i, const gr_float* p)`
+/// - `f(int i, const gr_float*& p)`
+/// - `f(int i, gr_float* p)`
+/// - `f(int i, gr_float&* p)`
+/// The last option is only allowed if @p fields is a pointer to a mutable
+/// object (i.e. it has type `grackle_field_data *`, and NOT a type of
+/// `const grackle_field_data *` )
+///
+/// @note
+/// For less experienced devs: `gr_float*&` is a reference-to-pointer. If you
+/// mutate the pointer address (e.g. assign a nullptr), the change will be
+/// reflected in the @p fields argument.
+template <class T, class Fn>
+  requires(std::same_as<T, grackle_field_data*> ||
+           std::same_as<T, const grackle_field_data*>)
+inline void for_each_primsp_dens(T fields, Fn f) {
+  GR_INTERNAL_REQUIRE(fields != nullptr, "sanity check failed!");
+
+#define ENTRY_Primordial(NAME) f(PrimordialSpLUT::NAME, fields->NAME##_density);
+#define ENTRY_Metal(NAME) /* ... */
+#define ENTRY_Dust(NAME)  /* ... */
+#define ENTRY(NAME, KIND, DUMMY) ENTRY_##KIND(NAME)
+#include "field_data_evolved_species.def"
+#undef ENTRY_Primordial
+#undef ENTRY_Metal
+#undef ENTRY_Dust
+#undef ENTRY
+}
+
 /// This helper function essentially is used to make a kind of slice of an
 /// instance of grackle_field_data
 ///
@@ -61,12 +98,14 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
 
   // part 1: handle species-field members that grackle can evolve
 
-#define ENTRY_SINGLE(SP_NAME) GRIMPL_OFFSET_PTR_CPY(SP_NAME##_density)
-#define ENTRY_AGGREGATED(NAME) /* ... */
-#define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
+#define ENTRY_Primordial(SP_NAME) GRIMPL_OFFSET_PTR_CPY(SP_NAME##_density)
+#define ENTRY_Metal(NAME) /* ... */
+#define ENTRY_Dust(NAME)  /* ... */
+#define ENTRY(NAME, KIND, DUMMY_ARG) ENTRY_##KIND(NAME)
 #include "field_data_evolved_species.def"
-#undef ENTRY_SINGLE
-#undef ENTRY_AGGREGATED
+#undef ENTRY_Primordial
+#undef ENTRY_Metal
+#undef ENTRY_Dust
 #undef ENTRY
 
 // part 2: modify all other field members
@@ -114,16 +153,20 @@ inline void copy_contigSpTable_fieldmember_ptrs_(
   GRIMPL_REQUIRE(nelem_per_species > 0,
                  "The number of elements per species must exceed 0");
 
-#define ENTRY_SINGLE(SP_NAME)                                                  \
-  my_fields->SP_NAME##_density =                                               \
-      (&species_table[nelem_per_species * SpLUT::SP_NAME]);
-#define ENTRY_AGGREGATED(NAME) /* ... */
-#define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
-#include "field_data_evolved_species.def"
-#undef ENTRY_SINGLE
-#undef ENTRY_AGGREGATED
-#undef ENTRY
+  // handle primordial species (they get special treatment because the
+  // grackle_field_data struct stores a separate pointer for each member)
+  {
+    IndexInterval1D bounds = sp_kind_map.part_bounds(SpKind::PRIMORDIAL);
+    int n = bounds.size();
+    auto copy_from_table = [=](int id, gr_float*& dst) {
+      if (id < n) {
+        dst = &species_table[nelem_per_species * (bounds.start + id)];
+      }
+    };
+    for_each_primsp_dens(my_fields, copy_from_table);
+  }
 
+  // handle other kinds of species
   std::pair<SpKind, gr_float**> pairs[] = {
       {SpKind::METAL, my_fields->dyn_metalsp_density},
       {SpKind::DUST, my_fields->dyn_dustsp_density}};
@@ -231,15 +274,21 @@ public:
     std::size_t size = MAX_EVOLVED_SPECIES_FIELDS;
     sp_arr_of_ptrs_.assign(size, nullptr);
 
-#define ENTRY_SINGLE(SP_NAME)                                                  \
-  sp_arr_of_ptrs_[SpLUT::SP_NAME] = field_data->SP_NAME##_density;
-#define ENTRY_AGGREGATED(NAME) /* ... */
-#define ENTRY(NAME, DUMMY_ARG, FLAVOR) ENTRY_##FLAVOR(NAME)
-#include "field_data_evolved_species.def"
-#undef ENTRY_SINGLE
-#undef ENTRY_AGGREGATED
-#undef ENTRY
+    // handle primordial species (they get special treatment because the
+    // grackle_field_data struct stores a separate pointer for each member)
+    {
+      IndexInterval1D bounds = sp_kind_map.part_bounds(SpKind::PRIMORDIAL);
+      int n = bounds.size();
+      auto copy_to_table = [&](int id, gr_float* src) {
+        if (id < n) {
+          sp_arr_of_ptrs_[bounds.start + id] = src;
+        }
+      };
 
+      for_each_primsp_dens(field_data, copy_to_table);
+    }
+
+    // handle other kinds of species
     std::pair<SpKind, gr_float* const*> pairs[] = {
         {SpKind::METAL, field_data->dyn_metalsp_density},
         {SpKind::DUST, field_data->dyn_dustsp_density}};
