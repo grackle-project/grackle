@@ -387,7 +387,7 @@ class FluidContainer(dict):
         # -> care is taken so that this works even if there are 0 fields in a
         #    field_pack
         pairs = [
-            ("_dyn_dustsp_densities",
+            ("_dyn_dustsp_density_arrays",
              _ordered_dyn_dustsp_densities(chemistry_data)),
             ("_inj_path_density_arrays",
              self.inject_pathway_density_yield_fields),

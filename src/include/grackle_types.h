@@ -129,25 +129,6 @@ typedef struct
 
   gr_float* dyn_dustsp_density[GRIMPL_MAX_DYN_DUSTSP];
 
-  // dust_species = 1
-  gr_float *MgSiO3_dust_density; // enstatite
-  gr_float *AC_dust_density; // amorphous carbon
-
-  // dust_species = 2
-  gr_float *SiM_dust_density; // metallic silicon
-  gr_float *FeM_dust_density; // metallic iron
-  gr_float *Mg2SiO4_dust_density; // forsterite
-  gr_float *Fe3O4_dust_density; // magnetite
-  gr_float *SiO2_dust_density; // silica
-  gr_float *MgO_dust_density; // magnesia
-  gr_float *FeS_dust_density; // troilite
-  gr_float *Al2O3_dust_density; // alumina
-
-  // dust_species = 3
-  gr_float *ref_org_dust_density; // refractory organics
-  gr_float *vol_org_dust_density; // volatile organics
-  gr_float *H2O_ice_dust_density; // water ice
-
   // metal_chemistry = 1 && multi_metals = 1
   // -> the number and names of models are queried with the experimental
   //    ratequery interface

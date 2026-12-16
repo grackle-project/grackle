@@ -157,21 +157,7 @@ cdef extern from "grackle.h":
       # -> unfortunately cython doesn't complain if the values differ
       # -> I suspect the specified length may not actually matter, but that
       #    is NOT confirmed by the documentation
-
       gr_float *dyn_dustsp_density[13];
-      gr_float *MgSiO3_dust_density;
-      gr_float *AC_dust_density;
-      gr_float *SiM_dust_density;
-      gr_float *FeM_dust_density;
-      gr_float *Mg2SiO4_dust_density;
-      gr_float *Fe3O4_dust_density;
-      gr_float *SiO2_dust_density;
-      gr_float *MgO_dust_density;
-      gr_float *FeS_dust_density;
-      gr_float *Al2O3_dust_density;
-      gr_float *ref_org_dust_density;
-      gr_float *vol_org_dust_density;
-      gr_float *H2O_ice_dust_density;
 
       # the array-length should be kept synchronized with the value of the
       # GRIMPL_MAX_INJ_PATHWAYS macro

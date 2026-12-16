@@ -793,24 +793,12 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
     my_fields.S_density = get_field(fc, "S_density")
     my_fields.Fe_density = get_field(fc, "Fe_density")
 
-    my_fields.MgSiO3_dust_density = get_field(fc, "MgSiO3_dust_density")
-    my_fields.AC_dust_density = get_field(fc, "AC_dust_density")
-
-    my_fields.SiM_dust_density = get_field(fc, "SiM_dust_density")
-    my_fields.FeM_dust_density = get_field(fc, "FeM_dust_density")
-    my_fields.Mg2SiO4_dust_density = get_field(fc, "Mg2SiO4_dust_density")
-    my_fields.Fe3O4_dust_density = get_field(fc, "Fe3O4_dust_density")
-    my_fields.SiO2_dust_density = get_field(fc, "SiO2_dust_density")
-    my_fields.MgO_dust_density = get_field(fc, "MgO_dust_density")
-    my_fields.FeS_dust_density = get_field(fc, "FeS_dust_density")
-    my_fields.Al2O3_dust_density = get_field(fc, "Al2O3_dust_density")
-
-    my_fields.ref_org_dust_density = get_field(fc, "ref_org_dust_density")
-    my_fields.vol_org_dust_density = get_field(fc, "vol_org_dust_density")
-    my_fields.H2O_ice_dust_density = get_field(fc, "H2O_ice_dust_density")
-
     # copy over pointers to all (if any) aggregated groups of field pointers
     # -> the data already has the order expected by the Grackle solver
+    setup_field_subarray(
+        dst=my_fields.dyn_dustsp_density,
+        src=fc._dyn_dustsp_density_arrays
+    )
     setup_field_subarray(
         dst=my_fields.inject_pathway_metal_density,
         src=fc._inj_path_density_arrays

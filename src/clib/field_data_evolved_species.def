@@ -80,20 +80,20 @@ ENTRY(S, Metal, SINGLE)
 ENTRY(Fe, Metal, SINGLE)
 
   // dust_species = 1
-ENTRY(MgSiO3_dust, Dust, SINGLE) // enstatite
-ENTRY(AC_dust, Dust, SINGLE) // amorphous carbon
+ENTRY(MgSiO3_dust, Dust, AGGREGATED) // enstatite
+ENTRY(AC_dust, Dust, AGGREGATED) // amorphous carbon
 
   // dust_species = 2
-ENTRY(SiM_dust, Dust, SINGLE) // metallic silicon
-ENTRY(FeM_dust, Dust, SINGLE) // metallic iron
-ENTRY(Mg2SiO4_dust, Dust, SINGLE) // forsterite
-ENTRY(Fe3O4_dust, Dust, SINGLE) // magnetite
-ENTRY(SiO2_dust, Dust, SINGLE) // silica
-ENTRY(MgO_dust, Dust, SINGLE) // magnesia
-ENTRY(FeS_dust, Dust, SINGLE) // troilite
-ENTRY(Al2O3_dust, Dust, SINGLE) // alumina
+ENTRY(SiM_dust, Dust, AGGREGATED) // metallic silicon
+ENTRY(FeM_dust, Dust, AGGREGATED) // metallic iron
+ENTRY(Mg2SiO4_dust, Dust, AGGREGATED) // forsterite
+ENTRY(Fe3O4_dust, Dust, AGGREGATED) // magnetite
+ENTRY(SiO2_dust, Dust, AGGREGATED) // silica
+ENTRY(MgO_dust, Dust, AGGREGATED) // magnesia
+ENTRY(FeS_dust, Dust, AGGREGATED) // troilite
+ENTRY(Al2O3_dust, Dust, AGGREGATED) // alumina
 
   // dust_species = 3
-ENTRY(ref_org_dust, Dust, SINGLE) // refractory organics
-ENTRY(vol_org_dust, Dust, SINGLE) // volatile organics
-ENTRY(H2O_ice_dust, Dust, SINGLE) // water ice
+ENTRY(ref_org_dust, Dust, AGGREGATED) // refractory organics
+ENTRY(vol_org_dust, Dust, AGGREGATED) // volatile organics
+ENTRY(H2O_ice_dust, Dust, AGGREGATED) // water ice
