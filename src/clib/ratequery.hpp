@@ -497,14 +497,6 @@ public:  // interface methods
   Registry consume_and_build();
 };
 
-/// registers miscellaneous recipes
-///
-/// @note
-/// This is a hack until we can figure out a better spot to put definitions of
-/// some miscellaneous rates
-int add_misc_recipies_to_RegBuilder(RegBuilder* ptr,
-                                    const chemistry_data* my_chemistry);
-
 /** @}*/  // end of group
 
 }  // namespace GRIMPL_NAMESPACE_DECL::ratequery

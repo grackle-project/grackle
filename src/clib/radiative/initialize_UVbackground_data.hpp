@@ -10,12 +10,16 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#ifndef INITIALIZE_UVBACKGROUND_DATA_H
-#define INITIALIZE_UVBACKGROUND_DATA_H
+#ifndef RADIATIVE_INITIALIZE_UVBACKGROUND_DATA_HPP
+#define RADIATIVE_INITIALIZE_UVBACKGROUND_DATA_HPP
 
 #include "grackle.h"
+#include "ratequery.hpp"
+#include "support/error.hpp"
+#include "support/expected.hpp"
+#include "support/config.hpp"
 
-namespace grackle::impl {
+namespace GRIMPL_NAMESPACE_DECL {
 
 /// Initialize UV Background data
 int initialize_UVbackground_data(chemistry_data* my_chemistry,
@@ -24,6 +28,10 @@ int initialize_UVbackground_data(chemistry_data* my_chemistry,
 /// deallocate memory associated with UVBtable struct
 void free_UVBtable(UVBtable* table);
 
-}  // namespace grackle::impl
+/// @brief add UVBackground-related recipes to ratequery-registry
+Expected<void, Error> add_UVbkg_recipies_to_RegBuilder(
+    ratequery::RegBuilder& builder, const chemistry_data& my_chemistry);
 
-#endif /* INITIALIZE_UVBACKGROUND_DATA_H */
+}  // namespace GRIMPL_NAMESPACE_DECL
+
+#endif  // RADIATIVE_INITIALIZE_UVBACKGROUND_DATA_HPP
