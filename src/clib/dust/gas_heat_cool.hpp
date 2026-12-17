@@ -288,6 +288,32 @@ inline void update_edot_dust_cooling_rate(
   }
 }
 
+/// @brief update edot, in place, with contributions from all edot terms that
+/// arre independent of dust-species
+///
+/// This is useful for aggregating all terms that affect models with a single
+/// dust density and models with individual dust species
+inline void update_edot_dustsp_indepenent_rates(
+    double* edot, const double* dust2gas, const double* tgas,
+    const double* rhoH, const double* nelec_times_mH,
+    const gr_mask_type* itmask, const chemistry_data* my_chemistry,
+    const chemistry_data_storage* my_rates, IndexRange idx_range,
+    LnTLinInterpBuf logTlininterp_buf, const double dom_inv,
+    const double* myisrf) {
+  // Photo-electric heating by UV-irradiated dust
+  dust_gas_edot::update_edot_photoelectric_heat(
+      edot, tgas, dust2gas, rhoH, nelec_times_mH, myisrf, itmask, my_chemistry,
+      my_rates->gammah, idx_range, dom_inv);
+
+  // Electron recombination onto dust grains (eqn. 9 of Wolfire 1995)
+  if (my_chemistry->dust_recombination_cooling > 0) {
+    dust_gas_edot::update_edot_dust_recombination(
+        edot, tgas, dust2gas, rhoH, nelec_times_mH, myisrf, itmask,
+        my_chemistry->local_dust_to_gas_ratio, logTlininterp_buf,
+        my_rates->regr, idx_range, dom_inv);
+  }
+}
+
 }  // namespace GRIMPL_NAMESPACE_DECL::dust_gas_edot
 
 #endif  // DUST_GAS_HEAT_COOL_HPP
