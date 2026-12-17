@@ -134,7 +134,7 @@ void calc_tdust_3d(
     std::vector<double> tgas(my_fields->grid_dimension[0]);
     std::vector<double> nh(my_fields->grid_dimension[0]);
     std::vector<double> dummy_mmw(my_fields->grid_dimension[0]);
-    std::vector<double> dummy_rhoH(my_fields->grid_dimension[0]);
+    std::vector<double> rhoH(my_fields->grid_dimension[0]);
     std::vector<double> dummy_nelec_times_mH(my_fields->grid_dimension[0]);
     std::vector<gr_mask_type> itmask(my_fields->grid_dimension[0]);
     std::vector<gr_mask_type> itmask_metal(my_fields->grid_dimension[0]);
@@ -177,7 +177,7 @@ void calc_tdust_3d(
         itmask[i] = MASK_TRUE;
       }
 
-      extended_gas_props(tgas.data(), dummy_mmw.data(), dummy_rhoH.data(),
+      extended_gas_props(tgas.data(), dummy_mmw.data(), rhoH.data(),
                          metallicity.data(), dummy_nelec_times_mH.data(),
                          logTlininterp_buf, itmask.data(),
                          my_chemistry, &my_rates->cloudy_primordial,
@@ -198,16 +198,11 @@ void calc_tdust_3d(
                               metallicity.data(), idx_range,
                               my_chemistry);
 
+      // Compute hydrogen number density
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         if(itmask_metal[i] != MASK_FALSE)  {
-          // Compute hydrogen number density
-          nh[i] = HI(i,j,k) + HII(i,j,k);
-          if (my_chemistry->primordial_chemistry > 1)  {
-            nh[i] = nh[i] + H2I(i,j,k) + H2II(i,j,k);
-          }
-
           // We have not converted to proper, so use urho and not dom
-          nh[i] = nh[i] * internalu.urho / mh_local_var;
+          nh[i] = rhoH[i] * internalu.urho / mh_local_var;
         }
       }
 
