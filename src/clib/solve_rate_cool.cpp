@@ -607,10 +607,6 @@ struct SpeciesRateSolverScratchBuf {
   /// all reaction rates
   FullRxnRateBuf rxn_rate_buf;
 
-  // buffers in the following data structure are used to temporarily hold
-  // the interpolated chemistry-heating rates at each index-range location
-  grackle::impl::ChemHeatingRates chemheatrates_buf;
-
 };
 
 /// used to help implement the visitor design pattern
@@ -635,9 +631,6 @@ void visit_member_pair(SpeciesRateSolverScratchBuf& obj0,
 
   vis::previsit_struct_member(VIS_MEMBER_NAME("rxn_rate_buf"), f);
   visit_member_pair(obj0.rxn_rate_buf, obj1.rxn_rate_buf, f);
-
-  vis::previsit_struct_member(VIS_MEMBER_NAME("chemheatrates_buf"), f);
-  visit_member_pair(obj0.chemheatrates_buf, obj1.chemheatrates_buf, f);
 
   vis::end_visit(f);
 }
@@ -927,25 +920,20 @@ int solve_rate_cool(
         if (my_chemistry->primordial_chemistry > 0)  {
 
           // Look-up rates as a function of temperature for 1D set of zones
-          //  (maybe should add itmask to this call)
-          //
-          // -> TODO: passing dt to this function is probably incorrect. See
-          //    the C++ docstring for a longer discussion
           lookup_cool_rates1d(
               idx_range, tgas.data(), mmw.data(), dom, dx_cgs, c_ljeans,
               itmask.data(), itmask_metal.data(), my_chemistry,
               my_rates, my_fields, sp_densities, *my_uvb_rates, internalu,
-              logTlininterp_buf, spsolvbuf.rxn_rate_buf,
-              spsolvbuf.chemheatrates_buf);
+              logTlininterp_buf, spsolvbuf.rxn_rate_buf);
 
           // Compute dedot and HIdot, the rates of change of de and HI
-          //   (should add itmask to this call)
+          // (also updates edot contributions from H2 formation heating)
 
-          grackle::impl::rate_timestep_g(
+          rate_timestep_g(
             spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
-            rhoH.data(), itmask.data(), edot.data(),
-            chunit, dom, my_chemistry, my_fields, idx_range,
-            spsolvbuf.chemheatrates_buf, spsolvbuf.rxn_rate_buf
+            rhoH.data(), itmask.data(), itmask_metal.data(), edot.data(),
+            internalu, my_chemistry, my_rates, sp_densities,
+            idx_range, logTlininterp_buf, spsolvbuf.rxn_rate_buf
           );
 
           // Setup masks to identify which chemistry schemes to use. We split

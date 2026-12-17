@@ -108,60 +108,6 @@ CoolHeatScratchBuf new_CoolHeatScratchBuf(int nelem);
 /// This effectively invokes the destructor
 void drop_CoolHeatScratchBuf(CoolHeatScratchBuf*);
 
-// -----------------------------------------------------------------
-
-/// holds reaction rates chemical heating reaction rates
-///
-/// @note
-/// In the future, it would be nice to use this within the general rate
-/// storage struct
-///
-/// @note
-/// For now, the modelled rates are fairly limited, but the idea is this could
-/// be extended in the future
-struct ChemHeatingRates{
-  // Chemical heating from H2 formation.
-  // numerator and denominator of Eq 23 of Omukai ea. 2000.
-  double *n_cr_n;
-  double *n_cr_d1;
-  double *n_cr_d2;
-};
-
-/// used to help implement the visitor design pattern
-///
-/// (avoid using this unless you really have to)
-template<class BinaryFn>
-void visit_member_pair(
-  ChemHeatingRates& obj0, ChemHeatingRates& obj1, BinaryFn f
-) {
-  namespace vis = ::grackle::impl::visitor;
-
-  vis::begin_visit("ChemHeatingRates", f);
-  f(VIS_MEMBER_NAME("n_cr_n"), obj0.n_cr_n, obj1.n_cr_n, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("n_cr_d1"), obj0.n_cr_d1, obj1.n_cr_d1, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("n_cr_d2"), obj0.n_cr_d2, obj1.n_cr_d2, vis::idx_range_len_multiple(1));
-  vis::end_visit(f);
-}
-
-/// implements the visitor design pattern
-///
-/// @param ptr[in,out] Members of the specified object will be visited
-/// @param fn[in] Calls function that will be applied to each function
-template <class UnaryVisitor>
-inline void visit_member(ChemHeatingRates* ptr, UnaryVisitor fn) {
-  GRIMPL_IMPL_VISIT_MEMBER(visit_member_pair, ChemHeatingRates, ptr, fn)
-}
-
-/// allocates the contents of a new ChemHeatingRates
-///
-/// @param nelem The number of elements in each buffer
-ChemHeatingRates new_ChemHeatingRates(int nelem);
-
-/// performs cleanup of the contents of ChemHeatingRates
-///
-/// This effectively invokes a destructor
-void drop_ChemHeatingRates(ChemHeatingRates*);
-
 // =================================================================
 // The next set of data structures don't really follow all of the
 // standard conventions of the other ScratchBuf Data Structures.
