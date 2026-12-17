@@ -89,6 +89,8 @@ add_library(Grackle_Grackle
   api/calculate_cooling_time.cpp
   api/calculate_dust_temperature.cpp
   api/calculate_T_related.cpp
+  api/cool_multi_time.cpp api/cool_multi_time.hpp
+  api/field_id.cpp
   api/set_default_chemistry_parameters.cpp
   api/solve_chemistry.cpp
   api/units.cpp
@@ -99,31 +101,29 @@ add_library(Grackle_Grackle
   chem_model/rxn_eqn_props.cpp chem_model/rxn_eqn_props.hpp
   chem_model/species_builder.cpp chem_model/species_builder.hpp
   chem_model/species.cpp chem_model/species.hpp
-  cie_thin_cooling_rate_tables.hpp
+  cool/cie_thin_cooling_rate_tables.hpp
+  cool/cool1d_multi.cpp cool/cool1d_multi.hpp
+  cool/primordial_opac_table.cpp cool/primordial_opac_table.hpp
+  cool/TabMDSpCooler.cpp cool/TabMDSpCooler.hpp
   collisional_rate_props.cpp collisional_rate_props.hpp
-  cool1d_multi_g.cpp cool1d_multi_g.hpp
-  cool_multi_time.cpp cool_multi_time.hpp
-  dust/calc_all_tdust_gasgr_1d.cpp dust/calc_all_tdust_gasgr_1d.hpp
   dust/calc_tdust_1d.hpp
   dust/calc_tdust_3d.cpp dust/calc_tdust_3d.hpp
+  dust/dustless/solver.hpp
   dust/gas_heat_cool.hpp
   dust/grain_species_info.cpp dust/grain_species_info.hpp
-  dust/multi_grain_species/calc_grain_size_increment_1d.hpp
-  dust/multi_grain_species/calc_grain_size_increment_species_1d.cpp dust/multi_grain_species/calc_grain_size_increment_species_1d.hpp
-  dust/multi_grain_species/dust_props.hpp
   dust/multi_grain_species/opac_calculator.hpp
-  dust/misc.hpp
+  dust/multi_grain_species/SizeIncrementCalc.cpp dust/multi_grain_species/SizeIncrementCalc.hpp
+  dust/multi_grain_species/solver.cpp dust/multi_grain_species/solver.hpp
   dust/passive/analytic_opac.hpp
+  dust/passive/solver.cpp dust/passive/solver.hpp
   dust/solver.cpp dust/solver.hpp
   dynamic_api.cpp
   enforce_species_floor.hpp
   field_adaptor.hpp
   full_rxn_rate_buf.hpp
   gas_props.hpp
-  init_misc_species_cool_rates.cpp init_misc_species_cool_rates.hpp
   initialize_chemistry_data.cpp
   initialize_rates.cpp initialize_rates.hpp
-  initialize_UVbackground_data.cpp initialize_UVbackground_data.hpp
   inject_model/grain_metal_inject_pathways.hpp
   inject_model/load_data.cpp inject_model/load_data.hpp
   inject_model/misc.hpp
@@ -143,6 +143,13 @@ add_library(Grackle_Grackle
   math/value_with_deriv.hpp
   opaque_storage.cpp opaque_storage.hpp
   phys_constants.hpp
+  radiative/initialize_UVbackground_data.cpp
+  radiative/initialize_UVbackground_data.hpp
+  radiative/lookup_rxn_rates.hpp
+  radiative/photo_rate_storage.hpp
+  radiative/rxn_rate_recipes.cpp radiative/rxn_rate_recipes.hpp
+  radiative/update_UVbackground_rates.cpp
+  radiative/update_UVbackground_rates.hpp
   ratequery.cpp ratequery.hpp
   rate_functions.cpp
   rate_timestep_g.cpp rate_timestep_g.hpp
@@ -170,7 +177,6 @@ add_library(Grackle_Grackle
   tabulated/cool1d_cloudy_old_tables.cpp tabulated/cool1d_cloudy_old_tables.hpp
   tabulated/initialize_cloudy_data.cpp tabulated/initialize_cloudy_data.hpp
   time_deriv_0d.hpp
-  update_UVbackground_rates.cpp update_UVbackground_rates.hpp
   utils-cpp.cpp utils-cpp.hpp
   visitor/common.hpp
   visitor/copy.hpp

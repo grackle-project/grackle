@@ -40,17 +40,19 @@ namespace GRIMPL_NAMESPACE_DECL {
 ///   used encode this information about logT table location.
 ///
 /// See @ref LnTPreparer for the logic that is used fill these buffers
-///
-/// @note
-/// If we are willing to more fully embrace C++, we might want to attach a
-/// method that actually does the interpolation. We may also want to make
-/// adustments to prevent mutations of the members of a ``const`` instance
 struct LnTLinInterpBuf {
   long long* indixe = nullptr;  // <- todo make this int64_t*
   double* t1 = nullptr;
   double* t2 = nullptr;
   double* logtem = nullptr;
   double* tdef = nullptr;
+
+  /// @brief computes interpolated value from the specified array
+  GRIMPL_FORCE_INLINE double interp(const double* table_1d, int idx) const {
+    return table_1d[indixe[idx] - 1] +
+           tdef[idx] *
+               (table_1d[indixe[idx] + 1 - 1] - table_1d[indixe[idx] - 1]);
+  }
 };
 
 /// used to help implement the visitor design pattern

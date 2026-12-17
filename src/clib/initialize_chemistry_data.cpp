@@ -16,19 +16,20 @@
 #include <stdio.h>
 #include <time.h>
 #include <math.h>
+#include "dust/solver.hpp"
 #include "grackle.h"
 #include "grackle_macros.h"
 #include "auto_general.hpp"
 #include "chem_model/nuclide_model.hpp"
 #include "chem_model/species.hpp"
 #include "dust/grain_species_info.hpp"
-#include "init_misc_species_cool_rates.hpp"  // free_misc_species_cool_rates
 #include "initialize_rates.hpp"
-#include "initialize_UVbackground_data.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "internal_types.hpp" // drop_CollisionalRxnRateCollection
 #include "opaque_storage.hpp" // gr_opaque_storage
 #include "phys_constants.hpp"
+#include "radiative/initialize_UVbackground_data.hpp"
+#include "radiative/rxn_rate_recipes.hpp"
 #include "ratequery.hpp"
 #include "step_rate_gauss_seidel.hpp"
 #include "support/expected.hpp"
@@ -152,41 +153,6 @@ static void initialize_empty_chemistry_data_storage_struct(chemistry_data_storag
   my_rates->opaque_storage = NULL;
 }
 
-int configure_photo_rate_parameter(chemistry_data *my_chemistry,
-                                   const bool par_condition,
-                                   int &photo_parameter,
-                                   const char *par_name) {
-  if (photo_parameter == -1) {
-    photo_parameter = 0;
-    // only activate parameter if the specified condition is also met
-    if (par_condition) {
-      if (my_chemistry->UVbackground == 1) {
-        photo_parameter += 1;
-      }
-      if (my_chemistry->use_photo_fields == 1) {
-        photo_parameter += 2;
-      }
-    }
-    if (grackle_verbose) {
-      fprintf(stdout, "Setting %s to %d.\n", par_name, photo_parameter);
-    }
-  }
-
-  else {
-    if (photo_parameter > 0 && !par_condition) {
-      fprintf(stderr, "ERROR: other settings require %s to be set to 0.\n", par_name);
-      return GR_FAIL;
-    }
-  }
-
-  if (photo_parameter < 0 || photo_parameter > 3) {
-    fprintf(stderr, "ERROR: %s must be set to 0, 1, 2, or 3.\n", par_name);
-    return GR_FAIL;
-  }
-
-  return GR_SUCCESS;
-}
-
 extern "C" int local_initialize_chemistry_data(
     chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
     code_units *my_units)
@@ -303,85 +269,6 @@ extern "C" int local_initialize_chemistry_data(
     my_chemistry->photoelectric_heating = 0;
   }
 
-  // Configure photo rate parameters
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 0),
-        my_chemistry->use_HI_ionization,
-        "use_HI_ionization") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 0),
-        my_chemistry->use_HeII_ionization,
-        "use_HeII_ionization") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 0),
-        my_chemistry->use_HeI_ionization,
-        "use_HeI_ionization") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 1),
-        my_chemistry->use_HM_detachment,
-        "use_HM_detachment") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 1),
-        my_chemistry->use_H2II_dissociation,
-        "use_H2II_dissociation") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 1),
-        my_chemistry->use_H2I_ionization,
-        "use_H2I_ionization") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 1),
-        my_chemistry->use_H2II_dissociative_ionization,
-        "use_H2II_dissociative_ionization") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->primordial_chemistry > 1),
-        my_chemistry->use_H2I_dissociation,
-        "use_H2I_dissociation") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->metal_chemistry == 1),
-        my_chemistry->use_CI_ionization,
-        "use_CI_ionization") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->metal_chemistry == 1),
-        my_chemistry->use_OI_ionization,
-        "use_OI_ionization") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->metal_chemistry == 1),
-        my_chemistry->use_COI_dissociation,
-        "use_COI_dissociation") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->metal_chemistry == 1),
-        my_chemistry->use_OHI_dissociation,
-        "use_OHI_dissociation") == GR_FAIL) {
-    return GR_FAIL;
-  }
-  if (configure_photo_rate_parameter(
-        my_chemistry, (my_chemistry->metal_chemistry == 1),
-        my_chemistry->use_H2OI_dissociation,
-        "use_H2OI_dissociation") == GR_FAIL) {
-    return GR_FAIL;
-  }
 
 //initialize OpenMP
 # ifndef _OPENMP
@@ -480,7 +367,7 @@ extern "C" int local_initialize_chemistry_data(
   // calculation
   // -> first we need to infer whether any dust grain species are involved
   // -> this is encoded within GrainSpeciesInfo
-  if (my_chemistry->dust_species > 0) {
+  if (my_chemistry->dust_chemistry == 2) {
     using GRIMPL_NS::GrainSpeciesInfo;
     GRIMPL_NS::Expected<GrainSpeciesInfo, Error> rslt
         = GrainSpeciesInfo::create(my_chemistry->dust_species);
@@ -536,6 +423,30 @@ extern "C" int local_initialize_chemistry_data(
   // TODO: we should make an effort to start using the information within
   //       species_initialize_info_rslt
 
+  // we may want to rethink where we initialize dust_solver
+  // - eventually, we'll want it to be responsible for tracking buffers
+  //   pertaining to dust-related rates...
+  // - So, we may want to initialize it inside of initialize_rates.
+  // - Alternatively, we may want to handle initialization of dust rates
+  //   entirely with the dust-solver's factory function (since the relevant
+  //   dust rates are tied to dust model)
+  //
+  // REMINDER: the dust-solver treats dustless-mode as a valid dust-model
+  //           (so we ALWAYS initialize a dust-solver)
+  {
+    using GRIMPL_NS::DustSolver;
+    Expected<DustSolver, Error> rslt = DustSolver::create(
+        *my_chemistry, my_rates->opaque_storage->grain_species_info);
+    if (rslt.has_value()) {
+      my_rates->opaque_storage->dust_solver = std::move(rslt).value();
+    } else {
+      rslt.error().context_literal("Unable to build DustSolver")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
+
+
   double co_length_units, co_density_units;
   if (my_units->comoving_coordinates == TRUE) {
     co_length_units = my_units->length_units;
@@ -548,10 +459,12 @@ extern "C" int local_initialize_chemistry_data(
       std::pow(my_units->a_value * my_units->a_units, 3.0);
   }
 
+
   // Compute rate tables.
-  if (grackle::impl::initialize_rates(my_chemistry, my_rates, my_units,
-                                      co_length_units, co_density_units,
-                                      &reg_builder)
+  if (GRIMPL_NS::initialize_rates(my_chemistry, my_rates, my_units,
+                                  co_length_units, co_density_units,
+                                  species_initialize_info_rslt.value(),
+                                  &reg_builder)
       != GR_SUCCESS) {
     fprintf(stderr, "Error in initialize_rates.\n");
     return GR_FAIL;
@@ -579,22 +492,41 @@ extern "C" int local_initialize_chemistry_data(
     return GR_FAIL;
   }
 
+  // initialize photo-rxn recipes
+  // -> all of the reaction-specific parameters in my_chemistry will be updated
+  //    accordingly
+  {
+    Expected<GRIMPL_NS::radiative::RxnRateRecipes, Error> rslt =
+        GRIMPL_NS::radiative::prepare_recipes(*my_chemistry);
+    if (!rslt.has_value()) {
+      rslt.error()
+          .context_literal("Error in radiative::prepare_recipes")
+          .write(stderr);
+      return GR_FAIL;
+    }
+    my_rates->opaque_storage->kph_recipes = std::move(rslt).value();
+  }
+
   /* Initialize UV Background data. */
-  if (grackle::impl::initialize_UVbackground_data(my_chemistry, my_rates)
+  if (GRIMPL_NS::initialize_UVbackground_data(my_chemistry, my_rates)
       != GR_SUCCESS) {
     fprintf(stderr, "Error in initialize_UVbackground_data.\n");
     return GR_FAIL;
   }
 
+  {
+    Expected<void, Error> rslt = GRIMPL_NS::add_UVbkg_recipies_to_RegBuilder(
+        reg_builder, *my_chemistry);
+    if (!rslt.has_value()) {
+      rslt.error()
+          .context_literal("Error in add_UVbkg_recipies_to_RegBuilder")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
+
   /* store a copy of the initial units */
   my_rates->initial_units = *my_units;
-
-  // add some miscellaneous recipes for looking up rates to reg_builder
-  if (GRIMPL_NS::ratequery::add_misc_recipies_to_RegBuilder(&reg_builder,
-                                                            my_chemistry)
-      != GR_SUCCESS){
-    return GrPrintAndReturnErr("error in add_misc_recipies_to_RegBuilder");
-  }
 
   // initialize the registry
   my_rates->opaque_storage->registry = new GRIMPL_NS::ratequery::Registry(
@@ -737,6 +669,8 @@ extern "C" int local_free_chemistry_data(chemistry_data *my_chemistry,
     GRACKLE_FREE(my_rates->gas_grain);
     GRACKLE_FREE(my_rates->gas_grain2);
 
+    GRACKLE_FREE(my_rates->cieY06);
+
     GRACKLE_FREE(my_rates->k13dd);
     GRACKLE_FREE(my_rates->h2dust);
     GRACKLE_FREE(my_rates->n_cr_n);
@@ -752,11 +686,6 @@ extern "C" int local_free_chemistry_data(chemistry_data *my_chemistry,
   grackle::impl::free_cloudy_data(&my_rates->cloudy_metal, my_chemistry,
                                   /* primordial */ 0);
   grackle::impl::free_UVBtable(&my_rates->UVbackground_table);
-
-  if (grackle::impl::free_misc_species_cool_rates(my_chemistry, my_rates) != GR_SUCCESS) {
-    fprintf(stderr, "Error in free_metal_chemistry_rates.\n");
-    return GR_FAIL;
-  }
 
   delete my_rates->opaque_storage;
   my_rates->opaque_storage = nullptr;

@@ -27,6 +27,7 @@
 #include "internal_units.hpp"
 #include "math/integrate.hpp"
 #include "opaque_storage.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "support/View.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
@@ -353,26 +354,18 @@ struct FiniteDiffJacobianAdaptor{
 ///
 /// @note
 /// The values in the various buffers (tgas, tdust, metallicity, dust2gas,
-/// rhoH, mmw, edot, grain_temperatures, logTlininterp_buf,
-/// coolingheating_buf, chemheatrates_buf), hold undefined
-/// values after this function call wherever `itmask_nr` indicates that this
-/// function runs.
-/// - this has **ALWAYS** been the case. Historically these buffers have been
-///   reused when computing finite differences
+/// rhoH, mmw, edot), hold undefined values after this function call wherever
+/// `itmask_nr` indicates that this function runs.
 inline void step_rate_newton_raphson(
     IndexRange idx_range, double dom, double chunit, double dx_cgs,
-    double c_ljeans, double* dtit, double* tgas, double* tdust,
+    double c_ljeans, double* dtit, double* tgas, View<double**> tdust,
     double* metallicity, double* dust2gas, double* rhoH, double* mmw,
     double* nelec_times_mH, double* edot, gr_mask_type anydust,
     const gr_mask_type* itmask_nr, const gr_mask_type* itmask_metal,
     const int* imp_eng, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    SpeciesMultiView<gr_float> sp_densities,
-    photo_rate_storage my_uvb_rates, InternalGrUnits internalu,
-    grackle::impl::GrainSpeciesCollection grain_temperatures,
-    grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-    grackle::impl::CoolHeatScratchBuf coolingheating_buf,
-    grackle::impl::ChemHeatingRates chemheatrates_buf) {
+    const SpeciesMultiView<gr_float>& sp_densities,
+    const PhotoRateStorage& my_uvb_rates, const InternalGrUnits& internalu) {
   // shorten `grackle::impl::time_deriv_0d` to `t_deriv` within this function
   namespace t_deriv = ::grackle::impl::time_deriv_0d;
 
@@ -429,12 +422,10 @@ inline void step_rate_newton_raphson(
   // calculations of the time derivatives of multiple values at once, we should
   // forward the buffers passed into this routine as arguments rather than
   // allocating separate buffers
-  t_deriv::MainScratchBuf main_scratch_buf =
-    t_deriv::new_MainScratchBuf(
-        grackle::impl::GrainMetalInjectPathways_get_n_log10Tdust_vals(
-            my_rates->opaque_storage->inject_pathway_props
-        )
-    );
+  t_deriv::MainScratchBuf main_scratch_buf = t_deriv::new_MainScratchBuf(
+      GrainMetalInjectPathways_get_n_log10Tdust_vals(
+          my_rates->opaque_storage->inject_pathway_props),
+      my_rates->opaque_storage->dust_solver.n_dust_temps());
 
   // collect args that are forwarded to the time-derivative calculation and are
   // effectively frozen between various calls
@@ -496,23 +487,9 @@ inline void step_rate_newton_raphson(
 
       // configure pack for use during the current index
       t_deriv::configure_ContextPack(
-        &pack, my_fields, field_idx1d, itmask_metal[i], coupled_e_evolution
-      );
-
-      // copy values at the current index from the external scratch buffers
-      // passed into the current function as args into the corresponding
-      // buffers managed by pack
-      // -> see the called function's docstring for an explanation as to why
-      //    this is not currently combined with the prior function call
-      // -> in a lot of cases, the need to copy values is dictated by the value
-      //    of imp_eng
-      // -> in the future, we should really refactor so that this isn't
-      //    necessary
-      t_deriv::scratchbufs_copy_into_pack(
-        i, &pack, tgas, tdust, metallicity, dust2gas, rhoH, mmw, nelec_times_mH,
-        edot, grain_temperatures, logTlininterp_buf,
-        coolingheating_buf, chemheatrates_buf
-      );
+          &pack, my_fields, field_idx1d, itmask_metal[i], coupled_e_evolution,
+          i, tgas, metallicity, rhoH, mmw, nelec_times_mH, edot, dust2gas,
+          tdust);
 
       // construct the callback function for computing the time derivative of
       // the state vector y
