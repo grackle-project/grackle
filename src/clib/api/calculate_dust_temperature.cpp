@@ -116,12 +116,6 @@ void calc_tdust_3d(
     FieldAdaptorManager field_adaptor_mgr(
         my_fields, my_rates->opaque_storage->sp_kind_map);
 
-    FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> HI(my_fields->HI_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> HII(my_fields->HII_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> H2I(my_fields->H2I_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    FortranView<gr_float***> H2II(my_fields->H2II_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-
     FortranView<gr_float***> tdust_out_views[DustSpLUT::NUM_ENTRIES];
     for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
       tdust_out_views[tdust_id] = FortranView<gr_float***>(
