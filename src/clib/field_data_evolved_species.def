@@ -1,19 +1,23 @@
 /***********************************************************************
 /
-/ this file holds a list with an entry for each member of the
-/ grackle_field_data struct that is intended to hold field data for a
-/ species that grackle dynamically evolves.
+/ this file holds a list with an entry for each of the species that Grackle
+/ knows how to evolve. They are all tracked by the grackle_field_data struct
+/ in one way or another
+/ - each primordial species has a dedicated member in `grackle_field_data`
+/   that tracks its density
+/ - all of the other species densities are specified through arrays of
+/   pointers.
 /
-/ This list is intended to be used with X-Macros in *.c files (to reduce
-/ the amount of code required to interact with these fields)
+/ (We currently group all of these together in order to help us implement
+/ `SpLUT`, but we're working on removing that construct from the codebase)
+/
+/ This list is intended to be used with X-Macros (to reduce the amount of
+/ code required to interact with these fields)
 /
 / Currently, we specify:
 /  - The name of each species. The corresponding entry in the grackle_field_data
 /    struct has an "_density" suffix
 /  - the category of the species (i.e. is it Primordial, Metal, or Dust?).
-/  - whether grackle_field_data has a field dedicated for holding that species
-/    and just that density (SINGLE) or if the species density is tracked in
-/    array of pointers (AGGREGATED)
 /
 / The last category is a short-term hack. Once we finish replacing SpLUT, I
 / think we may be able to eliminate the AGGREGATED entries entirely from this
@@ -28,72 +32,80 @@
 ************************************************************************/
 
   // primordial_chemistry = 1
-ENTRY(e, Primordial, SINGLE) // free-electrons
-ENTRY(HI, Primordial, SINGLE)
-ENTRY(HII, Primordial, SINGLE)
-ENTRY(HeI, Primordial, SINGLE)
-ENTRY(HeII, Primordial, SINGLE)
-ENTRY(HeIII, Primordial, SINGLE)
+ENTRY(e, Primordial) // free-electrons
+ENTRY(HI, Primordial)
+ENTRY(HII, Primordial)
+ENTRY(HeI, Primordial)
+ENTRY(HeII, Primordial)
+ENTRY(HeIII, Primordial)
 
   // primordial_chemistry = 2
-ENTRY(HM, Primordial, SINGLE)
-ENTRY(H2I, Primordial, SINGLE)
-ENTRY(H2II, Primordial, SINGLE)
+ENTRY(HM, Primordial)
+ENTRY(H2I, Primordial)
+ENTRY(H2II, Primordial)
 
   // primordial_chemistry = 3
-ENTRY(DI, Primordial, SINGLE)
-ENTRY(DII, Primordial, SINGLE)
-ENTRY(HDI, Primordial, SINGLE)
+ENTRY(DI, Primordial)
+ENTRY(DII, Primordial)
+ENTRY(HDI, Primordial)
 
   // primordial_chemistry = 4
-ENTRY(DM, Primordial, SINGLE)
-ENTRY(HDII, Primordial, SINGLE)
-ENTRY(HeHII, Primordial, SINGLE)
+ENTRY(DM, Primordial)
+ENTRY(HDII, Primordial)
+ENTRY(HeHII, Primordial)
+
+// The remaining entries are DIFFERENT
+// -----------------------------------
+// - each of these entries is aggregated in arrays of pointers (in other words
+//   the `grackle_field_data` struct does NOT have a separate member for each
+//   of these entries)
+// - once we finish replacing `SpLUT` (with `{Primordial|Metal|Dust}SpLUT`), we
+//   can remove these from this file.
 
   // metal_chemistry = 1
-ENTRY(CI, Metal, AGGREGATED)
-ENTRY(CII, Metal, AGGREGATED)
-ENTRY(COI, Metal, AGGREGATED)
-ENTRY(CO2I, Metal, AGGREGATED)
-ENTRY(OI, Metal, AGGREGATED)
-ENTRY(OHI, Metal, AGGREGATED)
-ENTRY(H2OI, Metal, AGGREGATED)
-ENTRY(O2I, Metal, AGGREGATED)
-ENTRY(SiI, Metal, AGGREGATED)
-ENTRY(SiOI, Metal, AGGREGATED)
-ENTRY(SiO2I, Metal, AGGREGATED)
-ENTRY(CHI, Metal, AGGREGATED)
-ENTRY(CH2I, Metal, AGGREGATED)
-ENTRY(COII, Metal, AGGREGATED)
-ENTRY(OII, Metal, AGGREGATED)
-ENTRY(OHII, Metal, AGGREGATED)
-ENTRY(H2OII, Metal, AGGREGATED)
-ENTRY(H3OII, Metal, AGGREGATED)
-ENTRY(O2II, Metal, AGGREGATED)
+ENTRY(CI, Metal)
+ENTRY(CII, Metal)
+ENTRY(COI, Metal)
+ENTRY(CO2I, Metal)
+ENTRY(OI, Metal)
+ENTRY(OHI, Metal)
+ENTRY(H2OI, Metal)
+ENTRY(O2I, Metal)
+ENTRY(SiI, Metal)
+ENTRY(SiOI, Metal)
+ENTRY(SiO2I, Metal)
+ENTRY(CHI, Metal)
+ENTRY(CH2I, Metal)
+ENTRY(COII, Metal)
+ENTRY(OII, Metal)
+ENTRY(OHII, Metal)
+ENTRY(H2OII, Metal)
+ENTRY(H3OII, Metal)
+ENTRY(O2II, Metal)
 
   // dust_species = 1
-ENTRY(Mg, Metal, AGGREGATED)
+ENTRY(Mg, Metal)
 
   // dust_species = 2
-ENTRY(Al, Metal, AGGREGATED)
-ENTRY(S, Metal, AGGREGATED)
-ENTRY(Fe, Metal, AGGREGATED)
+ENTRY(Al, Metal)
+ENTRY(S, Metal)
+ENTRY(Fe, Metal)
 
   // dust_species = 1
-ENTRY(MgSiO3_dust, Dust, AGGREGATED) // enstatite
-ENTRY(AC_dust, Dust, AGGREGATED) // amorphous carbon
+ENTRY(MgSiO3_dust, Dust) // enstatite
+ENTRY(AC_dust, Dust) // amorphous carbon
 
   // dust_species = 2
-ENTRY(SiM_dust, Dust, AGGREGATED) // metallic silicon
-ENTRY(FeM_dust, Dust, AGGREGATED) // metallic iron
-ENTRY(Mg2SiO4_dust, Dust, AGGREGATED) // forsterite
-ENTRY(Fe3O4_dust, Dust, AGGREGATED) // magnetite
-ENTRY(SiO2_dust, Dust, AGGREGATED) // silica
-ENTRY(MgO_dust, Dust, AGGREGATED) // magnesia
-ENTRY(FeS_dust, Dust, AGGREGATED) // troilite
-ENTRY(Al2O3_dust, Dust, AGGREGATED) // alumina
+ENTRY(SiM_dust, Dust) // metallic silicon
+ENTRY(FeM_dust, Dust) // metallic iron
+ENTRY(Mg2SiO4_dust, Dust) // forsterite
+ENTRY(Fe3O4_dust, Dust) // magnetite
+ENTRY(SiO2_dust, Dust) // silica
+ENTRY(MgO_dust, Dust) // magnesia
+ENTRY(FeS_dust, Dust) // troilite
+ENTRY(Al2O3_dust, Dust) // alumina
 
   // dust_species = 3
-ENTRY(ref_org_dust, Dust, AGGREGATED) // refractory organics
-ENTRY(vol_org_dust, Dust, AGGREGATED) // volatile organics
-ENTRY(H2O_ice_dust, Dust, AGGREGATED) // water ice
+ENTRY(ref_org_dust, Dust) // refractory organics
+ENTRY(vol_org_dust, Dust) // volatile organics
+ENTRY(H2O_ice_dust, Dust) // water ice

@@ -72,7 +72,7 @@ inline void for_each_primsp_dens(T fields, Fn f) {
 #define ENTRY_Primordial(NAME) f(PrimordialSpLUT::NAME, fields->NAME##_density);
 #define ENTRY_Metal(NAME) /* ... */
 #define ENTRY_Dust(NAME)  /* ... */
-#define ENTRY(NAME, KIND, DUMMY) ENTRY_##KIND(NAME)
+#define ENTRY(NAME, KIND) ENTRY_##KIND(NAME)
 #include "field_data_evolved_species.def"
 #undef ENTRY_Primordial
 #undef ENTRY_Metal
@@ -101,7 +101,7 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
 #define ENTRY_Primordial(SP_NAME) GRIMPL_OFFSET_PTR_CPY(SP_NAME##_density)
 #define ENTRY_Metal(NAME) /* ... */
 #define ENTRY_Dust(NAME)  /* ... */
-#define ENTRY(NAME, KIND, DUMMY_ARG) ENTRY_##KIND(NAME)
+#define ENTRY(NAME, KIND) ENTRY_##KIND(NAME)
 #include "field_data_evolved_species.def"
 #undef ENTRY_Primordial
 #undef ENTRY_Metal
