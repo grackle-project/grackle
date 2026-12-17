@@ -10,8 +10,11 @@
 ///
 //===----------------------------------------------------------------------===//
 
+#include <utility>  // std::pair
+
 #include "chem_model/species.hpp"
 #include "chem_model/species_builder.hpp"
+#include "opaque_storage.hpp"
 #include "support/expected.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -77,6 +80,46 @@ Expected<SpInitializeInfo, Error> infer_species_maps(
   }
 
   return builder.build();
+}
+
+Expected<void, Error> setup_dyn_dustsp_field_query_maps(
+    chemistry_data_storage* my_rates, const SpInitializeInfo& sp_init_info) {
+  gr_opaque_storage* storage = my_rates->opaque_storage;
+  std::pair<SpKind, FrozenKeyIdxBiMap&> itr_packs[] = {
+      {SpKind::METAL, storage->field_query_dyn_metalsp_densities},
+      {SpKind::DUST, storage->field_query_dyn_dustsp_densities}};
+  for (auto& pack : itr_packs) {
+    auto [kind, dest_bimap] = pack;
+
+    GRIMPL_NS::IndexInterval1D bounds =
+        my_rates->opaque_storage->sp_kind_map.part_bounds(kind);
+    std::vector<std::string> field_names;
+    for (int id = bounds.start; id < bounds.stop; id++) {
+      const char* sp_name = sp_init_info.name_map.inverse_find(id);
+      std::string field_name = std::string(sp_name) + "_density";
+      field_names.emplace_back(std::move(field_name));
+    }
+
+    Expected<FrozenKeyIdxBiMap, Error> rslt =
+        FrozenKeyIdxBiMap::create(field_names);
+    if (!rslt.has_value()) {
+      return Unexpected(rslt.error().contextf(
+          "Unable to build bimap to support querying of dynamically evolved "
+          "%s species",
+          stringify(kind)));
+    }
+    dest_bimap = std::move(rslt).value();
+  }
+
+  // maybe there's a better spot for this?
+  int n_dust_sp =
+      my_rates->opaque_storage->field_query_dyn_dustsp_densities.size();
+  GR_INTERNAL_REQUIRE(
+      n_dust_sp <= GRIMPL_MAX_DYN_DUSTSP,
+      "GRIMPL_MAX_DYN_DUSTSP_DENS macro is currently too small. The current "
+      "configuration requires it to be at least %d",
+      n_dust_sp);
+  return Expected<void, Error>();  // <- success!
 }
 
 }  // namespace GRIMPL_NAMESPACE_DECL

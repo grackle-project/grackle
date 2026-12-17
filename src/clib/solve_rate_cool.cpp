@@ -514,28 +514,40 @@ static void set_subcycle_dt_from_chemistry_scheme_(
 /// Updates the iteration mask in the case where the user has specified that we
 /// are using grackle as a part of a coupled radiative transfer calculation
 ///
+/// For historical consistency, this only modifies the mask if
+/// `my_chemistry->radiative_transfer_coupled_rate_solver == 1` **AND** grackle
+/// is configured to use an external HI ionization rate field.
+///
+/// In the near future, the plan is to allow external users to specify an
+/// arbitrary mask.
+///
 /// @param[out] itmask the mask that will be overriden
 /// @param[in] idx_range specifies the index-range
 /// @param[in] my_chemistry specifies grackle settings (we probably don't need
 ///     to pass in everything)
+/// @param[in] my_rates holds assorted rate data.
 /// @param[in] my_fields used to access HI photo-ionization rate field
-
 static inline void coupled_rt_modify_itmask_(
   gr_mask_type* itmask,
   GRIMPL_NS::IndexRange idx_range,
   const chemistry_data* my_chemistry,
+  const chemistry_data_storage* my_rates,
   grackle_field_data* my_fields
 )
 {
-  FortranView<const gr_float***> kphHI(my_fields->HI_ionization_rate,
-                                               my_fields->grid_dimension[0],
-                                               my_fields->grid_dimension[1],
-                                               my_fields->grid_dimension[2]);
+  int external_field_id =
+      my_rates->opaque_storage->kph_recipes.try_external_HI_ionization_rate_field_id();
+  bool has_external_HI_ionize_field = (external_field_id >= 0);
 
   // adjust iteration mask if the caller indicates that they're using
   // Grackle in a coupled radiative-transfer/chemistry-energy calculation
   // (that has intermediate steps)
-  if (my_chemistry->radiative_transfer_coupled_rate_solver == 1)  {
+  if (has_external_HI_ionize_field &&
+      my_chemistry->radiative_transfer_coupled_rate_solver == 1 )  {
+    FortranView<const gr_float***> kphHI(
+        my_fields->radiative_rxn_rates[external_field_id],
+        my_fields->grid_dimension[0], my_fields->grid_dimension[1],
+        my_fields->grid_dimension[2]);
     // we only define behavior for radiative_transfer_intermediate_step
     // values of 0 or 1
 
@@ -607,10 +619,6 @@ struct SpeciesRateSolverScratchBuf {
   /// all reaction rates
   FullRxnRateBuf rxn_rate_buf;
 
-  // buffers in the following data structure are used to temporarily hold
-  // the interpolated chemistry-heating rates at each index-range location
-  grackle::impl::ChemHeatingRates chemheatrates_buf;
-
 };
 
 /// used to help implement the visitor design pattern
@@ -635,9 +643,6 @@ void visit_member_pair(SpeciesRateSolverScratchBuf& obj0,
 
   vis::previsit_struct_member(VIS_MEMBER_NAME("rxn_rate_buf"), f);
   visit_member_pair(obj0.rxn_rate_buf, obj1.rxn_rate_buf, f);
-
-  vis::previsit_struct_member(VIS_MEMBER_NAME("chemheatrates_buf"), f);
-  visit_member_pair(obj0.chemheatrates_buf, obj1.chemheatrates_buf, f);
 
   vis::end_visit(f);
 }
@@ -717,7 +722,8 @@ int solve_rate_cool(
     // each OMP thread separately initializes/allocates variables defined in
     // the current scope and then enters the for-loop
 
-    FieldAdaptorManager field_adaptor_mgr(my_fields);
+    FieldAdaptorManager field_adaptor_mgr(
+        my_fields,  my_rates->opaque_storage->sp_kind_map);
 
     grackle::impl::LnTLinInterpBuf logTlininterp_buf =
       grackle::impl::new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
@@ -842,7 +848,7 @@ int solve_rate_cool(
       // adjust iteration mask (but only if using Grackle in a coupled
       // radiative-transfer calculation)
       coupled_rt_modify_itmask_(itmask.data(), idx_range, my_chemistry,
-                                my_fields);
+                                my_rates, my_fields);
 
       // Set time elapsed to zero for each cell in 1D section
 
@@ -939,25 +945,20 @@ int solve_rate_cool(
         if (my_chemistry->primordial_chemistry > 0)  {
 
           // Look-up rates as a function of temperature for 1D set of zones
-          //  (maybe should add itmask to this call)
-          //
-          // -> TODO: passing dt to this function is probably incorrect. See
-          //    the C++ docstring for a longer discussion
           lookup_cool_rates1d(
               idx_range, tgas.data(), mmw.data(), dom, dx_cgs, c_ljeans,
               itmask.data(), itmask_metal.data(), my_chemistry,
               my_rates, my_fields, sp_densities, *my_uvb_rates, internalu,
-              logTlininterp_buf, spsolvbuf.rxn_rate_buf,
-              spsolvbuf.chemheatrates_buf);
+              logTlininterp_buf, spsolvbuf.rxn_rate_buf);
 
           // Compute dedot and HIdot, the rates of change of de and HI
-          //   (should add itmask to this call)
+          // (also updates edot contributions from H2 formation heating)
 
-          grackle::impl::rate_timestep_g(
+          rate_timestep_g(
             spsolvbuf.dedot, spsolvbuf.HIdot, anydust,
             rhoH.data(), itmask.data(), edot.data(),
-            chunit, dom, my_chemistry, my_fields, idx_range,
-            spsolvbuf.chemheatrates_buf, spsolvbuf.rxn_rate_buf
+            internalu, my_chemistry, my_rates, my_fields, sp_densities,
+            idx_range, logTlininterp_buf, spsolvbuf.rxn_rate_buf
           );
 
           // Setup masks to identify which chemistry schemes to use. We split
@@ -1027,15 +1028,13 @@ int solve_rate_cool(
           // Solve rate equations with one linearly implicit Gauss-Seidel
           // sweep of a backward Euler method (for all cells specified by
           // itmask_nr)
-          grackle::impl::step_rate_newton_raphson(
+          step_rate_newton_raphson(
             idx_range, dom, chunit, dx_cgs, c_ljeans,
             dtit.data(), tgas.data(), tdust,
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
-            my_fields, sp_densities, *my_uvb_rates, internalu,
-            logTlininterp_buf, coolingheating_buf,
-            spsolvbuf.chemheatrates_buf
+            my_fields, sp_densities, *my_uvb_rates, internalu
           );
 
         }

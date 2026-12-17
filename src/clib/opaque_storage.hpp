@@ -165,12 +165,30 @@ struct gr_opaque_storage {
   /// look like yet
   const GRIMPL_NS::step_gs_detail::DensUpdater* step_gs_dens_updater = nullptr;
 
-  // The following is used to implement field_id query machinery (over time
-  // we'll gradually collect more and more bimaps for this purpose)
+  // define bimaps for field-query machinery
+  // ---------------------------------------
+  // - developers should generally try to avoid accessing these routines during
+  //   calculations (outside of setup and the query api)
+  // - if we decide to make the primordial species names names queryable, we
+  //   may want to combine that bimap with field_query_dyn_metalsp_densities
+  //   and field_query_dyn_dustsp_densities (and access them in tandem with
+  //   sp_kind_map)
+  // - it may make sense to aggregate these members inside of a struct since
+  //   the data will always live on CPUs (data for other members may exist on
+  //   GPUs)
+
+  /// Tracks the names of the dynamically evolved metal species densities
+  GRIMPL_NS::FrozenKeyIdxBiMap field_query_dyn_metalsp_densities;
+
+  /// Tracks the names of the dynamically evolved dust species densities
+  GRIMPL_NS::FrozenKeyIdxBiMap field_query_dyn_dustsp_densities;
 
   /// Tracks the names of the expected fields to be provided within
   /// @ref grackle_field_data::inject_pathway_metal_density (in any)
   GRIMPL_NS::FrozenKeyIdxBiMap field_query_inject_pathway_names;
+
+  /// Tracks the names of the expected external radiation fields
+  GRIMPL_NS::FrozenKeyIdxBiMap field_query_external_rad_names;
 
   // define basic constructor/assignement/destructor methods
   // -------------------------------------------------------

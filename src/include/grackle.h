@@ -431,10 +431,11 @@ unsigned long long grunstable_ratequery_nrates(
 // -> while this not essential, it's considered a good practice to do this
 //    (people can't use the macros if they aren't defined)
 // -> note: these definitions will leak if external codes include deprecated
-//    (but that's probably ok)
+//    headers (but that's probably ok)
 
 #undef GRACKLE_CLOUDY_TABLE_MAX_DIMENSION
 #undef GRIMPL_MAX_INJ_PATHWAYS
+#undef GRIMPL_MAX_EXT_RAD_RXN_RATES
 #endif
 
 // this is important for letting us diagnose improper use of private headrs

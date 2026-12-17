@@ -32,7 +32,10 @@
 #include "radiative/rxn_rate_recipes.hpp"
 #include "ratequery.hpp"
 #include "step_rate_gauss_seidel.hpp"
+#include "support/FrozenKeyIdxBiMap.hpp"
+#include "support/config.hpp"
 #include "support/expected.hpp"
+#include "support/index_helper.hpp"
 #include "support/status_reporting.hpp"
 #include "tabulated/initialize_cloudy_data.hpp"
 
@@ -159,6 +162,8 @@ extern "C" int local_initialize_chemistry_data(
 {
   using GRIMPL_NS::Error;
   using GRIMPL_NS::Expected;
+  using GRIMPL_NS::SpKind;
+  using GRIMPL_NS::FrozenKeyIdxBiMap;
 
   // Here we will default construct an empty RegBuilder
   // -> as we move through this function, we will register various
@@ -411,7 +416,19 @@ extern "C" int local_initialize_chemistry_data(
 
   // make a deep copy of the species kind map (this is very cheap)
   my_rates->opaque_storage->sp_kind_map =
-      species_initialize_info_rslt.value().kind_map;
+      species_initialize_info.kind_map;
+
+  // initialize field-query bimap(s) for dynamically evolved species
+  {
+    Expected<void, Error> rslt = GRIMPL_NS::setup_dyn_dustsp_field_query_maps
+        (my_rates, species_initialize_info);
+    if (!rslt.has_value()) {
+      rslt.error()
+          .context_literal("Error in setup_dyn_dustsp_field_query_maps")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
 
   // initialize machinery used by Gauss-Seidel
   if (species_initialize_info_rslt.value().name_map.size() > 0) {
@@ -496,7 +513,8 @@ extern "C" int local_initialize_chemistry_data(
   // -> all of the reaction-specific parameters in my_chemistry will be updated
   //    accordingly
   {
-    Expected<GRIMPL_NS::radiative::RxnRateRecipes, Error> rslt =
+    Expected<std::pair<GRIMPL_NS::radiative::RxnRateRecipes,
+                       GRIMPL_NS::FrozenKeyIdxBiMap>, Error> rslt =
         GRIMPL_NS::radiative::prepare_recipes(*my_chemistry);
     if (!rslt.has_value()) {
       rslt.error()
@@ -504,7 +522,10 @@ extern "C" int local_initialize_chemistry_data(
           .write(stderr);
       return GR_FAIL;
     }
-    my_rates->opaque_storage->kph_recipes = std::move(rslt).value();
+    std::pair<GRIMPL_NS::radiative::RxnRateRecipes,
+              GRIMPL_NS::FrozenKeyIdxBiMap> pair = std::move(rslt).value();
+    my_rates->opaque_storage->kph_recipes = std::move(pair.first);
+    my_rates->opaque_storage->field_query_external_rad_names = std::move(pair.second);
   }
 
   /* Initialize UV Background data. */
