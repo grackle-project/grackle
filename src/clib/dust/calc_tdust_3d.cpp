@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "calc_tdust_3d.hpp"
-#include "dust/calc_all_tdust_gasgr_1d.hpp"
+#include "dust/solver.hpp"
 #include "field_adaptor.hpp"
 #include "gas_props.hpp"
 #include "grackle.h"
@@ -47,7 +47,9 @@ void calc_tdust_3d(
 
   const bool single_species_dust_model = my_chemistry->dust_chemistry == 1;
 
-  const int n_dust_temps = my_rates->opaque_storage->dust_solver.n_dust_temps();
+  const DustSolver& dust_solver = my_rates->opaque_storage->dust_solver;
+
+  const int n_dust_temps = dust_solver.n_dust_temps();
   if (n_dust_temps < 1) {
     GR_INTERNAL_ERROR("PROGRAMMING ERROR: this shouldn't be reachable!");
   }
@@ -227,7 +229,7 @@ void calc_tdust_3d(
       }
 
       // Compute dust temperature(s) in the index-range
-      calc_all_tdust_gasgr_1d(
+      dust_solver.calc_all_tdust_gasgr_1d(
           tgas.data(), tdust, metallicity.data(), dust2gas.data(),
           nh.data(), gasgr_tdust.data(), itmask_metal.data(),
           internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
