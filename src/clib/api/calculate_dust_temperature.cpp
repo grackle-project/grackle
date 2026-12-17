@@ -42,6 +42,9 @@ void calc_tdust_3d(
 )
 {
 
+  const DensityUnitKind du_kind = (internalu.extfields_in_comoving == 1) ?
+    DensityUnitKind::COMOVING : DensityUnitKind::PROPER;
+
   const double mh_local_var = constants::mH_grflt;
 
   // Loop over zones, and do an entire i-column in one go
@@ -161,14 +164,6 @@ void calc_tdust_3d(
       SpeciesMultiView<gr_float> sp_densities
           = field_adaptor_mgr.get_species_data(idx_range);
 
-      // Convert densities to 'proper' from comoving
-      if (internalu.extfields_in_comoving == 1)  {
-        gr_float factor = (gr_float)(1.0)/(gr_float)std::pow(internalu.a_value,3);
-        scale_fields_dust(factor, idx_range, my_chemistry, my_fields,
-                          sp_densities, my_rates); 
-      }
-
-
       // compute gas properties (tgas and metallicity) & fill up logTlinterp_buf
       // - compared to earlier iterations of this code path:
       //   - this computes/records a few unneeded quantities
@@ -186,7 +181,18 @@ void calc_tdust_3d(
                          metallicity.data(), dummy_nelec_times_mH.data(),
                          logTlininterp_buf, itmask.data(),
                          my_chemistry, &my_rates->cloudy_primordial,
-                         my_fields, internalu, idx_range, nullptr);
+                         my_fields, internalu, idx_range, nullptr, du_kind);
+
+      // Convert densities to 'proper' from comoving
+      // -> we do this **AFTER** computing extended gas props because we're
+      //    **ONLY** converting a subset of density fields. In some places,
+      //    (namely the metallicity calculation) this poses a problem the
+      //    extended gas prop calculation
+      if (internalu.extfields_in_comoving == 1)  {
+        gr_float factor = (gr_float)(1.0)/(gr_float)std::pow(internalu.a_value,3);
+        scale_fields_dust(factor, idx_range, my_chemistry, my_fields,
+                          sp_densities, my_rates); 
+      }
 
       mask::fill_itmask_metal(itmask_metal.data(), itmask.data(),
                               metallicity.data(), idx_range,
