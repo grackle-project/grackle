@@ -319,6 +319,8 @@ typedef struct
    */
   int solver_method;
 
+  int oscillation_correction;
+
 } chemistry_data;
 
 /*****************************
