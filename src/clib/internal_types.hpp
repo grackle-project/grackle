@@ -43,7 +43,6 @@ struct CoolHeatScratchBuf {
   double* reHeII2 = nullptr;
   double* reHeIII = nullptr;
   double* brem = nullptr;
-  double* cieco = nullptr;
   double* hyd01k = nullptr;
   double* h2k01 = nullptr;
   double* vibh = nullptr;
@@ -78,7 +77,6 @@ void visit_member_pair(
   f(VIS_MEMBER_NAME("reHeII2"), obj0.reHeII2, obj1.reHeII2, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("reHeIII"), obj0.reHeIII, obj1.reHeIII, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("brem"), obj0.brem, obj1.brem, vis::idx_range_len_multiple(1));
-  f(VIS_MEMBER_NAME("cieco"), obj0.cieco, obj1.cieco, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("hyd01k"), obj0.hyd01k, obj1.hyd01k, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("h2k01"), obj0.h2k01, obj1.h2k01, vis::idx_range_len_multiple(1));
   f(VIS_MEMBER_NAME("vibh"), obj0.vibh, obj1.vibh, vis::idx_range_len_multiple(1));
