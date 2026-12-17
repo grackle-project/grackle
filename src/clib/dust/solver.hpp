@@ -53,12 +53,6 @@ class GrainSpeciesInfo;
 /// public methods of this type (other than constructors/factory methods) and
 /// their associated docstrings.
 ///
-/// > [!note]
-/// > At the time of writing, @ref calc_Tdust_and_chem_contrib doesn't work
-/// > this way, but this will be changed in a followup PR (this decision was
-/// > made to reduce the size of the pull request that refactors this logic).
-/// > This will be changed in the followup PR
-///
 /// More about `DustSolverType`s
 /// ----------------------------
 /// As we have already noted, a `DustSolverType` is a type used for
@@ -282,10 +276,7 @@ public:
   /// transfer rate(s) (the latter is commonly called gasgr)
   ///
   /// **PURPOSE:** This interface primarily exists to help implement implement
-  /// the @ref calculate_dust_temperature API function. (It's also currently
-  /// used to help implement @ref calc_Tdust_and_chem_contrib, but that will
-  /// change in the immediate future, once each DustSolverType directly
-  /// implements that method)
+  /// the @ref calculate_dust_temperature API function.
   ///
   /// Future Thoughts
   /// ---------------
@@ -346,9 +337,6 @@ public:
           grain_kappa);
     });
   }
-
-  // the following function has not yet been converted to be part of the
-  // DustSolverType interface. This will be changed in the followup PR
 
   /// @brief compute Tdust and other dust contributions to the chemistry network
   ///
@@ -446,7 +434,15 @@ public:
       chemistry_data_storage* my_rates, grackle_field_data* my_fields,
       const SpeciesMultiView<const gr_float> sp_densities,
       InternalGrUnits internalu, IndexRange idx_range,
-      LnTLinInterpBuf logTlininterp_buf) const;
+      LnTLinInterpBuf logTlininterp_buf) const {
+    visit_([&](const auto& s) -> void {
+      s.calc_Tdust_and_chem_contrib(
+          edot, alpha_continuum, rxn_rate_buf, dust2gas, tdust, tgas, rhoH,
+          nelec_times_mH, metallicity, itmask, itmask_metal, my_chemistry,
+          my_rates, my_fields, sp_densities, internalu, idx_range,
+          logTlininterp_buf);
+    });
+  }
 };
 
 }  // namespace GRIMPL_NAMESPACE_DECL

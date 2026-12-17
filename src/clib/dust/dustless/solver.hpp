@@ -19,6 +19,7 @@
 #include "lnT_prep.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
+#include "internal_units.hpp"
 #include "support/View.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -61,6 +62,19 @@ struct Solver {
       GrainSpeciesCollection gas_grainsp_heatrate,
       LnTLinInterpBuf logTlininterp_buf,
       GrainSpeciesCollection grain_kappa) const {
+    // do nothing!
+  }
+
+  void calc_Tdust_and_chem_contrib(
+      double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
+      double* dust2gas, View<double**> tdust, const double* tgas,
+      const double* rhoH, const double* nelec_times_mH,
+      const double* metallicity, const gr_mask_type* itmask,
+      const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
+      chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+      const SpeciesMultiView<const gr_float> sp_densities,
+      InternalGrUnits internalu, IndexRange idx_range,
+      LnTLinInterpBuf logTlininterp_buf) const {
     // do nothing!
   }
 };
