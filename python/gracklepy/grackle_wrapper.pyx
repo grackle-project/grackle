@@ -205,25 +205,15 @@ cdef class chemistry_data:
     def _inj_path_field_names(self) -> list[str]:
         """Return the expected inject path field names for current configuration
         """
+        return _query_field_names(&self.rates, GR_FIELD_CAT_INJ_PATHWAY,
+                                  "inject path fields")
 
-        # as we make more field names accessible through this machinery,
-        # we can factor out the following function into a helper method where
-        # category is the argument
-        cdef int64_t category = GR_FIELD_CAT_INJ_PATHWAY
-        # get number of fields
-        cdef int64_t n
-        cdef int ret = gr_get_field_id(&self.rates, category, NULL, &n)
-        if ret != GR_SUCCESS:
-            raise RuntimeError("unable to query number of inject path fields")
-
-        out = []
-        cdef char* str_tmp = NULL
-        for i in range(n):
-            ret = gr_get_field_name(&self.rates, category, i, &str_tmp)
-            if ret != GR_SUCCESS:
-                raise RuntimeError(f"inj path field query failed for {i=}")
-            out.append(str_tmp.decode('UTF-8'))
-        return out
+    def _external_rad_rxn_rate_field_names(self) -> list[str]:
+        """Return the expected radiation reaction rate field names for
+        current configuration
+        """
+        return _query_field_names(&self.rates, GR_FIELD_CAT_EXT_RAD_RXNRATE,
+                                  "external radiation reaction rate fields")
 
     def _experimental_nuclide_gas_inj_path_yields(
         self
@@ -685,6 +675,18 @@ cdef gr_float* get_field(object fc, object name) except? NULL:
     cdef gr_float[::1] view = arr
     return <gr_float *> &view[0]
 
+cdef void setup_field_subarray(gr_float **dst, gr_float[:, ::1] src):
+    """
+    Helper function to fill an array of pointers with rows of a 2D memoryview
+
+    This is intended to set up members of the field_data struct that specify
+    an array of pointers
+    """
+    cdef Py_ssize_t n_pathways = src.shape[0]
+    cdef Py_ssize_t i
+    for i in range(n_pathways):
+        dst[i] = &src[i, 0]
+
 cdef c_field_data setup_field_data(object fc, int[::1] buf,
                                    bint include_velocity) except *:
     """
@@ -798,34 +800,22 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
     my_fields.vol_org_dust_density = get_field(fc, "vol_org_dust_density")
     my_fields.H2O_ice_dust_density = get_field(fc, "H2O_ice_dust_density")
 
-    # copy over pointers to all (if any) injection pathway metal density fields
+    # copy over pointers to all (if any) aggregated groups of field pointers
     # -> the data already has the order expected by the Grackle solver
-    cdef gr_float[:, ::1] inj_path_fields = fc._inj_path_density_arrays
-    assert inj_path_fields.shape[1] == fc.n_vals  # sanity check
-    cdef Py_ssize_t n_pathways = inj_path_fields.shape[0]
-    cdef Py_ssize_t i
-    for i in range(n_pathways):
-        my_fields.inject_pathway_metal_density[i] = &inj_path_fields[i, 0]
+    setup_field_subarray(
+        dst=my_fields.inject_pathway_metal_density,
+        src=fc._inj_path_density_arrays
+    )
+    setup_field_subarray(
+        dst=my_fields.radiative_rxn_rates,
+        src=fc._rad_rxn_rates
+    )
 
     my_fields.volumetric_heating_rate = get_field(fc, "volumetric_heating_rate")
     my_fields.specific_heating_rate = get_field(fc, "specific_heating_rate")
     my_fields.temperature_floor = get_field(fc, "temperature_floor")
 
     my_fields.RT_heating_rate = get_field(fc, "RT_heating_rate")
-
-    my_fields.HI_ionization_rate = get_field(fc, "HI_ionization_rate")
-    my_fields.HeII_ionization_rate = get_field(fc, "HeII_ionization_rate")
-    my_fields.HeI_ionization_rate = get_field(fc, "HeI_ionization_rate")
-    my_fields.HM_detachment_rate = get_field(fc, "HM_detachment_rate")
-    my_fields.H2II_dissociation_rate = get_field(fc, "H2II_dissociation_rate")
-    my_fields.H2I_ionization_rate = get_field(fc, "H2I_ionization_rate")
-    my_fields.H2II_dissociative_ionization_rate = get_field(fc, "H2II_dissociative_ionization_rate")
-    my_fields.H2I_dissociation_rate = get_field(fc, "H2I_dissociation_rate")
-    my_fields.CI_ionization_rate = get_field(fc, "CI_ionization_rate")
-    my_fields.OI_ionization_rate = get_field(fc, "OI_ionization_rate")
-    my_fields.COI_dissociation_rate = get_field(fc, "COI_dissociation_rate")
-    my_fields.OHI_dissociation_rate = get_field(fc, "OHI_dissociation_rate")
-    my_fields.H2OI_dissociation_rate = get_field(fc, "H2OI_dissociation_rate")
 
     my_fields.H2_self_shielding_length = get_field(fc, "H2_self_shielding_length")
     my_fields.isrf_habing = get_field(fc, "isrf_habing")
@@ -1059,6 +1049,28 @@ cdef class _wrapped_c_chemistry_data:
         for k in self:
             out[k] = self[k]
         return out
+
+cdef list _query_field_names(
+    c_chemistry_data_storage* rates, int64_t category, object field_name_descr
+) except *:
+    """get list of field names in the specified category for current configuration
+    """
+
+    # get number of fields
+    cdef int64_t n
+    cdef int ret = gr_get_field_id(rates, category, NULL, &n)
+    if ret != GR_SUCCESS:
+        raise RuntimeError(f"unable to query number {field_name_descr}")
+
+    out = []
+    cdef char* str_tmp = NULL
+    for i in range(n):
+        ret = gr_get_field_name(rates, category, i, &str_tmp)
+        if ret != GR_SUCCESS:
+            raise RuntimeError(f"{field_name_descr} query failed for {i=}")
+        out.append(str_tmp.decode('UTF-8'))
+    return out
+
 
 def _portable_reshape(arr: np.ndarray, shape: tuple[int, ...]) -> np.ndarray:
     """

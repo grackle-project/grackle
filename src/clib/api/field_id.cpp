@@ -26,6 +26,8 @@ static Expected<const FrozenKeyIdxBiMap*, Error> find_bimap_(
   switch (category) {
     case GR_FIELD_CAT_INJ_PATHWAY:
       return &my_rates.opaque_storage->field_query_inject_pathway_names;
+    case GR_FIELD_CAT_EXT_RAD_RXNRATE:
+      return &my_rates.opaque_storage->field_query_external_rad_names;
     default:
       return Unexpected(Error::msg_literal("recieved unknown category"));
   }

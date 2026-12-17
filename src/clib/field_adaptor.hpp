@@ -15,6 +15,7 @@
 #define FIELD_ADAPTOR_HPP
 
 #include <cstddef>
+#include <tuple>
 #include <vector>
 #include "grackle.h"
 #include "LUT.hpp"
@@ -67,11 +68,18 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
 #include "field_data_misc_fdatamembers.def"
 #undef ENTRY
 
-  // Part 3: modify inject pathway density field slots
-  for (int i = 0; i < GRIMPL_MAX_INJ_PATHWAYS; i++) {
-    gr_float* p = src->inject_pathway_metal_density[i];
-    dest->inject_pathway_metal_density[i] =
-        (p == nullptr) ? nullptr : p + offset;
+  // Part 3: modify aggregated field slots
+  std::tuple<gr_float* const*, gr_float**, int> packs[] = {
+      {src->inject_pathway_metal_density, dest->inject_pathway_metal_density,
+       GRIMPL_MAX_INJ_PATHWAYS},
+      {src->radiative_rxn_rates, dest->radiative_rxn_rates,
+       GRIMPL_MAX_EXT_RAD_RXN_RATES},
+  };
+  for (const auto& pack : packs) {
+    auto [src_arr, dest_arr, len] = pack;
+    for (int i = 0; i < len; i++) {
+      dest_arr[i] = (src_arr[i] == nullptr) ? nullptr : src_arr[i] + offset;
+    }
   }
 
 #undef GRIMPL_OFFSET_PTR_CPY

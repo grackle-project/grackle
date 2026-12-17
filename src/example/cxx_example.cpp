@@ -134,14 +134,22 @@ int main(int argc, char *argv[])
   my_fields.specific_heating_rate = new gr_float[field_size];
 
   // ionization / dissociation rate fields (provide in units [1/s])
-  my_fields.HI_ionization_rate = new gr_float[field_size];
-  my_fields.HeI_ionization_rate = new gr_float[field_size];
-  my_fields.HeII_ionization_rate = new gr_float[field_size];
-  my_fields.HM_detachment_rate = new gr_float[field_size];
-  my_fields.H2II_dissociation_rate = new gr_float[field_size];
-  my_fields.H2I_ionization_rate = new gr_float[field_size];
-  my_fields.H2II_dissociative_ionization_rate = new gr_float[field_size];
-  my_fields.H2I_dissociation_rate = new gr_float[field_size];
+  // -> if you know ahead of time which rates you are using, you can query
+  //    the index of my_fields.radiative_rxn_rates associated with a rate-name
+  //    via gr_global_get_field_name
+  // -> in this case, since we're going to uniformly set all externally
+  //    provided rate-fields to 0, we'll dynamically allocate the rates &
+  //    ignore their names
+  int64_t n_rad_rxn_rate_fields;
+  if (gr_global_get_field_id(GR_FIELD_CAT_EXT_RAD_RXNRATE, nullptr,
+                             &n_rad_rxn_rate_fields) != GR_SUCCESS){
+    fprintf(stderr, "Error in gr_global_get_field_id.\n");
+    return EXIT_FAILURE;
+  }
+  for (int64_t idx = 0; idx < n_rad_rxn_rate_fields; idx++) {
+    my_fields.radiative_rxn_rates[idx] = new gr_float[field_size];
+  }
+
   // radiative transfer heating rate (provide in units [erg s^-1 cm^-3])
   my_fields.RT_heating_rate = new gr_float[field_size];
 
@@ -184,17 +192,17 @@ int main(int argc, char *argv[])
     my_fields.volumetric_heating_rate[i] = 0.0;
     my_fields.specific_heating_rate[i] = 0.0;
 
-    my_fields.HI_ionization_rate[i] = 0.0;
-    my_fields.HeI_ionization_rate[i] = 0.0;
-    my_fields.HeII_ionization_rate[i] = 0.0;
-    my_fields.HM_detachment_rate[i] = 0.0;
-    my_fields.H2II_dissociation_rate[i] = 0.0;
-    my_fields.H2I_ionization_rate[i] = 0.0;
-    my_fields.H2II_dissociative_ionization_rate[i] = 0.0;
-    my_fields.H2I_dissociation_rate[i] = 0.0;
     my_fields.RT_heating_rate[i] = 0.0;
 
     my_fields.isrf_habing[i] = grackle_data->interstellar_radiation_field;
+  }
+
+  // set ionization / dissociation rate fields to 0.0
+  for (int64_t idx = 0; idx < n_rad_rxn_rate_fields; idx++) {
+    gr_float* ptr = my_fields.radiative_rxn_rates[idx];
+    for (int i = 0; i < field_size; i++) {
+      ptr[i] = 0.0;
+    }
   }
 
   /*********************************************************************
