@@ -15,6 +15,7 @@
 #include "dust/gas_heat_cool.hpp"
 #include "dust/passive/solver.hpp"
 #include "dust/passive/analytic_opac.hpp"
+#include "support/status_reporting.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
 namespace dust::passive {
@@ -53,6 +54,91 @@ static void fill_dust2gas_passive(const double* metallicity,
       dust2gas[i] = my_chemistry.local_dust_to_gas_ratio * metallicity[i];
     }
   }
+}
+
+static int n_tdust_gasgr_scratch_buf_elem(int nelem) { return 3 * nelem; }
+
+/// calculate tdust and gasgr
+///
+/// the number of elements held by scratch_buf argument is given by
+/// ``n_tdust_gasgr_scratch_buf_elem(buf_len);``
+static void calc_tdust_gasgr(
+    double* tdust, const double* tgas, const double* metallicity,
+    const double* dust2gas, const double* nh, const gr_mask_type* itmask_metal,
+    int buf_len, const InternalGrUnits& internalu, double* gasgr,
+    const double* myisrf, const chemistry_data* my_chemistry,
+    const chemistry_data_storage* my_rates, IndexRange idx_range,
+    const LnTLinInterpBuf& logTlininterp_buf, double* scratch_buf) {
+  const double mh_local_var = constants::mH_grflt;
+  const double trad = internalu_calc_Tcmb_(internalu);
+  const double coolunit = internalu.coolunit;
+
+  // construct local variables from scratch space
+  double* mygisrf = scratch_buf;
+  double* kptot = scratch_buf + buf_len;
+  double* gasgr_tdust = scratch_buf + 2 * buf_len;
+
+  // Calculate heating from interstellar radiation field
+  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+    if (itmask_metal[i] != MASK_FALSE) {
+      mygisrf[i] = my_rates->gamma_isrf *
+                   my_chemistry->local_dust_to_gas_ratio / dust2gas[i] *
+                   metallicity[i];
+    }
+  }
+
+  // Look up gas to grain heat transfer rates
+  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+    if (itmask_metal[i] != MASK_FALSE) {
+      gasgr[i] = my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1] +
+                 logTlininterp_buf.tdef[i] *
+                     (my_rates->gas_grain[logTlininterp_buf.indixe[i] + 1 - 1] -
+                      my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1]);
+
+      gasgr_tdust[i] =
+          (dust2gas[i] / metallicity[i]) * gasgr[i] * coolunit / mh_local_var;
+    }
+  }
+
+  // Compute dust temperature
+  AnalyticOpacCalc calculator(Tdust_detail::passive_dust_model_T_sublimation);
+  calc_tdust_1d(tdust, tgas, nh, gasgr_tdust, mygisrf, myisrf, itmask_metal,
+                trad, buf_len, kptot, idx_range, calculator);
+}
+
+int Solver::num_scratch_buf_elem_Tdust(
+    int nelem, const chemistry_data_storage& my_rates) const noexcept {
+  int top_level_scratch_sz = 3 * nelem;
+  return n_tdust_gasgr_scratch_buf_elem(nelem) + top_level_scratch_sz;
+}
+
+bool Solver::calc_target_Tdust(
+    int Tdust_id, double* Tdust, const double* tgas, const double* metallicity,
+    const double* nH, const gr_mask_type* itmask,
+    const InternalGrUnits& internalu, const chemistry_data& my_chemistry,
+    const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
+    SpeciesMultiView<const gr_float> sp_densities, const IndexRange& idx_range,
+    const LnTLinInterpBuf& logTlininterp_buf, double* scratch_ptr) const {
+  if (Tdust_id != 0) {
+    return false;
+  }
+
+  int buf_len = my_fields.grid_dimension[0];
+  double* dust2gas = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* myisrf = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* gasgr = scratch_ptr;
+  scratch_ptr += buf_len;
+  double* inner_scratch_buf = scratch_ptr;
+
+  fill_dust2gas_passive(metallicity, itmask, my_chemistry, my_fields, idx_range,
+                        dust2gas);
+  fill_isrf_buf(my_chemistry, my_fields, idx_range, myisrf);
+  calc_tdust_gasgr(Tdust, tgas, metallicity, dust2gas, nH, itmask, buf_len,
+                   internalu, gasgr, myisrf, &my_chemistry, &my_rates,
+                   idx_range, logTlininterp_buf, inner_scratch_buf);
+  return true;
 }
 
 void Solver::lookup_dust_rxn_rates1d(
@@ -125,51 +211,6 @@ void Solver::lookup_dust_rxn_rates1d(
   }
 }
 
-void Solver::calc_all_tdust_gasgr_1d(
-    const double* tgas, View<double**> tdust, const double* metallicity,
-    const double* dust2gas, const double* nh, double* gasgr_tdust,
-    const gr_mask_type* itmask_metal, InternalGrUnits internalu, double* gasgr,
-    const double* myisrf, double* kptot, chemistry_data* my_chemistry,
-    chemistry_data_storage* my_rates, const grackle_field_data* my_fields,
-    SpeciesMultiView<const gr_float> sp_densities, IndexRange idx_range,
-    GrainSpeciesCollection gas_grainsp_heatrate,
-    LnTLinInterpBuf logTlininterp_buf,
-    GrainSpeciesCollection grain_kappa) const {
-  const double mh_local_var = constants::mH_grflt;
-  const double trad = internalu_calc_Tcmb_(internalu);
-  const double coolunit = internalu.coolunit;
-  const int buf_len = tdust.extent(1);
-  std::vector<double> mygisrf(buf_len);
-
-  // Calculate heating from interstellar radiation field
-  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-    if (itmask_metal[i] != MASK_FALSE) {
-      mygisrf[i] = my_rates->gamma_isrf *
-                   my_chemistry->local_dust_to_gas_ratio / dust2gas[i] *
-                   metallicity[i];
-    }
-  }
-
-  // Look up gas to grain heat transfer rates
-  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-    if (itmask_metal[i] != MASK_FALSE) {
-      gasgr[i] = my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1] +
-                 logTlininterp_buf.tdef[i] *
-                     (my_rates->gas_grain[logTlininterp_buf.indixe[i] + 1 - 1] -
-                      my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1]);
-
-      gasgr_tdust[i] =
-          (dust2gas[i] / metallicity[i]) * gasgr[i] * coolunit / mh_local_var;
-    }
-  }
-
-  // Compute dust temperature
-  AnalyticOpacCalc calculator(Tdust_detail::passive_dust_model_T_sublimation);
-  calc_tdust_1d(tdust.contig1d_ptr(0), tgas, nh, gasgr_tdust, mygisrf.data(),
-                myisrf, itmask_metal, trad, buf_len, kptot, idx_range,
-                calculator);
-}
-
 void Solver::calc_Tdust_and_chem_contrib(
     double* edot, double* alpha_continuum, FullRxnRateBuf* rxn_rate_buf,
     double* dust2gas, View<double**> tdust, const double* tgas,
@@ -182,9 +223,6 @@ void Solver::calc_Tdust_and_chem_contrib(
     LnTLinInterpBuf logTlininterp_buf) const {
   const double dom = internalu_calc_dom_(internalu);
   const double dom_inv = 1. / dom;
-
-  // a scratch buffer (with some refactoring, this can probably be removed)
-  std::vector<double> gasgr_tdust(my_fields->grid_dimension[0]);
 
   // holds values of the interstellar radiation field
   std::vector<double> myisrf(my_fields->grid_dimension[0]);
@@ -207,13 +245,6 @@ void Solver::calc_Tdust_and_chem_contrib(
     }
   }
 
-  // declare unused dummy variables
-  GrainSpeciesCollection grain_sigma_per_gas_mass;
-  GrainSpeciesCollection grain_kappa;
-  GrainSpeciesCollection gas_grainsp_heatrate;
-
-  // opacity coefficient for the dust
-  std::vector<double> kappa_tot(my_fields->grid_dimension[0]);
   // holds the gas/dust heat transfer rates
   std::vector<double> gasgr(my_fields->grid_dimension[0]);
 
@@ -223,11 +254,13 @@ void Solver::calc_Tdust_and_chem_contrib(
                         idx_range, dust2gas);
 
   // compute dust temperature and cooling due to dust
-  calc_all_tdust_gasgr_1d(
-      tgas, tdust, metallicity, dust2gas, nH.data(), gasgr_tdust.data(),
-      itmask_metal, internalu, gasgr.data(), myisrf.data(), kappa_tot.data(),
-      my_chemistry, my_rates, my_fields, sp_densities, idx_range,
-      gas_grainsp_heatrate, logTlininterp_buf, grain_kappa);
+  int buf_len = tdust.extent(1);
+  int scratch_size = n_tdust_gasgr_scratch_buf_elem(buf_len);
+  std::vector<double> scratch_buf(scratch_size);
+  calc_tdust_gasgr(tdust.contig1d_ptr(0), tgas, metallicity, dust2gas,
+                   nH.data(), itmask_metal, buf_len, internalu, gasgr.data(),
+                   myisrf.data(), my_chemistry, my_rates, idx_range,
+                   logTlininterp_buf, scratch_buf.data());
 
   // this is the place where we would add dust opacity to alpha_continuum,
   // the continuum linear absorption coefficient
@@ -240,11 +273,14 @@ void Solver::calc_Tdust_and_chem_contrib(
   //    we should be sure to double-check whether the opacity needs to be
   //    multiplied by the gas mass density or dust mass density
 
+  // declare unused dummy variables
+  GrainSpeciesCollection grain_sigma_per_gas_mass;
+  GrainSpeciesCollection gas_grainsp_heatrate;
+
   // add edot contributions
   if (edot != nullptr) {
     // in the near future, we're probably going to hoist the relevant loop
     // out of the following function and place it right here
-
     // -> the following line suppresses a false positive warning pertaining to
     //    gas_grainsp_heatrate that arises because clang-tidy/gcc can't infer
     //    that my_chemistry->dust_chemistry == 1
