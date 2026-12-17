@@ -16,7 +16,6 @@
 #include "LUT.hpp"
 #include "cool/cool1d_multi.hpp"
 #include "chemistry_solver_funcs.hpp"
-#include "dust/multi_grain_species/dust_props.hpp"
 #include "field_adaptor.hpp"
 #include "full_rxn_rate_buf.hpp"
 #include "gas_props.hpp"
@@ -63,7 +62,7 @@ struct FrozenSimpleArgs {
 struct MainScratchBuf {
   LnTLinInterpBuf logTlininterp_buf;
   CoolHeatScratchBuf coolingheating_buf;
-  InternalDustPropBuf internal_dust_prop_scratch_buf;
+  GrainSpeciesCollection grain_sigma_per_gas_mass;
 
   // if tdust_data isn't a nullptr, then it will be wrapped by tdust (otherwise
   // tdust is an empty buffer)
@@ -85,8 +84,7 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
   MainScratchBuf out;
   out.logTlininterp_buf = new_LnTLinInterpBuf(nelem);
   out.coolingheating_buf = new_CoolHeatScratchBuf(nelem);
-  out.internal_dust_prop_scratch_buf =
-    new_InternalDustPropBuf(nelem, grain_opacity_table_size);
+  out.grain_sigma_per_gas_mass = new_GrainSpeciesCollection(nelem);
 
   if (n_dust_temp > 0) {
     out.tdust_data = new double[n_dust_temp*nelem];
@@ -102,7 +100,7 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
 inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
   drop_LnTLinInterpBuf(&ptr->logTlininterp_buf);
   drop_CoolHeatScratchBuf(&ptr->coolingheating_buf);
-  drop_InternalDustPropBuf(&ptr->internal_dust_prop_scratch_buf);
+  drop_GrainSpeciesCollection(&ptr->grain_sigma_per_gas_mass);
 
   if (ptr->tdust_data != nullptr) {
     delete[] ptr->tdust_data;
@@ -425,7 +423,7 @@ inline void derivatives(
           &pack.fields, sp_densities,
           pack.main_scratch_buf.logTlininterp_buf,
           pack.main_scratch_buf.rxn_rate_buf,
-          pack.main_scratch_buf.internal_dust_prop_scratch_buf);
+          pack.main_scratch_buf.grain_sigma_per_gas_mass);
     }
   } else {
     // compute gas properties (tgas, mmw, rhoH, metallicity, nelec_times_mH)
