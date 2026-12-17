@@ -107,7 +107,6 @@ add_library(Grackle_Grackle
   cool/TabMDSpCooler.cpp cool/TabMDSpCooler.hpp
   collisional_rate_props.cpp collisional_rate_props.hpp
   dust/calc_tdust_1d.hpp
-  dust/calc_tdust_3d.cpp dust/calc_tdust_3d.hpp
   dust/dustless/solver.hpp
   dust/gas_heat_cool.hpp
   dust/grain_species_info.cpp dust/grain_species_info.hpp
