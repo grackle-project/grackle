@@ -36,11 +36,9 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @par History
 /// written by: Britton Smith July 2011
 void calc_tdust_3d(
-  gr_float* dust_temp_data_,
-  chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
-  grackle_field_data* my_fields, InternalGrUnits internalu
-)
-{
+    int Tdust_id, gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
+    const chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+    const InternalGrUnits& internalu) {
 
   const DensityUnitKind du_kind = (internalu.extfields_in_comoving == 1) ?
     DensityUnitKind::COMOVING : DensityUnitKind::PROPER;
@@ -55,58 +53,10 @@ void calc_tdust_3d(
   const int n_dust_temps = dust_solver.n_dust_temps();
   if (n_dust_temps < 1) {
     GR_INTERNAL_ERROR("PROGRAMMING ERROR: this shouldn't be reachable!");
-  } else if (n_dust_temps > DustSpLUT::NUM_ENTRIES) {
-    GR_INTERNAL_ERROR("PROGRAMMING ERROR: there's an issue (or dust models "
-                      "were changed & the function must be updated)");
+  } else if (Tdust_id >= n_dust_temps) {
+    GR_INTERNAL_ERROR("TODO: gracefully fail");
   }
 
-  // in the near future, we are going to refactor this function to ONLY
-  // calculate a single kind of dust temperature.
-
-  gr_float* Td_ptrs[DustSpLUT::NUM_ENTRIES];
-  for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
-    Td_ptrs[tdust_id] = nullptr;
-  }
-
-  if (my_chemistry->dust_chemistry == 2) {
-    int expected_count = 0;
-    if (my_chemistry->dust_species > 0)  {
-      expected_count += 2;
-      static_assert(DustSpLUT::MgSiO3_dust == 0 && DustSpLUT::AC_dust == 1);
-      Td_ptrs[DustSpLUT::MgSiO3_dust] = my_fields->MgSiO3_dust_temperature;
-      Td_ptrs[DustSpLUT::AC_dust] = my_fields->AC_dust_temperature;
-    }
-    if (my_chemistry->dust_species > 1)  {
-      expected_count += 8;
-      static_assert(DustSpLUT::SiM_dust == 2 && DustSpLUT::FeM_dust == 3);
-      Td_ptrs[DustSpLUT::SiM_dust] = my_fields->SiM_dust_temperature;
-      Td_ptrs[DustSpLUT::FeM_dust] = my_fields->FeM_dust_temperature;
-      Td_ptrs[DustSpLUT::Mg2SiO4_dust] = my_fields->Mg2SiO4_dust_temperature;
-      Td_ptrs[DustSpLUT::Fe3O4_dust] = my_fields->Fe3O4_dust_temperature;
-      Td_ptrs[DustSpLUT::SiO2_dust] = my_fields->SiO2_dust_temperature;
-      Td_ptrs[DustSpLUT::MgO_dust] = my_fields->MgO_dust_temperature;
-      Td_ptrs[DustSpLUT::FeS_dust] = my_fields->FeS_dust_temperature;
-      Td_ptrs[DustSpLUT::Al2O3_dust] = my_fields->Al2O3_dust_temperature;
-    }
-    if (my_chemistry->dust_species > 2)  {
-      expected_count += 3;
-      Td_ptrs[DustSpLUT::ref_org_dust] = my_fields->ref_org_dust_temperature;
-      Td_ptrs[DustSpLUT::vol_org_dust] = my_fields->vol_org_dust_temperature;
-      Td_ptrs[DustSpLUT::H2O_ice_dust] = my_fields->H2O_ice_dust_temperature;
-    }
-    GR_INTERNAL_REQUIRE(n_dust_temps == expected_count && n_dust_temps > 0,
-                        "sanity check failed");
-  } else if (n_dust_temps == 1) {
-    Td_ptrs[0] = dust_temp_data_;
-    GR_INTERNAL_REQUIRE(n_dust_temps == 1, "sanity check failed");
-  } else {
-    GR_INTERNAL_ERROR("PROGRAMMING ERROR: unexpected situation");
-  }
-
-  // this is put in place to suppress a linter warning
-  for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
-    GR_INTERNAL_REQUIRE(Td_ptrs[tdust_id] != nullptr, "sanity check failed");
-  }
 
   OMP_PRAGMA("omp parallel")
   {
@@ -116,12 +66,8 @@ void calc_tdust_3d(
     FieldAdaptorManager field_adaptor_mgr(
         my_fields, my_rates->opaque_storage->sp_kind_map);
 
-    FortranView<gr_float***> tdust_out_views[DustSpLUT::NUM_ENTRIES];
-    for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
-      tdust_out_views[tdust_id] = FortranView<gr_float***>(
-          Td_ptrs[tdust_id], my_fields->grid_dimension[0],
+    FortranView<gr_float***> Tdust_out(dust_temp_data_, my_fields->grid_dimension[0],
           my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
-    }
 
     // buffers that store values computed within an index-range
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
@@ -200,22 +146,19 @@ void calc_tdust_3d(
         }
       }
 
-      for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
         // compute dust temperatures in the index-range
         dust_solver.calc_target_Tdust(
-            tdust_id, tdust.data(), tgas.data(), metallicity.data(), nh.data(),
+            Tdust_id, tdust.data(), tgas.data(), metallicity.data(), nh.data(),
             itmask_metal.data(), internalu, *my_chemistry, *my_rates,
             *my_fields, sp_densities, idx_range, logTlininterp_buf,
             scratch_buf.data());
 
         // copy the computed values to the output buffer
-        FortranView<gr_float***> tdust_out = tdust_out_views[tdust_id];
         for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
           if (itmask_metal[i] != MASK_FALSE) {
-            tdust_out(i,j,k) = tdust[i];
+            Tdust_out(i,j,k) = tdust[i];
           }
         }
-      }
 
 
       // Convert densities back to comoving from 'proper'
@@ -229,6 +172,51 @@ void calc_tdust_3d(
   }  // OMP_PRAGMA("omp parallel")
 
   return;
+}
+
+
+void calc_all_tdust_3d(
+    gr_float* dust_temp_data_, chemistry_data* my_chemistry, 
+    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
+    InternalGrUnits internalu) {
+
+  const DustSolver& dust_solver = my_rates->opaque_storage->dust_solver;
+
+  const int n_dust_temps = dust_solver.n_dust_temps();
+  if (n_dust_temps < 1) {
+    GR_INTERNAL_ERROR("PROGRAMMING ERROR: this shouldn't be reachable!");
+  }
+
+  auto do_work = [=] (int Tdust_id, gr_float* out) {
+    calc_tdust_3d(Tdust_id, out, my_chemistry,  my_rates, my_fields,
+                  internalu);
+  };
+
+  if (my_chemistry->dust_chemistry==1) {
+    do_work(0, dust_temp_data_);
+  } else if (my_chemistry->dust_chemistry == 2) {
+    if (my_chemistry->dust_species > 0)  {
+      do_work(DustSpLUT::MgSiO3_dust, my_fields->MgSiO3_dust_temperature);
+      do_work(DustSpLUT::AC_dust, my_fields->AC_dust_temperature);
+    }
+    if (my_chemistry->dust_species > 1)  {
+      do_work(DustSpLUT::SiM_dust, my_fields->SiM_dust_temperature);
+      do_work(DustSpLUT::FeM_dust, my_fields->FeM_dust_temperature);
+      do_work(DustSpLUT::Mg2SiO4_dust, my_fields->Mg2SiO4_dust_temperature);
+      do_work(DustSpLUT::Fe3O4_dust, my_fields->Fe3O4_dust_temperature);
+      do_work(DustSpLUT::SiO2_dust, my_fields->SiO2_dust_temperature);
+      do_work(DustSpLUT::MgO_dust, my_fields->MgO_dust_temperature);
+      do_work(DustSpLUT::FeS_dust, my_fields->FeS_dust_temperature);
+      do_work(DustSpLUT::Al2O3_dust, my_fields->Al2O3_dust_temperature);
+    }
+    if (my_chemistry->dust_species > 2)  {
+      do_work(DustSpLUT::ref_org_dust, my_fields->ref_org_dust_temperature);
+      do_work(DustSpLUT::vol_org_dust, my_fields->vol_org_dust_temperature);
+      do_work(DustSpLUT::H2O_ice_dust, my_fields->H2O_ice_dust_temperature);
+    }
+  } else {
+    GR_INTERNAL_ERROR("PROGRAMMING ERROR: unexpected situation");
+  }
 }
 
 }  // namespace GRIMPL_NAMESPACE_DECL
@@ -247,7 +235,9 @@ extern "C" int local_calculate_dust_temperature(
 
   GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
 
-  GRIMPL_NS::calc_tdust_3d(
+
+
+  GRIMPL_NS::calc_all_tdust_3d(
     dust_temperature, my_chemistry, my_rates,
     my_fields, internalu
   );
