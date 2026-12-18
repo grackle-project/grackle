@@ -31,17 +31,83 @@
 
 namespace GRIMPL_NAMESPACE_DECL {
 
+namespace {
+
+struct Context_ {
+  int Tdust_id;
+  bool is_v1;
+  const char* api_fn_name;
+};
+
+}  // anonymous namespace
+
 /// Calculate dust heat balance to get the dust temperature.
 ///
 /// @par History
 /// written by: Britton Smith July 2011
-void calc_tdust_3d(
-    int Tdust_id, gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
+int calc_tdust_3d(
+    gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
     const chemistry_data_storage* my_rates, const code_units *my_units,
-    grackle_field_data* my_fields) {
+    grackle_field_data* my_fields, Context_ ctx) {
+  if (!my_chemistry->use_grackle) {
+    return GR_SUCCESS;
+  }
+
+  const DustSolver& dust_solver = my_rates->opaque_storage->dust_solver;
+
+  auto [Tdust_id, is_v1, api_fn_name] = ctx;
+
+  // check validity of arguments
+  {
+    int dc = my_chemistry->dust_chemistry;
+    if (dc < 0 || dc > 2) {
+      // it shouldn't even be possible to initialize my_rates in this scenario,
+      // (but we'll check it to be safe)
+      std::fprintf(stderr, "err in %s: dust_chemistry=%d isn't supported\n",
+                   api_fn_name, dc);
+    } else if (is_v1) {
+      // VERSION 1 ARG CHECKING
+      // ----------------------
+      if (my_chemistry->dust_chemistry == 0) {
+        return GR_SUCCESS;
+      } else if (my_chemistry->dust_chemistry != 1) {
+        std::fprintf(
+            stderr, 
+            "err in %s: v1 api ONLY supports dust_chemistry vals of 0 or 1\n",
+            api_fn_name);
+        return GR_FAIL;
+      } else {
+        Tdust_id = 0;
+      }
+    } else {
+      // VERSION 2 ARG CHECKING
+      // ----------------------
+
+      if (my_chemistry->dust_chemistry == 0) {
+        // It's not obvious how best to handle this case dust_chemistry == 0.
+        //
+        // There are 2 schools of thought:
+        // 1. Report an error (what we currently do). This is consistent with
+        //    our practice of reporting an error if the caller provides an
+        //    invalid Tdust_id (any Tdust_id is invalid for dust_chemistry == 0)
+        // 2. Report success for consistency with behavior of version 1
+        std::fprintf(
+            stderr, "err in %s: v2 api doesn't support dust_chemistry=0",
+            api_fn_name);
+        return GR_FAIL;
+      } else if (Tdust_id < 0 || Tdust_id >= dust_solver.n_dust_temps()) {
+        std::fprintf(
+            stderr,
+            "err in %s: invalid Tdust_id (%d). It should satisfy "
+            "0 <= Tdust_id < %d for current configuration.\n",
+            api_fn_name, Tdust_id, dust_solver.n_dust_temps());
+        return GR_FAIL;
+      }
+    }
+  }
+
   
   GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
-
   const DensityUnitKind du_kind = (internalu.extfields_in_comoving == 1) ?
     DensityUnitKind::COMOVING : DensityUnitKind::PROPER;
 
@@ -49,16 +115,6 @@ void calc_tdust_3d(
 
   // Loop over zones, and do an entire i-column in one go
   const IndexHelper idx_helper = build_index_helper_(my_fields);
-
-  const DustSolver& dust_solver = my_rates->opaque_storage->dust_solver;
-
-  const int n_dust_temps = dust_solver.n_dust_temps();
-  if (n_dust_temps < 1) {
-    GR_INTERNAL_ERROR("PROGRAMMING ERROR: this shouldn't be reachable!");
-  } else if (Tdust_id >= n_dust_temps) {
-    GR_INTERNAL_ERROR("TODO: gracefully fail");
-  }
-
 
   OMP_PRAGMA("omp parallel")
   {
@@ -173,119 +229,46 @@ void calc_tdust_3d(
     }
   }  // OMP_PRAGMA("omp parallel")
 
-  return;
+  return GR_SUCCESS;
 }
 
-
-void calc_all_tdust_3d(
-    gr_float* dust_temp_data_, chemistry_data* my_chemistry, 
-    const chemistry_data_storage* my_rates, const code_units *my_units,
-    grackle_field_data* my_fields) {
-
-  const DustSolver& dust_solver = my_rates->opaque_storage->dust_solver;
-
-  const int n_dust_temps = dust_solver.n_dust_temps();
-  if (n_dust_temps < 1) {
-    GR_INTERNAL_ERROR("PROGRAMMING ERROR: this shouldn't be reachable!");
-  }
-
-  auto do_work = [=] (int Tdust_id, gr_float* out) {
-    calc_tdust_3d(Tdust_id, out, my_chemistry,  my_rates, my_units, my_fields);
-  };
-
-  if (my_chemistry->dust_chemistry==1) {
-    do_work(0, dust_temp_data_);
-  } else if (my_chemistry->dust_chemistry == 2) {
-    if (my_chemistry->dust_species > 0)  {
-      do_work(DustSpLUT::MgSiO3_dust, my_fields->MgSiO3_dust_temperature);
-      do_work(DustSpLUT::AC_dust, my_fields->AC_dust_temperature);
-    }
-    if (my_chemistry->dust_species > 1)  {
-      do_work(DustSpLUT::SiM_dust, my_fields->SiM_dust_temperature);
-      do_work(DustSpLUT::FeM_dust, my_fields->FeM_dust_temperature);
-      do_work(DustSpLUT::Mg2SiO4_dust, my_fields->Mg2SiO4_dust_temperature);
-      do_work(DustSpLUT::Fe3O4_dust, my_fields->Fe3O4_dust_temperature);
-      do_work(DustSpLUT::SiO2_dust, my_fields->SiO2_dust_temperature);
-      do_work(DustSpLUT::MgO_dust, my_fields->MgO_dust_temperature);
-      do_work(DustSpLUT::FeS_dust, my_fields->FeS_dust_temperature);
-      do_work(DustSpLUT::Al2O3_dust, my_fields->Al2O3_dust_temperature);
-    }
-    if (my_chemistry->dust_species > 2)  {
-      do_work(DustSpLUT::ref_org_dust, my_fields->ref_org_dust_temperature);
-      do_work(DustSpLUT::vol_org_dust, my_fields->vol_org_dust_temperature);
-      do_work(DustSpLUT::H2O_ice_dust, my_fields->H2O_ice_dust_temperature);
-    }
-  } else {
-    GR_INTERNAL_ERROR("PROGRAMMING ERROR: unexpected situation");
-  }
-}
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
 extern "C" int local_calculate_dust_temperature1(
     chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
     code_units *my_units, grackle_field_data *my_fields,
-    gr_float *dust_temperature)
-{
-
-  if (!my_chemistry->use_grackle)
-    return GR_SUCCESS;
-
-  if (my_chemistry->dust_chemistry < 1)
-    return GR_SUCCESS;
-
-  GRIMPL_NS::calc_all_tdust_3d(
-    dust_temperature, my_chemistry, my_rates, my_units,
-    my_fields
-  );
-
-  return GR_SUCCESS;
+    gr_float *dust_temperature) {
+  return GRIMPL_NS::calc_tdust_3d(
+      dust_temperature, my_chemistry, my_rates, my_units, my_fields,
+      GRIMPL_NS::Context_{-1, true, "local_calculate_dust_temperature1"});
 }
+
 
 extern "C" int calculate_dust_temperature1(code_units *my_units,
                                            grackle_field_data *my_fields,
-                                           gr_float *dust_temperature)
-{
-  if (local_calculate_dust_temperature(
-          grackle_data, &grackle_rates, my_units,
-          my_fields, dust_temperature) != GR_SUCCESS) {
-    std::fprintf(stderr, "Error in local_calculate_dust_temperature.\n");
-    return GR_FAIL;
-  }
-  return GR_SUCCESS;
+                                           gr_float *dust_temperature) {
+  return GRIMPL_NS::calc_tdust_3d(
+      dust_temperature, grackle_data, &grackle_rates, my_units, my_fields,
+      GRIMPL_NS::Context_{-1, true, "calculate_dust_temperature1"});
 }
 
 
 extern "C" int local_calculate_dust_temperature2(
     chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
     code_units *my_units, grackle_field_data *my_fields,
-    gr_float *dust_temperature, int Tdust_id)
-{
-
-  if (!my_chemistry->use_grackle)
-    return GR_SUCCESS;
-
-  if (my_chemistry->dust_chemistry < 1)
-    return GR_SUCCESS;
-
-  GRIMPL_NS::calc_tdust_3d(
-    Tdust_id, dust_temperature, my_chemistry, my_rates, my_units,
-    my_fields
-  );
-
-  return GR_SUCCESS;
+    gr_float *dust_temperature, int Tdust_id) {
+  return GRIMPL_NS::calc_tdust_3d(
+      dust_temperature, my_chemistry, my_rates, my_units, my_fields,
+      GRIMPL_NS::Context_{Tdust_id, false, "local_calculate_dust_temperature2"});
 }
 
 
-extern "C" int calculate_dust_temperature2(
-    code_units *my_units, grackle_field_data *my_fields,
-    gr_float *dust_temperature, int Tdust_id)
-{
-  if (local_calculate_dust_temperature2(
-          grackle_data, &grackle_rates, my_units,
-          my_fields, dust_temperature, Tdust_id) != GR_SUCCESS) {
-    std::fprintf(stderr, "Error in local_calculate_dust_temperature.\n");
-    return GR_FAIL;
-  }
-  return GR_SUCCESS;
+extern "C" int calculate_dust_temperature2(code_units *my_units,
+                                           grackle_field_data *my_fields,
+                                           gr_float *dust_temperature,
+                                           int Tdust_id) {
+  return GRIMPL_NS::calc_tdust_3d(
+      dust_temperature, grackle_data, &grackle_rates, my_units, my_fields,
+      GRIMPL_NS::Context_{Tdust_id, false, "calculate_dust_temperature2"});
 }
