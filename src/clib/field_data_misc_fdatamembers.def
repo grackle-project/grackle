@@ -47,17 +47,3 @@ ENTRY(H2_self_shielding_length)
 
   // use_isrf_field = 1
 ENTRY(isrf_habing)
-
-ENTRY(SiM_dust_temperature)
-ENTRY(FeM_dust_temperature)
-ENTRY(Mg2SiO4_dust_temperature)
-ENTRY(MgSiO3_dust_temperature)
-ENTRY(Fe3O4_dust_temperature)
-ENTRY(AC_dust_temperature)
-ENTRY(SiO2_dust_temperature)
-ENTRY(MgO_dust_temperature)
-ENTRY(FeS_dust_temperature)
-ENTRY(Al2O3_dust_temperature)
-ENTRY(ref_org_dust_temperature)
-ENTRY(vol_org_dust_temperature)
-ENTRY(H2O_ice_dust_temperature)

@@ -77,19 +77,6 @@ c     This is the fortran definition of grackle_field_data
      &        radiative_rxn_rates(GRIMPL_MAX_EXT_RAD_RXN_RATES)
          TYPE(C_PTR) :: H2_self_shielding_length
          TYPE(C_PTR) :: isrf_habing
-         TYPE(C_PTR) :: SiM_dust_temperature
-         TYPE(C_PTR) :: FeM_dust_temperature
-         TYPE(C_PTR) :: Mg2SiO4_dust_temperature
-         TYPE(C_PTR) :: MgSiO3_dust_temperature
-         TYPE(C_PTR) :: Fe3O4_dust_temperature
-         TYPE(C_PTR) :: AC_dust_temperature
-         TYPE(C_PTR) :: SiO2_dust_temperature
-         TYPE(C_PTR) :: MgO_dust_temperature
-         TYPE(C_PTR) :: FeS_dust_temperature
-         TYPE(C_PTR) :: Al2O3_dust_temperature
-         TYPE(C_PTR) :: ref_org_dust_temperature
-         TYPE(C_PTR) :: vol_org_dust_temperature
-         TYPE(C_PTR) :: H2O_ice_dust_temperature
       END TYPE
 
 c     This is the fortran definition of grackle_chemistry_data

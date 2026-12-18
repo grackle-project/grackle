@@ -133,20 +133,6 @@ typedef struct
   // use_isrf_field = 1
   gr_float *isrf_habing;
 
-  gr_float *SiM_dust_temperature;
-  gr_float *FeM_dust_temperature;
-  gr_float *Mg2SiO4_dust_temperature;
-  gr_float *MgSiO3_dust_temperature;
-  gr_float *Fe3O4_dust_temperature;
-  gr_float *AC_dust_temperature;
-  gr_float *SiO2_dust_temperature;
-  gr_float *MgO_dust_temperature;
-  gr_float *FeS_dust_temperature;
-  gr_float *Al2O3_dust_temperature;
-  gr_float *ref_org_dust_temperature;
-  gr_float *vol_org_dust_temperature;
-  gr_float *H2O_ice_dust_temperature;
-
 } grackle_field_data;
 
 
