@@ -13,6 +13,8 @@
 
 import numpy as np
 from unyt import unyt_array
+
+from functools import cached_property
 import warnings
 
 from gracklepy.grackle_wrapper import \
@@ -366,8 +368,7 @@ class FluidContainer(dict):
         pairs = [
             ("_dyn_metalsp_density_arrays",
              _ordered_dyn_metalsp_densities(chemistry_data)),
-            ("_dyn_dustsp_density_arrays",
-             _ordered_dyn_dustsp_densities(chemistry_data)),
+            ("_dyn_dustsp_density_arrays", self._ordered_dyn_dustsp_densities),
             ("_inj_path_density_arrays",
              self.inject_pathway_density_yield_fields),
             ("_rad_rxn_rates", _required_photo_rate_fields(chemistry_data))
@@ -397,6 +398,10 @@ class FluidContainer(dict):
 
     def _setup_fluid(self, fluid_name):
         self[fluid_name] = np.zeros(self.n_vals, self.dtype)
+
+    @cached_property
+    def _ordered_dyn_dustsp_densities(self):
+        return _ordered_dyn_dustsp_densities(self.chemistry_data)
 
     @property
     def cooling_units(self):
@@ -613,7 +618,18 @@ class FluidContainer(dict):
         calculate_temperature(self)
 
     def calculate_dust_temperature(self):
-        calculate_dust_temperature(self)
+        # should this be refactored to only compute a single dust temperature
+        # at a time?
+        if self.chemistry_data.dust_chemistry == 0:
+            return None  # nothing for us to do!
+        dustsp_dens_names = self._ordered_dyn_dustsp_densities
+        if dustsp_dens_names:
+            for i, dustsp_dens_name in enumerate(dustsp_dens_names):
+                # strip off the "_density" suffix
+                dustsp_name = dustsp_dens_name[:-8]
+                calculate_dust_temperature(self, f"{dustsp_name}_temperature", i)
+        else:
+            calculate_dust_temperature(self, "dust_temperature", 0)
 
     def solve_chemistry(self, dt):
         solve_chemistry(self, dt)

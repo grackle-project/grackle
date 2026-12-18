@@ -802,20 +802,6 @@ cdef c_field_data setup_field_data(object fc, int[::1] buf,
     my_fields.H2_self_shielding_length = get_field(fc, "H2_self_shielding_length")
     my_fields.isrf_habing = get_field(fc, "isrf_habing")
 
-    my_fields.SiM_dust_temperature = get_field(fc, "SiM_dust_temperature")
-    my_fields.FeM_dust_temperature = get_field(fc, "FeM_dust_temperature")
-    my_fields.Mg2SiO4_dust_temperature = get_field(fc, "Mg2SiO4_dust_temperature")
-    my_fields.MgSiO3_dust_temperature = get_field(fc, "MgSiO3_dust_temperature")
-    my_fields.Fe3O4_dust_temperature = get_field(fc, "Fe3O4_dust_temperature")
-    my_fields.AC_dust_temperature = get_field(fc, "AC_dust_temperature")
-    my_fields.SiO2_dust_temperature = get_field(fc, "SiO2_dust_temperature")
-    my_fields.MgO_dust_temperature = get_field(fc, "MgO_dust_temperature")
-    my_fields.FeS_dust_temperature = get_field(fc, "FeS_dust_temperature")
-    my_fields.Al2O3_dust_temperature = get_field(fc, "Al2O3_dust_temperature")
-    my_fields.ref_org_dust_temperature = get_field(fc, "ref_org_dust_temperature")
-    my_fields.vol_org_dust_temperature = get_field(fc, "vol_org_dust_temperature")
-    my_fields.H2O_ice_dust_temperature = get_field(fc, "H2O_ice_dust_temperature")
-
     return my_fields
 
 def solve_chemistry(fc, my_dt):
@@ -876,10 +862,23 @@ def calculate_temperature(fc):
     _calculate_helper(fc, "temperature", "local_calculate_temperature",
                       &c_local_calculate_temperature)
 
-def calculate_dust_temperature(fc):
-    _calculate_helper(fc, "dust_temperature",
-                      "local_calculate_dust_temperature",
-                      &c_local_calculate_dust_temperature)
+def calculate_dust_temperature(fc, field_name, tdust_id):
+    # handle all of the setup before calling the function:
+    cdef chemistry_data chem_data = fc.chemistry_data
+    cdef c_chemistry_data my_chemistry = chem_data.data.data
+    cdef c_chemistry_data_storage my_rates = chem_data.rates
+    cdef c_code_units my_units = chem_data.units
+
+    cdef int buf[7] # used for storage by members of my_fields
+    cdef c_field_data my_fields = setup_field_data(fc, buf, True)
+    cdef gr_float * output_field = get_field(fc, field_name)
+
+    # now actually call the function
+    cdef int ret = c_local_calculate_dust_temperature2(
+        &my_chemistry, &my_rates, &my_units, &my_fields, output_field, tdust_id
+    )
+    if (ret == GRACKLE_FAIL_VALUE):
+        raise RuntimeError("Error occured within local_calculate_dust_temperature2")
 
 def get_grackle_version():
     cdef c_grackle_version version_struct = c_get_grackle_version()

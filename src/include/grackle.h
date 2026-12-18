@@ -107,6 +107,18 @@ int local_calculate_dust_temperature(chemistry_data *my_chemistry,
                                      grackle_field_data *my_fields,
                                      gr_float *dust_temperature);
 
+int calculate_dust_temperature2(code_units *my_units,
+                                grackle_field_data *my_fields,
+                                gr_float *dust_temperature,
+                                int Tdust_id);
+
+int local_calculate_dust_temperature2(chemistry_data *my_chemistry,
+                                      chemistry_data_storage *my_rates,
+                                      code_units *my_units,
+                                      grackle_field_data *my_fields,
+                                      gr_float *dust_temperature,
+                                      int Tdust_id);
+
 int calculate_gamma(code_units *my_units,
                     grackle_field_data *my_fields,
                     gr_float *my_gamma);

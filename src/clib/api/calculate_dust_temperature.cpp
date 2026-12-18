@@ -257,3 +257,40 @@ extern "C" int calculate_dust_temperature(code_units *my_units,
   }
   return GR_SUCCESS;
 }
+
+
+extern "C" int local_calculate_dust_temperature2(
+    chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
+    code_units *my_units, grackle_field_data *my_fields,
+    gr_float *dust_temperature, int Tdust_id)
+{
+
+  if (!my_chemistry->use_grackle)
+    return GR_SUCCESS;
+
+  if (my_chemistry->dust_chemistry < 1)
+    return GR_SUCCESS;
+
+  GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
+
+  GRIMPL_NS::calc_tdust_3d(
+    Tdust_id, dust_temperature, my_chemistry, my_rates,
+    my_fields, internalu
+  );
+
+  return GR_SUCCESS;
+}
+
+
+extern "C" int calculate_dust_temperature2(
+    code_units *my_units, grackle_field_data *my_fields,
+    gr_float *dust_temperature, int Tdust_id)
+{
+  if (local_calculate_dust_temperature2(
+          grackle_data, &grackle_rates, my_units,
+          my_fields, dust_temperature, Tdust_id) != GR_SUCCESS) {
+    std::fprintf(stderr, "Error in local_calculate_dust_temperature.\n");
+    return GR_FAIL;
+  }
+  return GR_SUCCESS;
+}

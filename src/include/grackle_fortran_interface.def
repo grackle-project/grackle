@@ -285,6 +285,17 @@ c     The following define the fortran interfaces to the C routines
       END INTERFACE
 
       INTERFACE
+         INTEGER(C_INT) FUNCTION calculate_dust_temperature2(my_units,
+     &        my_fields, dust_temperature, Tdust_id) bind(C)
+            IMPORT
+            TYPE(grackle_units), INTENT(IN) :: my_units
+            TYPE(grackle_field_data), INTENT(IN) :: my_fields
+            REAL(C_DOUBLE), INTENT(OUT) :: dust_temperature(*)
+            INTEGER(C_INT), INTENT(IN) :: Tdust_id
+         END FUNCTION calculate_dust_temperature2
+      END INTERFACE
+
+      INTERFACE
          INTEGER(C_INT) FUNCTION gr_initialize_field_data(my_fields)
      &        bind(C)
             IMPORT

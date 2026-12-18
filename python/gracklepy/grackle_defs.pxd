@@ -148,19 +148,6 @@ cdef extern from "grackle.h":
 
       gr_float *H2_self_shielding_length;
       gr_float *isrf_habing;
-      gr_float *SiM_dust_temperature;
-      gr_float *FeM_dust_temperature;
-      gr_float *Mg2SiO4_dust_temperature;
-      gr_float *MgSiO3_dust_temperature;
-      gr_float *Fe3O4_dust_temperature;
-      gr_float *AC_dust_temperature;
-      gr_float *SiO2_dust_temperature;
-      gr_float *MgO_dust_temperature;
-      gr_float *FeS_dust_temperature;
-      gr_float *Al2O3_dust_temperature;
-      gr_float *ref_org_dust_temperature;
-      gr_float *vol_org_dust_temperature;
-      gr_float *H2O_ice_dust_temperature;
 
     ctypedef struct c_grackle_version "grackle_version":
       const char* version;
@@ -239,12 +226,13 @@ cdef extern from "grackle.h":
                 c_field_data *my_fields,
                 gr_float *temperature)
 
-    int c_local_calculate_dust_temperature "local_calculate_dust_temperature"(
+    int c_local_calculate_dust_temperature2 "local_calculate_dust_temperature2"(
                 c_chemistry_data *my_chemistry,
                 c_chemistry_data_storage *my_rates,
                 c_code_units *my_units,
                 c_field_data *my_fields,
-                gr_float *dust_temperature)
+                gr_float *dust_temperature,
+                int Tdust_id)
 
     int c_local_free_chemistry_data "local_free_chemistry_data" (
         c_chemistry_data *my_chemistry,
