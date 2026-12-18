@@ -60,4 +60,13 @@
 #define GR_FIELD_CAT_INJ_PATHWAY 2
 #define GR_FIELD_CAT_EXT_RAD_RXNRATE 3
 
+#ifdef __cplusplus
+// API COMPATIBILITY MACROS
+// ------------------------
+// the names of some API functions were tweaked. These macros are defined to
+// retain API compatability. We may want to phase these out over time
+#endif
+#define calculate_dust_temperature calculate_dust_temperature1
+#define local_calculate_dust_temperature local_calculate_dust_temperature1
+
 #endif

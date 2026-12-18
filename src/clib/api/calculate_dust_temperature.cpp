@@ -37,8 +37,10 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// written by: Britton Smith July 2011
 void calc_tdust_3d(
     int Tdust_id, gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
-    const chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    const InternalGrUnits& internalu) {
+    const chemistry_data_storage* my_rates, const code_units *my_units,
+    grackle_field_data* my_fields) {
+  
+  GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
 
   const DensityUnitKind du_kind = (internalu.extfields_in_comoving == 1) ?
     DensityUnitKind::COMOVING : DensityUnitKind::PROPER;
@@ -177,8 +179,8 @@ void calc_tdust_3d(
 
 void calc_all_tdust_3d(
     gr_float* dust_temp_data_, chemistry_data* my_chemistry, 
-    chemistry_data_storage* my_rates, grackle_field_data* my_fields,
-    InternalGrUnits internalu) {
+    const chemistry_data_storage* my_rates, const code_units *my_units,
+    grackle_field_data* my_fields) {
 
   const DustSolver& dust_solver = my_rates->opaque_storage->dust_solver;
 
@@ -188,8 +190,7 @@ void calc_all_tdust_3d(
   }
 
   auto do_work = [=] (int Tdust_id, gr_float* out) {
-    calc_tdust_3d(Tdust_id, out, my_chemistry,  my_rates, my_fields,
-                  internalu);
+    calc_tdust_3d(Tdust_id, out, my_chemistry,  my_rates, my_units, my_fields);
   };
 
   if (my_chemistry->dust_chemistry==1) {
@@ -221,7 +222,7 @@ void calc_all_tdust_3d(
 
 }  // namespace GRIMPL_NAMESPACE_DECL
 
-extern "C" int local_calculate_dust_temperature(
+extern "C" int local_calculate_dust_temperature1(
     chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
     code_units *my_units, grackle_field_data *my_fields,
     gr_float *dust_temperature)
@@ -233,21 +234,17 @@ extern "C" int local_calculate_dust_temperature(
   if (my_chemistry->dust_chemistry < 1)
     return GR_SUCCESS;
 
-  GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
-
-
-
   GRIMPL_NS::calc_all_tdust_3d(
-    dust_temperature, my_chemistry, my_rates,
-    my_fields, internalu
+    dust_temperature, my_chemistry, my_rates, my_units,
+    my_fields
   );
 
   return GR_SUCCESS;
 }
 
-extern "C" int calculate_dust_temperature(code_units *my_units,
-                                          grackle_field_data *my_fields,
-                                          gr_float *dust_temperature)
+extern "C" int calculate_dust_temperature1(code_units *my_units,
+                                           grackle_field_data *my_fields,
+                                           gr_float *dust_temperature)
 {
   if (local_calculate_dust_temperature(
           grackle_data, &grackle_rates, my_units,
@@ -271,11 +268,9 @@ extern "C" int local_calculate_dust_temperature2(
   if (my_chemistry->dust_chemistry < 1)
     return GR_SUCCESS;
 
-  GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
-
   GRIMPL_NS::calc_tdust_3d(
-    Tdust_id, dust_temperature, my_chemistry, my_rates,
-    my_fields, internalu
+    Tdust_id, dust_temperature, my_chemistry, my_rates, my_units,
+    my_fields
   );
 
   return GR_SUCCESS;
