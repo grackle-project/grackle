@@ -7,7 +7,7 @@
 /
 / Distributed under the terms of the Enzo Public Licence.
 /
-/ The full license is in the file LICENSE, distributed with this 
+/ The full license is in the file LICENSE, distributed with this
 / software.
 ************************************************************************/
 
@@ -45,10 +45,10 @@ struct Context_ {
 ///
 /// @par History
 /// written by: Britton Smith July 2011
-int calc_tdust_3d(
-    gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
-    const chemistry_data_storage* my_rates, const code_units *my_units,
-    grackle_field_data* my_fields, Context_ ctx) {
+int calc_tdust_3d(gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
+                  const chemistry_data_storage* my_rates,
+                  const code_units* my_units, grackle_field_data* my_fields,
+                  Context_ ctx) {
   if (!my_chemistry->use_grackle) {
     return GR_SUCCESS;
   }
@@ -72,7 +72,7 @@ int calc_tdust_3d(
         return GR_SUCCESS;
       } else if (my_chemistry->dust_chemistry != 1) {
         std::fprintf(
-            stderr, 
+            stderr,
             "err in %s: v1 api ONLY supports dust_chemistry vals of 0 or 1\n",
             api_fn_name);
         return GR_FAIL;
@@ -91,41 +91,40 @@ int calc_tdust_3d(
         //    our practice of reporting an error if the caller provides an
         //    invalid Tdust_id (any Tdust_id is invalid for dust_chemistry == 0)
         // 2. Report success for consistency with behavior of version 1
-        std::fprintf(
-            stderr, "err in %s: v2 api doesn't support dust_chemistry=0",
-            api_fn_name);
+        std::fprintf(stderr,
+                     "err in %s: v2 api doesn't support dust_chemistry=0",
+                     api_fn_name);
         return GR_FAIL;
       } else if (Tdust_id < 0 || Tdust_id >= dust_solver.n_dust_temps()) {
-        std::fprintf(
-            stderr,
-            "err in %s: invalid Tdust_id (%d). It should satisfy "
-            "0 <= Tdust_id < %d for current configuration.\n",
-            api_fn_name, Tdust_id, dust_solver.n_dust_temps());
+        std::fprintf(stderr,
+                     "err in %s: invalid Tdust_id (%d). It should satisfy "
+                     "0 <= Tdust_id < %d for current configuration.\n",
+                     api_fn_name, Tdust_id, dust_solver.n_dust_temps());
         return GR_FAIL;
       }
     }
   }
 
-  
   GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
-  const DensityUnitKind du_kind = (internalu.extfields_in_comoving == 1) ?
-    DensityUnitKind::COMOVING : DensityUnitKind::PROPER;
+  const DensityUnitKind du_kind = (internalu.extfields_in_comoving == 1)
+                                      ? DensityUnitKind::COMOVING
+                                      : DensityUnitKind::PROPER;
 
   const double mh_local_var = constants::mH_grflt;
 
   // Loop over zones, and do an entire i-column in one go
   const IndexHelper idx_helper = build_index_helper_(my_fields);
 
-  OMP_PRAGMA("omp parallel")
-  {
+  OMP_PRAGMA("omp parallel") {
     // each OMP thread separately initializes/allocates variables defined in
     // the current scope and then enters the for-loop
 
     FieldAdaptorManager field_adaptor_mgr(
         my_fields, my_rates->opaque_storage->sp_kind_map);
 
-    FortranView<gr_float***> Tdust_out(dust_temp_data_, my_fields->grid_dimension[0],
-          my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+    FortranView<gr_float***> Tdust_out(
+        dust_temp_data_, my_fields->grid_dimension[0],
+        my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
 
     // buffers that store values computed within an index-range
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
@@ -146,7 +145,7 @@ int calc_tdust_3d(
     std::vector<double> tdust(my_fields->grid_dimension[0]);
 
     LnTLinInterpBuf logTlininterp_buf =
-      new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
+        new_LnTLinInterpBuf(my_fields->grid_dimension[0]);
 
     // The following for-loop is a flattened loop over every k,j combination.
     // OpenMP divides this loop between all threads. Within the loop, we
@@ -159,8 +158,8 @@ int calc_tdust_3d(
       const int k = idx_range.k;
       const int j = idx_range.j;
 
-      SpeciesMultiView<gr_float> sp_densities
-          = field_adaptor_mgr.get_species_data(idx_range);
+      SpeciesMultiView<gr_float> sp_densities =
+          field_adaptor_mgr.get_species_data(idx_range);
 
       // compute gas properties (tgas and metallicity) & fill up logTlinterp_buf
       // - compared to earlier iterations of this code path:
@@ -177,96 +176,90 @@ int calc_tdust_3d(
 
       extended_gas_props(tgas.data(), dummy_mmw.data(), rhoH.data(),
                          metallicity.data(), dummy_nelec_times_mH.data(),
-                         logTlininterp_buf, itmask.data(),
-                         my_chemistry, &my_rates->cloudy_primordial,
-                         my_fields, internalu, idx_range, nullptr, du_kind);
+                         logTlininterp_buf, itmask.data(), my_chemistry,
+                         &my_rates->cloudy_primordial, my_fields, internalu,
+                         idx_range, nullptr, du_kind);
 
       // Convert densities to 'proper' from comoving
       // -> we do this **AFTER** computing extended gas props because we're
       //    **ONLY** converting a subset of density fields. In some places,
       //    (namely the metallicity calculation) this poses a problem the
       //    extended gas prop calculation
-      if (internalu.extfields_in_comoving == 1)  {
-        gr_float factor = (gr_float)(1.0)/(gr_float)std::pow(internalu.a_value,3);
+      if (internalu.extfields_in_comoving == 1) {
+        gr_float factor =
+            (gr_float)(1.0) / (gr_float)std::pow(internalu.a_value, 3);
         scale_fields_dust(factor, idx_range, my_chemistry, my_fields,
-                          sp_densities, my_rates); 
+                          sp_densities, my_rates);
       }
 
       mask::fill_itmask_metal(itmask_metal.data(), itmask.data(),
-                              metallicity.data(), idx_range,
-                              my_chemistry);
+                              metallicity.data(), idx_range, my_chemistry);
 
       // Compute hydrogen number density
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        if(itmask_metal[i] != MASK_FALSE)  {
+        if (itmask_metal[i] != MASK_FALSE) {
           // We have not converted to proper, so use urho and not dom
           nh[i] = rhoH[i] * internalu.urho / mh_local_var;
         }
       }
 
-        // compute dust temperatures in the index-range
-        dust_solver.calc_target_Tdust(
-            Tdust_id, tdust.data(), tgas.data(), metallicity.data(), nh.data(),
-            itmask_metal.data(), internalu, *my_chemistry, *my_rates,
-            *my_fields, sp_densities, idx_range, logTlininterp_buf,
-            scratch_buf.data());
+      // compute dust temperatures in the index-range
+      dust_solver.calc_target_Tdust(
+          Tdust_id, tdust.data(), tgas.data(), metallicity.data(), nh.data(),
+          itmask_metal.data(), internalu, *my_chemistry, *my_rates, *my_fields,
+          sp_densities, idx_range, logTlininterp_buf, scratch_buf.data());
 
-        // copy the computed values to the output buffer
-        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-          if (itmask_metal[i] != MASK_FALSE) {
-            Tdust_out(i,j,k) = tdust[i];
-          }
+      // copy the computed values to the output buffer
+      for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+        if (itmask_metal[i] != MASK_FALSE) {
+          Tdust_out(i, j, k) = tdust[i];
         }
-
-
-      // Convert densities back to comoving from 'proper'
-      if (internalu.extfields_in_comoving == 1)  {
-        gr_float factor = (gr_float)std::pow(internalu.a_value,3);
-        scale_fields_dust(factor, idx_range, my_chemistry, my_fields,
-                          sp_densities, my_rates); 
       }
 
+      // Convert densities back to comoving from 'proper'
+      if (internalu.extfields_in_comoving == 1) {
+        gr_float factor = (gr_float)std::pow(internalu.a_value, 3);
+        scale_fields_dust(factor, idx_range, my_chemistry, my_fields,
+                          sp_densities, my_rates);
+      }
     }
   }  // OMP_PRAGMA("omp parallel")
 
   return GR_SUCCESS;
 }
 
-
 }  // namespace GRIMPL_NAMESPACE_DECL
 
 extern "C" int local_calculate_dust_temperature1(
-    chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
-    code_units *my_units, grackle_field_data *my_fields,
-    gr_float *dust_temperature) {
+    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+    code_units* my_units, grackle_field_data* my_fields,
+    gr_float* dust_temperature) {
   return GRIMPL_NS::calc_tdust_3d(
       dust_temperature, my_chemistry, my_rates, my_units, my_fields,
       GRIMPL_NS::Context_{-1, true, "local_calculate_dust_temperature1"});
 }
 
-
-extern "C" int calculate_dust_temperature1(code_units *my_units,
-                                           grackle_field_data *my_fields,
-                                           gr_float *dust_temperature) {
+extern "C" int calculate_dust_temperature1(code_units* my_units,
+                                           grackle_field_data* my_fields,
+                                           gr_float* dust_temperature) {
   return GRIMPL_NS::calc_tdust_3d(
       dust_temperature, grackle_data, &grackle_rates, my_units, my_fields,
       GRIMPL_NS::Context_{-1, true, "calculate_dust_temperature1"});
 }
 
-
 extern "C" int local_calculate_dust_temperature2(
-    chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
-    code_units *my_units, grackle_field_data *my_fields,
-    gr_float *dust_temperature, int Tdust_id) {
+    chemistry_data* my_chemistry, chemistry_data_storage* my_rates,
+    code_units* my_units, grackle_field_data* my_fields,
+    gr_float* dust_temperature, int Tdust_id) {
   return GRIMPL_NS::calc_tdust_3d(
       dust_temperature, my_chemistry, my_rates, my_units, my_fields,
-      GRIMPL_NS::Context_{Tdust_id, false, "local_calculate_dust_temperature2"});
+      GRIMPL_NS::Context_{Tdust_id, false,
+                          "local_calculate_dust_temperature2"});
 }
 
-
-extern "C" int calculate_dust_temperature2(code_units *my_units,
-                                           grackle_field_data *my_fields,
-                                           gr_float *dust_temperature,
+extern "C" int calculate_dust_temperature2(code_units* my_units,
+                                           grackle_field_data* my_fields,
+                                           gr_float* dust_temperature,
                                            int Tdust_id) {
   return GRIMPL_NS::calc_tdust_3d(
       dust_temperature, grackle_data, &grackle_rates, my_units, my_fields,
