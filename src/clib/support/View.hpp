@@ -16,6 +16,7 @@
 #include "support/config.hpp"
 #include "support/status_reporting.hpp"
 
+#include <concepts>
 #include <type_traits>  // std::remove_pointer_t, std::is_pointer_v
 
 // A brief discussion on Views and Data Layout
@@ -291,8 +292,10 @@ public:
   /// to a a const (e.g. `const int*`, `const double**`). If it were defined
   /// when T is not a pointer-to-const, then it would duplicate the
   /// copy-constructor.
-  template <class = std::enable_if<std::is_same<T, const_ptr_>::value>>
-  GeneralView(const GeneralView<non_const_ptr_, layout>& other) {
+  // NOLINTNEXTLINE(google-explicit-constructor)
+  GeneralView(const GeneralView<non_const_ptr_, layout>& other)
+    requires(std::same_as<T, const_ptr_>)
+  {
     data_ = other.data_;
     for (int i = 0; i < rank; i++) {
       extent_[i] = other.extent_[i];
@@ -551,8 +554,9 @@ public:
   /// This is only defined for instances of View for which T is const-qualified.
   /// If it were defined when
   /// T is not a pointer-to-const, then it would duplicate the copy-constructor.
-  template <class = std::enable_if<std::is_same<T, const_elem_type_>::value>>
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Multi1DView(const Multi1DView<non_const_elem_type_>& other)
+    requires(std::same_as<T, const_elem_type_>)
       : data_{other.data_},
         n_ptr_{other.n_ptr_},
         ptr_offset_{other.ptr_offset_},
