@@ -14,6 +14,7 @@
 #define SUPPORT_VIEW_HPP
 
 #include "support/config.hpp"
+#include "support/shared_ptr.hpp"
 #include "support/status_reporting.hpp"
 
 #include <concepts>
@@ -121,6 +122,11 @@ struct MDPtrProps_ {
   static_assert(0 < rank && rank < 4, "template arg must be 1D, 2D, or 3D");
 };
 
+struct UnmanagedDeleter {
+  template <class T>
+  void operator()(T* ptr) { /* no-op*/ }
+};
+
 }  // namespace view_detail
 
 /// A general purpose multidimensional view
@@ -219,13 +225,13 @@ private:
   friend class GeneralView<const_ptr_, data_layout>;
 
   // attributes:
-  element_type* data_;
+  SharedPtr<element_type> data_;
   size_type extent_[rank];
   size_type strides_[rank];
 
 private:  // helper methods
   void check_invariants_() const {
-    if ((data_ != nullptr) && extent_[0] <= 0) {
+    if (bool(data_) && extent_[0] <= 0) {
       GRIMPL_ERROR("ilen can't be 0 for non nullptr");
     }
     for (int i = 0; i < rank; i++) {
@@ -239,21 +245,23 @@ public:
   /// @note
   /// The syntax ensures that the contents of extent_ are all initialized to
   /// zero since extent_ is an array of non-class types
-  GeneralView() : data_{nullptr}, extent_{}, strides_{} {}
+  GeneralView() : data_{}, extent_{}, strides_{} {}
 
   ///@{
   /// Construct a view from an existing pointer `ptr`. Every arg after the
   /// pointer specifies the extent of an access (from the fastest axis to the
   /// slowest axis)
   GeneralView(element_type* ptr, int ilen)
-      : data_(ptr), extent_{ilen}, strides_{1} {
+      : data_(ptr, view_detail::UnmanagedDeleter{}),
+        extent_{ilen},
+        strides_{1} {
     // we may need to enforce this check in a different way
     static_assert(rank == 1, "constructor only works with 1D views");
     check_invariants_();
   }
 
   GeneralView(element_type* ptr, int ilen, int jlen)
-      : data_(ptr), extent_{ilen, jlen} {
+      : data_(ptr, view_detail::UnmanagedDeleter{}), extent_{ilen, jlen} {
     static_assert(rank == 2, "constructor only works with 2D views");
     if constexpr (layout == DataLayout::LEFT) {
       strides_[0] = 1;
@@ -266,7 +274,7 @@ public:
   }
 
   GeneralView(element_type* ptr, int ilen, int jlen, int klen)
-      : data_(ptr), extent_{ilen, jlen, klen} {
+      : data_(ptr, view_detail::UnmanagedDeleter{}), extent_{ilen, jlen, klen} {
     static_assert(rank == 3, "constructor only works with 3D views");
     if constexpr (layout == DataLayout::LEFT) {
       strides_[0] = 1;
@@ -296,7 +304,10 @@ public:
   GeneralView(const GeneralView<non_const_ptr_, layout>& other)
     requires(std::same_as<T, const_ptr_>)
   {
-    data_ = other.data_;
+    element_type* ptr = const_cast<element_type*>(other.data_.get());
+    // we use shared_ptr's aliasing constructor right here to facillitate the
+    // const_cast
+    data_ = SharedPtr<element_type>(other.data_, ptr);
     for (int i = 0; i < rank; i++) {
       extent_[i] = other.extent_[i];
       strides_[i] = other.strides_[i];
@@ -311,9 +322,9 @@ public:
   GeneralView& operator=(GeneralView&&) = default;       // move assignment
 
   /// returns whether `*this` has associated data (it doesn't wrap a nullptr)
-  explicit operator bool() const noexcept { return data_ != nullptr; }
+  explicit operator bool() const noexcept { return bool(data_); }
 
-  element_type* data() const noexcept { return data_; }
+  element_type* data() const noexcept { return data_.get(); }
   size_type extent(int i) const {
     GRIMPL_REQUIRE(i >= 0 && i <= rank,
                    "i must be non-negative and can't exceed %d", rank - 1);
@@ -364,7 +375,7 @@ public:
     static_assert(rank == 2, "This method is only provided for 2D views");
     static_assert(layout == DataLayout::RIGHT,
                   "This method currently requires a right data layout");
-    return data_ + (i * strides_[0]);
+    return data_.get() + (i * strides_[0]);
   }
 };
 
