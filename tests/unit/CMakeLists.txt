@@ -37,6 +37,7 @@ add_executable(testSupport
   support/test_error.cpp
   support/test_expected.cpp
   support/test_index_helper.cpp
+  support/test_shared_ptr.cpp
   support/test_unit_hash.cpp
   support/test_unit_FrozenKeyIdxBiMap.cpp
   support/test_unit_PartMap.cpp
