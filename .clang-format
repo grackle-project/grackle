@@ -30,3 +30,7 @@ AccessModifierOffset: -2
 AlignEscapedNewlines: Right
 # be more definitive about the preferred pointer alignment
 DerivePointerAlignment: false
+
+
+# Disable reformatting of comments that temporarily disable the linter
+CommentPragmas: '^[ \t]*NOLINT'
