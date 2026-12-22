@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 #include <algorithm>  // std::fill, std::for_each
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -58,32 +59,67 @@ TEST(View, Simple1DConstCast) {
   EXPECT_EQ(v_const(2), -6);
 }
 
+TEST(View, ManagedSimple1D) {
+  GRIMPL_NS::View<int*> v("v-array", 3);
+
+  {
+    int arr[3] = {8, -3, 6};
+    GRIMPL_NS::View<int*> v_tmp(arr, 3);
+    GRIMPL_NS::deep_copy(v, v_tmp);
+  }
+
+  EXPECT_TRUE(bool(v));
+  EXPECT_EQ(v.extent(0), 3);
+  EXPECT_EQ(v(0), 8);
+  EXPECT_EQ(v(1), -3);
+  EXPECT_EQ(v(2), 6);
+}
+
+TEST(View, ManagedSimple1DConstCast) {
+  GRIMPL_NS::View<int*> v("v-array", 3);
+
+  {
+    int arr[3] = {8, -3, 6};
+    GRIMPL_NS::View<int*> v_tmp(arr, 3);
+    GRIMPL_NS::deep_copy(v, v_tmp);
+  }
+
+  GRIMPL_NS::View<const int*> v_const = v;
+
+  EXPECT_EQ(v_const.extent(0), 3);
+  EXPECT_EQ(v_const(0), 8);
+  EXPECT_EQ(v_const(1), -3);
+  EXPECT_EQ(v_const(2), 6);
+
+  v(0) = 0;
+  v(2) = -6;
+  EXPECT_EQ(v_const(0), 0);
+  EXPECT_EQ(v_const(1), -3);
+  EXPECT_EQ(v_const(2), -6);
+}
+
 TEST(View, Empty2D) {
   GRIMPL_NS::View<float**> empty_view;
   EXPECT_EQ(empty_view.data(), nullptr);
   EXPECT_FALSE(bool(empty_view));
 }
 
-TEST(View, Empty3D) {
-  GRIMPL_NS::View<const int***> empty_view;
-  EXPECT_EQ(empty_view.data(), nullptr);
-  EXPECT_FALSE(bool(empty_view));
-}
+// clang-format off:  formatter knows nothing about shape
+static const std::array<double, 20> simple_2D_arr_ {
+  0, 0, 0, 0,
+  0, 0, 1, 0,
+  0, 0, 0, 0,
+  8, 0, 0, 0,
+  0, 0, 0, 17
+};
+// clang-format on
 
 TEST(View, Simple2D) {
-  // clang-format off:  formatter knows nothing about shape
-  double arr[20] = {
-    0, 0, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 0,
-    8, 0, 0, 0,
-    0, 0, 0, 17
-  };
-  // clang-format on
+  std::array<double, 20> arr{simple_2D_arr_};
 
-  GRIMPL_NS::View<double**> v(arr, 5, 4);
+  GRIMPL_NS::View<double**> v(arr.data(), 5, 4);
 
-  EXPECT_EQ(arr, v.data());
+  EXPECT_EQ(arr.data(), v.data());
   EXPECT_EQ(v.extent(0), 5);
   EXPECT_EQ(v.extent(1), 4);
   EXPECT_EQ(v(3, 0), 8);
@@ -92,20 +128,12 @@ TEST(View, Simple2D) {
 }
 
 TEST(View, Simple2DConstCast) {
-  // clang-format off:  formatter knows nothing about shape
-  double arr[20] = {
-    0, 0, 0, 0,
-    0, 0, 1, 0,
-    0, 0, 0, 0,
-    8, 0, 0, 0,
-    0, 0, 0, 17
-  };
-  // clang-format on
+  std::array<double, 20> arr{simple_2D_arr_};
 
-  GRIMPL_NS::View<double**> v(arr, 5, 4);
+  GRIMPL_NS::View<double**> v(arr.data(), 5, 4);
   GRIMPL_NS::View<const double**> v_const = v;
 
-  EXPECT_EQ(arr, v_const.data());
+  EXPECT_EQ(arr.data(), v_const.data());
   EXPECT_EQ(v_const.extent(0), 5);
   EXPECT_EQ(v_const.extent(1), 4);
   EXPECT_EQ(v_const(3, 0), 8);
@@ -113,39 +141,78 @@ TEST(View, Simple2DConstCast) {
   EXPECT_EQ(v_const(4, 3), 17);
 }
 
+TEST(View, ManagedSimple2D) {
+  GRIMPL_NS::View<double**> v("v-array", 5, 4);
+
+  {
+    GRIMPL_NS::View<const double**> v_tmp(simple_2D_arr_.data(), 5, 4);
+    GRIMPL_NS::deep_copy(v, v_tmp);
+  }
+
+  EXPECT_EQ(v.extent(0), 5);
+  EXPECT_EQ(v.extent(1), 4);
+  EXPECT_EQ(v(3, 0), 8);
+  EXPECT_EQ(v(1, 2), 1);
+  EXPECT_EQ(v(4, 3), 17);
+}
+
+TEST(View, ManagedSimple2DConstCast) {
+  GRIMPL_NS::View<double**> v("v-array", 5, 4);
+
+  {
+    GRIMPL_NS::View<const double**> v_tmp(simple_2D_arr_.data(), 5, 4);
+    GRIMPL_NS::deep_copy(v, v_tmp);
+  }
+
+  GRIMPL_NS::View<const double**> v_const = v;
+
+  EXPECT_EQ(v_const.extent(0), 5);
+  EXPECT_EQ(v_const.extent(1), 4);
+  EXPECT_EQ(v_const(3, 0), 8);
+  EXPECT_EQ(v_const(1, 2), 1);
+  EXPECT_EQ(v_const(4, 3), 17);
+}
+
+TEST(View, Empty3D) {
+  GRIMPL_NS::View<const int***> empty_view;
+  EXPECT_EQ(empty_view.data(), nullptr);
+  EXPECT_FALSE(bool(empty_view));
+}
+
+// clang-format off:  formatter knows nothing about shape
+static const std::array<float,60> simple_3D_arr_ {
+  0,  0,  0,
+  0,  0,  0,
+  0, -3,  0,
+  0,  0,  0,
+
+  0,  0,  0,
+  0,  0,  0,
+  0,  0,  0,
+  0,  0,  0,
+
+  0,  0,  0,
+  0,  0,  0,
+  0,  0,  0,
+  0,  0,  0,
+
+  0,  0,  0,
+  9,  0,  0,
+  0,  0,  0,
+  0,  0,  0,
+
+  0,  0,  0,
+  0,  0,  0,
+  0,  0,  0,
+  0,  0,  1
+};
+// clang-format on
+
 TEST(View, Simple3D) {
-  // clang-format off:  formatter knows nothing about shape
-  float arr[60] = {
-    0,  0,  0,
-    0,  0,  0,
-    0, -3,  0,
-    0,  0,  0,
+  std::array<float, 60> arr{simple_3D_arr_};
+  GRIMPL_NS::View<float***> v(arr.data(), 5, 4, 3);
 
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-
-    0,  0,  0,
-    9,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  1
-  };
-  // clang-format on
-
-  GRIMPL_NS::View<float***> v(arr, 5, 4, 3);
-
-  EXPECT_EQ(arr, v.data());
+  EXPECT_EQ(arr.data(), v.data());
   EXPECT_EQ(v.extent(0), 5);
   EXPECT_EQ(v.extent(1), 4);
   EXPECT_EQ(v.extent(2), 3);
@@ -155,39 +222,45 @@ TEST(View, Simple3D) {
 }
 
 TEST(View, Simple3DConstCast) {
-  // clang-format off:  formatter knows nothing about shape
-  float arr[60] = {
-    0,  0,  0,
-    0,  0,  0,
-    0, -3,  0,
-    0,  0,  0,
-
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-
-    0,  0,  0,
-    9,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  0,
-    0,  0,  1
-  };
-  // clang-format on
-
-  GRIMPL_NS::View<float***> v(arr, 5, 4, 3);
+  std::array<float, 60> arr{simple_3D_arr_};
+  GRIMPL_NS::View<float***> v(arr.data(), 5, 4, 3);
   GRIMPL_NS::View<const float***> v_const = v;
 
-  EXPECT_EQ(arr, v_const.data());
+  EXPECT_EQ(arr.data(), v_const.data());
+  EXPECT_EQ(v_const.extent(0), 5);
+  EXPECT_EQ(v_const.extent(1), 4);
+  EXPECT_EQ(v_const.extent(2), 3);
+  EXPECT_EQ(v_const(3, 1, 0), 9);
+  EXPECT_EQ(v_const(0, 2, 1), -3);
+  EXPECT_EQ(v_const(4, 3, 2), 1);
+}
+
+TEST(View, ManagedSimple3D) {
+  GRIMPL_NS::View<float***> v("v-array", 5, 4, 3);
+
+  {
+    GRIMPL_NS::View<const float***> v_tmp(simple_3D_arr_.data(), 5, 4, 3);
+    GRIMPL_NS::deep_copy(v, v_tmp);
+  }
+
+  EXPECT_EQ(v.extent(0), 5);
+  EXPECT_EQ(v.extent(1), 4);
+  EXPECT_EQ(v.extent(2), 3);
+  EXPECT_EQ(v(3, 1, 0), 9);
+  EXPECT_EQ(v(0, 2, 1), -3);
+  EXPECT_EQ(v(4, 3, 2), 1);
+}
+
+TEST(View, ManagedSimple3DConstCast) {
+  GRIMPL_NS::View<float***> v("v-array", 5, 4, 3);
+
+  {
+    GRIMPL_NS::View<const float***> v_tmp(simple_3D_arr_.data(), 5, 4, 3);
+    GRIMPL_NS::deep_copy(v, v_tmp);
+  }
+
+  GRIMPL_NS::View<const float***> v_const = v;
+
   EXPECT_EQ(v_const.extent(0), 5);
   EXPECT_EQ(v_const.extent(1), 4);
   EXPECT_EQ(v_const.extent(2), 3);
@@ -404,6 +477,24 @@ public:
 };
 
 // this acts like a "plugin" for View2DInterfaceTest
+// - this deals with managing the creation of View objects that manage their
+//   own memory allocations
+template <GRIMPL_NS::DataLayout layout>
+struct ManagedView2DManager {
+  using element_type = double;
+  using ViewType = GRIMPL_NS::GeneralView<element_type**, layout>;
+
+private:
+  std::vector<std::unique_ptr<ViewType>> views_;
+
+public:
+  ViewType& make_zero_filled(int extent0, int extent1) {
+    return *views_.emplace_back(
+        std::make_unique<ViewType>("my-alloc", extent0, extent1));
+  }
+};
+
+// this acts like a "plugin" for View2DInterfaceTest
 // - this deals with managing the creation and allocations of MultiViews
 struct MultiViewManager {
   using element_type = double;
@@ -499,11 +590,10 @@ protected:
 using MyManagerTypes =
     ::testing::Types<View2DManager<GRIMPL_NS::DataLayout::LEFT>,
                      View2DManager<GRIMPL_NS::DataLayout::RIGHT>,
+                     ManagedView2DManager<GRIMPL_NS::DataLayout::LEFT>,
+                     ManagedView2DManager<GRIMPL_NS::DataLayout::RIGHT>,
                      MultiViewManager>;
-// until we adopt C++20, we need to insert a trailing comma in order to suppress
-// warnings about legacy C++20 variadic macro behavior
-// https://github.com/google/googletest/issues/2271#issuecomment-665742471
-TYPED_TEST_SUITE(View2DInterfaceTest, MyManagerTypes, );
+TYPED_TEST_SUITE(View2DInterfaceTest, MyManagerTypes);
 
 TYPED_TEST(View2DInterfaceTest, ElementAssign) {
   using ManagerT = TypeParam;
