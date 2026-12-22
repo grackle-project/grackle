@@ -14,8 +14,12 @@
 #define SUPPORT_VIEW_HPP
 
 #include "support/config.hpp"
+#include "support/shared_ptr.hpp"
 #include "support/status_reporting.hpp"
 
+#include <concepts>
+#include <cstring>  // std::memcpy
+#include <string>
 #include <type_traits>  // std::remove_pointer_t, std::is_pointer_v
 
 // A brief discussion on Views and Data Layout
@@ -120,6 +124,11 @@ struct MDPtrProps_ {
   static_assert(0 < rank && rank < 4, "template arg must be 1D, 2D, or 3D");
 };
 
+struct UnmanagedDeleter {
+  template <class T>
+  void operator()(T* ptr) { /* no-op*/ }
+};
+
 }  // namespace view_detail
 
 /// A general purpose multidimensional view
@@ -147,10 +156,17 @@ struct MDPtrProps_ {
 ///    useful)
 ///  - it has pointer semantics (more on this below)
 ///
+/// This class template operates in 2 modes:
+/// 1. Unmanaged mode where it just wraps an externally managed pointer. In
+///    this case, the View's creator is repsonsible for making sure that the
+///    wrapped pointer lives for as long as the associated View.
+/// 2. Managed mode where the View behaves a lot like shared pointer
+///
 /// The idea of a ``GeneralView`` is common in various C++ HPC libraries (e.g.
 /// see Kokkos or Raja). Enzo-E makes use of a similar ``CelloGeneralView``. In
 /// modern C++ lingo this is a kind of span. If we were using C++23, we might
-/// use std::mdspan instead of defining a custom type.
+/// use std::mdspan instead of defining a custom type. The interface is
+/// designed so that we can easily transition to wrapping a Kokkos View.
 ///
 /// Motivation
 /// ----------
@@ -186,17 +202,30 @@ struct MDPtrProps_ {
 ///      operations
 ///      always involve making a deepcopy).
 ///
-/// At this time, a GeneralView can not allocate its own data. For example of
-/// how to do this, see Enzo-E's CelloView class template.
+/// Owning data and Device Memory
+/// -----------------------------
+/// When an object owns data, it behaves exactly like a shared pointer. In fact
+/// the type is currently composed out of @ref SharedPtr and implements the
+/// vast majority of its semantics.
+///
+/// The View is compatible with device memory in the same way that a
+/// @ref SharedPtr is compatible with device memory. See the docstring of
+/// @ref SharedPtr for more details. The constraints enforced by the top-level
+/// `requires` clause are intended to help support device memory in the future
 ///
 /// Considerations
 /// --------------
 /// In the long-term, it may make sense to use a ``GeneralView`` template class
 /// that wraps Kokkos::View. It is a relatively elegant way to attach
-/// information about where memory is allocated.
+/// information about where memory is allocated. I think a Kokkos View tracks
+/// memory in a slightly more centralized way (and associates names with
+/// allocations to facillitate better performance analysis)
 ///
 /// We may want to remove all use of the 3D GeneralView.
 template <typename T, DataLayout data_layout>
+  requires(std::is_trivially_default_constructible_v<T> &&
+           std::is_trivially_copy_constructible_v<T> &&
+           std::is_trivially_copy_assignable_v<T>)
 class GeneralView {
   // first, we define useful types used by instances of the class template
   using ptrprops_ = view_detail::MDPtrProps_<T>;
@@ -217,19 +246,40 @@ private:
   using const_ptr_ = view_detail::MkPtr_t<std::add_const_t<element_type>, rank>;
   friend class GeneralView<const_ptr_, data_layout>;
 
+  // this helps avoid some tricky situations with constructors
+  static_assert(!std::is_same_v<element_type, char> &&
+                !std::is_same_v<element_type, const char>);
+
   // attributes:
-  element_type* data_;
+  SharedPtr<element_type> data_;
   size_type extent_[rank];
   size_type strides_[rank];
 
 private:  // helper methods
   void check_invariants_() const {
-    if ((data_ != nullptr) && extent_[0] <= 0) {
+    if (bool(data_) && extent_[0] <= 0) {
       GRIMPL_ERROR("ilen can't be 0 for non nullptr");
     }
     for (int i = 0; i < rank; i++) {
       GRIMPL_REQUIRE(extent_[i] >= 0, "extent can't be negative");
     }
+  }
+
+  // this is called by an allocating constructor. All members other than data_
+  // should already be set up
+  void allocate_mem_() {
+    size_type size = 1;
+    for (int i = 0; i < rank; i++) {
+      size *= extent_[i];
+      GRIMPL_REQUIRE(extent_[i] >= 0, "extent can't be negative");
+    }
+    using cur_element_type = std::remove_cv_t<element_type>;
+    cur_element_type* ptr = new element_type[size];
+    for (int i = 0; i < size; i++) {
+      ptr[i] = cur_element_type{0};
+    }
+
+    data_ = SharedPtr<element_type>(ptr, [](element_type* p) { delete[] p; });
   }
 
 public:
@@ -238,22 +288,22 @@ public:
   /// @note
   /// The syntax ensures that the contents of extent_ are all initialized to
   /// zero since extent_ is an array of non-class types
-  GeneralView() : data_{nullptr}, extent_{}, strides_{} {}
+  GeneralView() : data_{}, extent_{}, strides_{} {}
 
   ///@{
   /// Construct a view from an existing pointer `ptr`. Every arg after the
-  /// pointer specifies the extent of an access (from the fastest axis to the
-  /// slowest axis)
+  /// pointer specifies the extent of an axis
   GeneralView(element_type* ptr, int ilen)
-      : data_(ptr), extent_{ilen}, strides_{1} {
-    // we may need to enforce this check in a different way
-    static_assert(rank == 1, "constructor only works with 1D views");
+    requires(rank == 1)
+      : data_(ptr, view_detail::UnmanagedDeleter{}),
+        extent_{ilen},
+        strides_{1} {
     check_invariants_();
   }
 
   GeneralView(element_type* ptr, int ilen, int jlen)
-      : data_(ptr), extent_{ilen, jlen} {
-    static_assert(rank == 2, "constructor only works with 2D views");
+    requires(rank == 2)
+      : data_(ptr, view_detail::UnmanagedDeleter{}), extent_{ilen, jlen} {
     if constexpr (layout == DataLayout::LEFT) {
       strides_[0] = 1;
       strides_[1] = ilen;
@@ -265,8 +315,8 @@ public:
   }
 
   GeneralView(element_type* ptr, int ilen, int jlen, int klen)
-      : data_(ptr), extent_{ilen, jlen, klen} {
-    static_assert(rank == 3, "constructor only works with 3D views");
+    requires(rank == 3)
+      : data_(ptr, view_detail::UnmanagedDeleter{}), extent_{ilen, jlen, klen} {
     if constexpr (layout == DataLayout::LEFT) {
       strides_[0] = 1;
       strides_[1] = ilen;
@@ -277,6 +327,53 @@ public:
       strides_[2] = 1;
     }
     check_invariants_();
+  }
+  ///@}
+
+  ///@{
+  /// @brief allocating constructor
+  ///
+  /// Constructs an object that manages its own memory.
+  ///
+  /// The first argument is a label to be associated with the allocation.
+  /// Currently, this isn't used for anything, but it is here for compatibility
+  /// with compatibility with `Kokkos::View`'s constructor. It will be used to
+  /// support profiling & debugging in the future when/if we start supporting
+  /// Kokkos.
+  ///
+  /// Every arg after the extent of an axis.
+  GeneralView(const std::string& label, int ilen)
+    requires(rank == 1)
+      : data_(), extent_{ilen}, strides_{1} {
+    allocate_mem_();
+  }
+
+  GeneralView(const std::string& label, int ilen, int jlen)
+    requires(rank == 2)
+      : data_(), extent_{ilen, jlen} {
+    if constexpr (layout == DataLayout::LEFT) {
+      strides_[0] = 1;
+      strides_[1] = ilen;
+    } else {
+      strides_[0] = jlen;
+      strides_[1] = 1;
+    }
+    allocate_mem_();
+  }
+
+  GeneralView(const std::string& label, int ilen, int jlen, int klen)
+    requires(rank == 3)
+      : data_(), extent_{ilen, jlen, klen} {
+    if constexpr (layout == DataLayout::LEFT) {
+      strides_[0] = 1;
+      strides_[1] = ilen;
+      strides_[2] = ilen * jlen;
+    } else {
+      strides_[0] = jlen * klen;
+      strides_[1] = klen;
+      strides_[2] = 1;
+    }
+    allocate_mem_();
   }
   ///@}
 
@@ -291,9 +388,14 @@ public:
   /// to a a const (e.g. `const int*`, `const double**`). If it were defined
   /// when T is not a pointer-to-const, then it would duplicate the
   /// copy-constructor.
-  template <class = std::enable_if<std::is_same<T, const_ptr_>::value>>
-  GeneralView(const GeneralView<non_const_ptr_, layout>& other) {
-    data_ = other.data_;
+  // NOLINTNEXTLINE(google-explicit-constructor)
+  GeneralView(const GeneralView<non_const_ptr_, layout>& other)
+    requires(std::same_as<T, const_ptr_>)
+  {
+    element_type* ptr = const_cast<element_type*>(other.data_.get());
+    // we use shared_ptr's aliasing constructor right here to facillitate the
+    // const_cast
+    data_ = SharedPtr<element_type>(other.data_, ptr);
     for (int i = 0; i < rank; i++) {
       extent_[i] = other.extent_[i];
       strides_[i] = other.strides_[i];
@@ -308,13 +410,18 @@ public:
   GeneralView& operator=(GeneralView&&) = default;       // move assignment
 
   /// returns whether `*this` has associated data (it doesn't wrap a nullptr)
-  explicit operator bool() const noexcept { return data_ != nullptr; }
+  explicit operator bool() const noexcept { return bool(data_); }
 
-  element_type* data() const noexcept { return data_; }
+  element_type* data() const noexcept { return data_.get(); }
   size_type extent(int i) const {
     GRIMPL_REQUIRE(i >= 0 && i <= rank,
                    "i must be non-negative and can't exceed %d", rank - 1);
     return extent_[i];
+  }
+  size_type stride(int i) const {
+    GRIMPL_REQUIRE(i >= 0 && i <= rank,
+                   "i must be non-negative and can't exceed %d", rank - 1);
+    return strides_[i];
   }
 
   ///@{
@@ -361,9 +468,70 @@ public:
     static_assert(rank == 2, "This method is only provided for 2D views");
     static_assert(layout == DataLayout::RIGHT,
                   "This method currently requires a right data layout");
-    return data_ + (i * strides_[0]);
+    return data_.get() + (i * strides_[0]);
   }
 };
+
+/// a placeholder for Kokkos::deep_copy
+///
+/// The premise is that this function copies data from src to dest. In the
+/// future, this should support the case where src and dest are defined in
+/// different memory spaces. For now, we'll keep the implementation simple
+///
+/// @note
+/// Right now, we loudly fail if @p dest and @p src are incompatible. In the
+/// future, this may become undefined behavior for performance reasons
+template <class ViewDest, class ViewSrc>
+void deep_copy(const ViewDest& dest, const ViewSrc& src) {
+  // there's a lot of room here to maximize performance... I think the best
+  // case scenario is to use Kokkos's implementation, rather than do this
+  // ourselves
+  using DestValueType = std::remove_cv_t<typename ViewDest::element_type>;
+  using SrcValueType = std::remove_cv_t<typename ViewSrc::element_type>;
+  static_assert(std::is_same_v<SrcValueType, DestValueType>);
+  static_assert(ViewDest::rank == ViewSrc::rank);
+
+  int total_size = 1;
+  for (int i = 0; i < ViewDest::rank; i++) {
+    total_size *= src.extent(i);
+    if (src.stride(i) != dest.stride(i)) {
+      GR_INTERNAL_ERROR("only supports views with equivalent strides");
+    } else if (src.extent(i) != dest.extent(i)) {
+      GR_INTERNAL_ERROR("only supports views with equivalent extents");
+    }
+  }
+
+  bool is_layout_right, is_contig;
+  if constexpr (ViewSrc::rank == 1) {
+    is_contig = src.stride(0) == 1;
+    is_layout_right = true;
+  } else {
+    is_layout_right = src.stride(0) > src.stride(ViewSrc::rank - 1);
+    is_contig = true;
+    if (is_layout_right) {
+      is_contig = src.stride(ViewSrc::rank - 1) == 1;
+      for (int i = 0; i < (ViewSrc::rank - 1); i++) {
+        is_contig = is_contig &&
+                    (src.stride(i) == (src.extent(i + 1) * src.stride(i + 1)));
+      }
+    } else {
+      is_contig = src.stride(0) == 1;
+      for (int i = 1; i < ViewSrc::rank; i++) {
+        is_contig = is_contig &&
+                    (src.stride(i) == (src.extent(i - 1) * src.stride(i - 1)));
+      }
+    }
+  }
+
+  if (is_contig) {
+    std::memcpy(dest.data(), src.data(),
+                static_cast<std::size_t>(total_size) * sizeof(SrcValueType));
+  } else {
+    // this shouldn't currently be possible...
+    GR_INTERNAL_ERROR("This shouldn't be possible");
+    // to support this, we would need to write some for-loops
+  }
+}
 
 /// @brief a multidimensional view with a data layout equivalent to fortran
 ///
@@ -551,8 +719,9 @@ public:
   /// This is only defined for instances of View for which T is const-qualified.
   /// If it were defined when
   /// T is not a pointer-to-const, then it would duplicate the copy-constructor.
-  template <class = std::enable_if<std::is_same<T, const_elem_type_>::value>>
+  // NOLINTNEXTLINE(google-explicit-constructor)
   Multi1DView(const Multi1DView<non_const_elem_type_>& other)
+    requires(std::same_as<T, const_elem_type_>)
       : data_{other.data_},
         n_ptr_{other.n_ptr_},
         ptr_offset_{other.ptr_offset_},

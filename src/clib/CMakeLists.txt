@@ -169,6 +169,7 @@ add_library(Grackle_Grackle
   support/index_helper.hpp
   support/inplace_vector.hpp
   support/PartMap.hpp
+  support/shared_ptr.hpp
   support/status_reporting.cpp support/status_reporting.hpp
   support/View.hpp
   tabulated/calc_temp1d_cloudy.cpp tabulated/calc_temp1d_cloudy.hpp

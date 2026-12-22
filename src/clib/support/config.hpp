@@ -197,4 +197,49 @@
 /// and enforce that private functions shouldn't be used outside of Grackle
 #define GRIMPL_NAMESPACE_DECL GRIMPL_NS
 
+// GPU SUPPORT MACROS
+// ------------------
+// The following set of macros serve help support portability of Grackle to
+// various GPU platforms
+//
+// There are 2 important notes:
+// -> Grackle doesn't actually support GPUs yet. Currently these macros serve
+//    an expositionary purpose in data structures that are intended being
+//    designed with the expectation that they will help support GPUs
+// -> a lot of these macros are being modelled after macros provided by Kokkos
+//    (although our strategy for supporting GPUs hasn't been fleshed out yet,
+//    it's seems likely that we'll want to at least support usage with Kokkos)
+
+// GRIMPL_IF_ON_(HOST|DEVICE) are intended to wrap KOKKOS_IF_ON_(HOST|DEVICE)
+// -> right now, this is only kinda useful if it encloses a single expression
+// -> Kokkos implements a clever strategy that allows you to wrap a block of
+//    logic in an extra set of parentheses & treat it as a variadic arg to
+//    strip off the extra args
+
+/// @def GRIMPL_IF_ON_HOST(LOGIC)
+/// @brief ensures that @p LOGIC is only executed on host
+
+/// @def GRIMPL_IF_ON_DEVICE(LOGIC)
+/// @brief ensures that @p LOGIC is only executed on device
+
+#if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__) ||               \
+    (defined(__SYCL_DEVICE_ONLY__) && __SYCL_DEVICE_ONLY__ == 1)
+#define GRIMPL_IF_ON_HOST(LOGIC)                                               \
+  { /* no-op */                                                                \
+  }
+#define GRIMPL_IF_ON_DEVICE(LOGIC) {LOGIC}
+#else
+#define GRIMPL_IF_ON_HOST(LOGIC) {LOGIC}
+#define GRIMPL_IF_ON_DEVICE(LOGIC)                                             \
+  { /* no-op */                                                                \
+  }
+#endif
+
+/// @brief A function annotation indicating that the function is executable on
+///     the host and on the device
+///
+/// This is modelled after `KOKKOS_FUNCTION`. For cuda/hip code, this will
+/// expand to `__host__ __device__`
+#define GRIMPL_FUNCTION /* ... */
+
 #endif  // SUPPORT_CONFIG_HPP
