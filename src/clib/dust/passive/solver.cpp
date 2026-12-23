@@ -131,11 +131,7 @@ static void calc_tdust_gasgr(
   // Look up gas to grain heat transfer rates
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
-      gasgr[i] = my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1] +
-                 logTlininterp_buf.tdef[i] *
-                     (my_rates->gas_grain[logTlininterp_buf.indixe[i] + 1 - 1] -
-                      my_rates->gas_grain[logTlininterp_buf.indixe[i] - 1]);
-
+      gasgr[i] = logTlininterp_buf.interp(my_rates->gas_grain, i);
       gasgr_tdust[i] =
           (dust2gas[i] / metallicity[i]) * gasgr[i] * coolunit / mh_local_var;
     }

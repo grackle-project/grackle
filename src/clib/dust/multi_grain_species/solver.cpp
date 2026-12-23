@@ -283,11 +283,7 @@ static void calc_single_tdust_gasgr_(
   double fac = coolunit / mh_local_var;
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
-      double fv2k =
-          my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1] +
-          logTlininterp_buf.tdef[i] *
-              (my_rates.gas_grain2[logTlininterp_buf.indixe[i] + 1 - 1] -
-               my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1]);
+      double fv2k = logTlininterp_buf.interp(my_rates.gas_grain2, i);
 
       gasgr[i] = fv2k * sigma_per_gas_mass[i];
       scratch_pack.gasgr_tdust_sp[i] = gasgr[i] * fac;
