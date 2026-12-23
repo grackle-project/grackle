@@ -56,6 +56,47 @@ static void fill_dust2gas_passive(const double* metallicity,
   }
 }
 
+/// update edot, in place, to account for energy transfer between gas and dust
+/// grains.
+///
+/// Each of the 1D arrays is only valid for the specified @p idx_range.
+///
+/// The rates of energy transfer are computed, from interpolation tables, at
+/// the same time that @p tdust is computed (the table was computed via the
+/// @ref gasGrain_rate function)
+///
+/// @todo
+/// Consider refactoring so that the updates to @p edot are directly computed
+/// at the same time as the dust temperatures.
+///
+/// @param [in,out] edot 1D array being used to accumulate the net rate of
+///     change in internal energy of the gas
+/// @param[in] tgas 1D array of gas temperatures
+/// @param[in] tdust 2D view holding dust temperatures. The value of
+///    `tdust.extent(0)` should be `1`.
+/// @param[in] dust2gas 1D array of ratios between dust & gas densities
+/// @param[in] rhoH 1D array holding the Hydrogen mass density
+/// @param[in] itmask_metal Specifies the iteration-mask of the @p idx_range
+///     for this calculation.
+/// @param[in] my_chemistry Holds various configuration parameters
+/// @param[in] idx_range Specifies the current index-range
+/// @param[in] d The 3D mass density array
+/// @param[in] gasgr Specifies gas-to-grain heat transfer rate
+static void update_edot_dust_cooling_rate_(
+    double* edot, const double* tgas, View<const double**> tdust,
+    const double* dust2gas, const double* rhoH,
+    const gr_mask_type* itmask_metal, const chemistry_data* my_chemistry,
+    IndexRange idx_range, FortranView<const gr_float***> d,
+    const double* gasgr) {
+  for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    if (itmask_metal[i] != MASK_FALSE) {
+      double Ldst =
+          -gasgr[i] * (tgas[i] - tdust(0, i)) * dust2gas[i] * rhoH[i] * rhoH[i];
+      edot[i] = edot[i] + Ldst;
+    }
+  }
+}
+
 static int n_tdust_gasgr_scratch_buf_elem(int nelem) { return 3 * nelem; }
 
 /// calculate tdust and gasgr
@@ -275,19 +316,14 @@ void Solver::calc_Tdust_and_chem_contrib(
 
   // declare unused dummy variables
   GrainSpeciesCollection grain_sigma_per_gas_mass;
-  GrainSpeciesCollection gas_grainsp_heatrate;
 
   // add edot contributions
   if (edot != nullptr) {
     // in the near future, we're probably going to hoist the relevant loop
     // out of the following function and place it right here
-    // -> the following line suppresses a false positive warning pertaining to
-    //    gas_grainsp_heatrate that arises because clang-tidy/gcc can't infer
-    //    that my_chemistry->dust_chemistry == 1
-    GR_INTERNAL_REQUIRE(my_chemistry->dust_chemistry == 1, "sanity check");
-    dust_gas_edot::update_edot_dust_cooling_rate(
-        edot, tgas, tdust, dust2gas, rhoH, itmask_metal, my_chemistry,
-        idx_range, d, gasgr.data(), gas_grainsp_heatrate);
+    update_edot_dust_cooling_rate_(edot, tgas, tdust, dust2gas, rhoH,
+                                   itmask_metal, my_chemistry, idx_range, d,
+                                   gasgr.data());
 
     dust_gas_edot::update_edot_dustsp_indepenent_rates(
         edot, dust2gas, tgas, rhoH, nelec_times_mH, itmask, my_chemistry,
