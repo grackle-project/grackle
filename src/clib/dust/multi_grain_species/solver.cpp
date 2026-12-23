@@ -12,9 +12,9 @@
 
 #include <cfloat>  // DBL_MAX
 
-#include "dust/calc_tdust_1d.hpp"
+#include "dust/common/calc_tdust_1d.hpp"
+#include "dust/common/gas_heat_cool.hpp"
 #include "dust/common/misc.hpp"
-#include "dust/gas_heat_cool.hpp"
 #include "dust/multi_grain_species/opac_calculator.hpp"
 #include "dust/multi_grain_species/solver.hpp"
 #include "dust/multi_grain_species/SizeIncrementCalc.hpp"

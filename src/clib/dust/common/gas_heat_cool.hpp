@@ -9,15 +9,14 @@
 /// computes contributions to the heating/cooling of gas
 ///
 //===----------------------------------------------------------------------===//
-#ifndef DUST_GAS_HEAT_COOL_HPP
-#define DUST_GAS_HEAT_COOL_HPP
+#ifndef DUST_COMMON_GAS_HEAT_COOL_HPP
+#define DUST_COMMON_GAS_HEAT_COOL_HPP
 
 #include "fortran_func_decls.h"  // gr_mask_type
 #include "grackle.h"
 #include "support/index_helper.hpp"
 #include "internal_types.hpp"
 #include "lnT_prep.hpp"
-#include "support/status_reporting.hpp"
 #include "support/config.hpp"
 
 #include <cmath>
@@ -316,4 +315,4 @@ inline void update_edot_dustsp_indepenent_rates(
 
 }  // namespace GRIMPL_NAMESPACE_DECL::dust_gas_edot
 
-#endif  // DUST_GAS_HEAT_COOL_HPP
+#endif  // DUST_COMMON_GAS_HEAT_COOL_HPP

@@ -10,9 +10,9 @@
 ///
 //===----------------------------------------------------------------------===//
 
-#include "dust/calc_tdust_1d.hpp"
+#include "dust/common/calc_tdust_1d.hpp"
+#include "dust/common/gas_heat_cool.hpp"
 #include "dust/common/misc.hpp"
-#include "dust/gas_heat_cool.hpp"
 #include "dust/passive/solver.hpp"
 #include "dust/passive/analytic_opac.hpp"
 #include "support/status_reporting.hpp"

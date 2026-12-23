@@ -13,8 +13,8 @@
 // This file was initially generated automatically during conversion of the
 // calc_tdust_1d_g function from FORTRAN to C++
 
-#ifndef DUST_CALC_TDUST_1D_HPP
-#define DUST_CALC_TDUST_1D_HPP
+#ifndef DUST_COMMON_CALC_TDUST_1D_HPP
+#define DUST_COMMON_CALC_TDUST_1D_HPP
 
 #include "fortran_func_decls.h"  // gr_mask_int
 #include "math/solve_eqn.hpp"
@@ -316,4 +316,4 @@ void calc_tdust_1d(double* tdust, const double* tgas, const double* nh,
 }
 
 }  // namespace GRIMPL_NAMESPACE_DECL
-#endif  // DUST_CALC_TDUST_1D_HPP
+#endif  // DUST_COMMON_CALC_TDUST_1D_HPP
