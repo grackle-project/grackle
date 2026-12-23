@@ -20,6 +20,7 @@
 #include "math/solve_eqn.hpp"
 #include "math/value_with_deriv.hpp"
 #include "support/config.hpp"
+#include "phys_constants.hpp"
 #include "support/index_helper.hpp"
 #include "utils-cpp.hpp"
 
@@ -122,7 +123,9 @@ inline ValueWithDeriv calc_grain_balance_with_deriv(double Tdust, double Tgas,
 ///
 /// @param[out] tdust 1D array to hold dust temperatures
 /// @param[in]  tgas 1D array to hold gas temperatures
-/// @param[in]  nh 1D array of hydrogen number densities
+/// @param[in]  rhoH 1D array of hydrogen mass density
+/// @param[in]  nHcgs_div_rhoH Factor multiplied by rhoH to get the Hydrogen
+///     number density in proper cgs units (i.e. cm^-3)
 /// @param[in]  gasgr Array of gas-grain heat transfer rates
 /// @param[in]  gamma_isrfa Heating from interstellar radiation field
 /// @param[in]  isrf Interstellar radiation field strength in Habing units
@@ -150,11 +153,12 @@ inline ValueWithDeriv calc_grain_balance_with_deriv(double Tdust, double Tgas,
 /// shocked if a hybrid scheme wasn't superior to running pure Newton-Raphson
 /// and then falling back to Bisection.
 template <typename OpacCalculator>
-void calc_tdust_1d(double* tdust, const double* tgas, const double* nh,
-                   const double* gasgr, const double* gamma_isrfa,
-                   const double* isrf, const gr_mask_type* itmask,
-                   double nominal_Trad, int buf_len, double* kgr,
-                   IndexRange idx_range, const OpacCalculator& calculator) {
+void calc_tdust_1d(double* tdust, const double* tgas, const double* rhoH,
+                   double nHcgs_div_rhoH, const double* gasgr,
+                   const double* gamma_isrfa, const double* isrf,
+                   const gr_mask_type* itmask, double nominal_Trad, int buf_len,
+                   double* kgr, IndexRange idx_range,
+                   const OpacCalculator& calculator) {
   const double Trad = std::fmax(1., nominal_Trad);
   const double Trad4 = std::pow(Trad, 4);
 
@@ -173,18 +177,21 @@ void calc_tdust_1d(double* tdust, const double* tgas, const double* nh,
   // grain's heating and cooling are balanced (we are also interested in
   // returning the associated opacity).
   // -> this version is used by the bisection method
-  auto fn = [&](double Tdust, int i) -> double {
+  auto fn = [&, nHcgs_div_rhoH](double Tdust, int i) -> double {
     double kgr = calculator.calc_opac(Tdust, i);
-    double sol = Tdust_detail::calc_grain_balance(
-        Tdust, tgas[i], kgr, Trad4, gasgr[i], gamma_isrf[i], nh[i]);
+    double sol = Tdust_detail::calc_grain_balance(Tdust, tgas[i], kgr, Trad4,
+                                                  gasgr[i], gamma_isrf[i],
+                                                  rhoH[i] * nHcgs_div_rhoH);
     return sol;
   };
 
   // -> this version also computes the derivative and is used by newton's method
-  auto fn_with_deriv = [&](double Tdust, int i) -> ValueWithDeriv {
+  auto fn_with_deriv = [&, nHcgs_div_rhoH](double Tdust,
+                                           int i) -> ValueWithDeriv {
     auto [kgr, dkgr_dT] = calculator.calc_opac_with_deriv(Tdust, i);
     return Tdust_detail::calc_grain_balance_with_deriv(
-        Tdust, tgas[i], kgr, dkgr_dT, Trad4, gasgr[i], gamma_isrf[i], nh[i]);
+        Tdust, tgas[i], kgr, dkgr_dT, Trad4, gasgr[i], gamma_isrf[i],
+        rhoH[i] * nHcgs_div_rhoH);
   };
 
   // grain opacity from Omukai (2000, equation 17) normalized by
@@ -301,8 +308,8 @@ void calc_tdust_1d(double* tdust, const double* tgas, const double* nh,
           eprintf(
               "CALC_TDUST_1D_G Newton method -  T_dust < 0: i =  %d j =  %d k "
               "=  %d nh =  %g t_gas =  %g t_rad =  %g t_dust =  %g\n",
-              i, idx_range.jp1, idx_range.kp1, nh[i], tgas[i], Trad,
-              tdustnow[i]);
+              i, idx_range.jp1, idx_range.kp1, rhoH[i] * nHcgs_div_rhoH,
+              tgas[i], Trad, tdustnow[i]);
         }
         // ERROR_MESSAGE
       }

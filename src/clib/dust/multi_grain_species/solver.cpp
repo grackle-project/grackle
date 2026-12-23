@@ -20,6 +20,7 @@
 #include "dust/multi_grain_species/SizeIncrementCalc.hpp"
 #include "grackle.h"
 #include "inject_model/grain_metal_inject_pathways.hpp"
+#include "internal_units.hpp"
 #include "interpolate.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -230,7 +231,7 @@ struct SingleSpeciesScratchPack_ {
 /// this dust-model). This will involve breaking the gold-standard
 static void calc_single_tdust_gasgr_(
     int gsp_idx, double* tdust, double* gasgr, double* kappa_out,
-    double* sigma_per_gas_mass, const double* tgas, const double* nh,
+    double* sigma_per_gas_mass, const double* tgas, const double* rhoH,
     const gr_mask_type* itmask_metal, const double* myisrf,
     const chemistry_data& my_chemistry, const chemistry_data_storage& my_rates,
     const grackle_field_data* my_fields,
@@ -243,6 +244,7 @@ static void calc_single_tdust_gasgr_(
   // of the cost of this function
   const double trad = internalu_calc_Tcmb_(internalu);
   const double coolunit = internalu.coolunit;
+  double nHcgs_div_rhoH = internalu_calc_dom_(internalu);
 
   const int buf_len = my_fields->grid_dimension[0];
 
@@ -304,7 +306,7 @@ static void calc_single_tdust_gasgr_(
                                            dlog10Tdust, log10Tdust_vals,
                                            scratch_pack.log10kappa.data());
 
-  calc_tdust_1d(tdust, tgas, nh, scratch_pack.gasgr_tdust_sp,
+  calc_tdust_1d(tdust, tgas, rhoH, nHcgs_div_rhoH, scratch_pack.gasgr_tdust_sp,
                 scratch_pack.mygisrf, myisrf, itmask_metal, trad, buf_len,
                 kappa_out, idx_range, opac_calculator);
 }
@@ -321,7 +323,7 @@ int Solver::num_scratch_buf_elem_Tdust(
 
 bool Solver::calc_target_Tdust(
     int Tdust_id, double* Tdust, const double* tgas, const double* metallicity,
-    const double* nH, const gr_mask_type* itmask,
+    const double* rhoH, const gr_mask_type* itmask,
     const InternalGrUnits& internalu, const chemistry_data& my_chemistry,
     const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
     SpeciesMultiView<const gr_float> sp_densities, const IndexRange& idx_range,
@@ -357,7 +359,7 @@ bool Solver::calc_target_Tdust(
   fill_isrf_buf(my_chemistry, my_fields, idx_range, myisrf);
 
   calc_single_tdust_gasgr_(
-      Tdust_id, Tdust, gasgr, kappa_out, sigma_per_gas_mass, tgas, nH, itmask,
+      Tdust_id, Tdust, gasgr, kappa_out, sigma_per_gas_mass, tgas, rhoH, itmask,
       myisrf, my_chemistry, my_rates, &my_fields, sp_densities, idx_range,
       logTlininterp_buf, internalu, size_incr_calculator, scratch_pack);
   return true;
@@ -620,19 +622,6 @@ void Solver::calc_Tdust_and_chem_contrib(
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);
 
-  // 1d array of Hydrogen number densities
-  // TODO(gold-standard): get rid of this buffer
-  // -> accessing this buffer vs recomputing the value each time has a very
-  //    small impact on rruntime
-  // -> Getting rid of the buffer reduces cache complexity and simplifies logic
-  //    (in fact, its plausible that getting rid of this could speed things up)
-  std::vector<double> nH(my_fields->grid_dimension[0]);
-  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-    if (itmask[i] != MASK_FALSE) {
-      nH[i] = rhoH[i] * dom;
-    }
-  }
-
   // declare unused dummy variables
   std::vector<double> kappa_tot(1);
 
@@ -676,7 +665,7 @@ void Solver::calc_Tdust_and_chem_contrib(
     calc_single_tdust_gasgr_(
         gsp_idx, tdust.contig1d_ptr(gsp_idx),
         gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
-        grain_sigma_per_gas_mass.data[gsp_idx], tgas, nH.data(), itmask_metal,
+        grain_sigma_per_gas_mass.data[gsp_idx], tgas, rhoH, itmask_metal,
         myisrf.data(), *my_chemistry, *my_rates, my_fields, sp_densities,
         idx_range, logTlininterp_buf, internalu, size_incr_calculator,
         scratch_pack);

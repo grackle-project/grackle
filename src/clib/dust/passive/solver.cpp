@@ -15,6 +15,7 @@
 #include "dust/common/misc.hpp"
 #include "dust/passive/solver.hpp"
 #include "dust/passive/analytic_opac.hpp"
+#include "internal_units.hpp"
 #include "support/status_reporting.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -105,14 +106,16 @@ static int n_tdust_gasgr_scratch_buf_elem(int nelem) { return 3 * nelem; }
 /// ``n_tdust_gasgr_scratch_buf_elem(buf_len);``
 static void calc_tdust_gasgr(
     double* tdust, const double* tgas, const double* metallicity,
-    const double* dust2gas, const double* nh, const gr_mask_type* itmask_metal,
-    int buf_len, const InternalGrUnits& internalu, double* gasgr,
-    const double* myisrf, const chemistry_data* my_chemistry,
-    const chemistry_data_storage* my_rates, IndexRange idx_range,
-    const LnTLinInterpBuf& logTlininterp_buf, double* scratch_buf) {
+    const double* dust2gas, const double* rhoH,
+    const gr_mask_type* itmask_metal, int buf_len,
+    const InternalGrUnits& internalu, double* gasgr, const double* myisrf,
+    const chemistry_data* my_chemistry, const chemistry_data_storage* my_rates,
+    IndexRange idx_range, const LnTLinInterpBuf& logTlininterp_buf,
+    double* scratch_buf) {
   const double mh_local_var = constants::mH_grflt;
   const double trad = internalu_calc_Tcmb_(internalu);
   const double coolunit = internalu.coolunit;
+  const double nHcgs_div_rhoH = internalu_calc_dom_(internalu);
 
   // construct local variables from scratch space
   double* mygisrf = scratch_buf;
@@ -139,8 +142,8 @@ static void calc_tdust_gasgr(
 
   // Compute dust temperature
   AnalyticOpacCalc calculator(Tdust_detail::passive_dust_model_T_sublimation);
-  calc_tdust_1d(tdust, tgas, nh, gasgr_tdust, mygisrf, myisrf, itmask_metal,
-                trad, buf_len, kptot, idx_range, calculator);
+  calc_tdust_1d(tdust, tgas, rhoH, nHcgs_div_rhoH, gasgr_tdust, mygisrf, myisrf,
+                itmask_metal, trad, buf_len, kptot, idx_range, calculator);
 }
 
 int Solver::num_scratch_buf_elem_Tdust(
@@ -151,7 +154,7 @@ int Solver::num_scratch_buf_elem_Tdust(
 
 bool Solver::calc_target_Tdust(
     int Tdust_id, double* Tdust, const double* tgas, const double* metallicity,
-    const double* nH, const gr_mask_type* itmask,
+    const double* rhoH, const gr_mask_type* itmask,
     const InternalGrUnits& internalu, const chemistry_data& my_chemistry,
     const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
     SpeciesMultiView<const gr_float> sp_densities, const IndexRange& idx_range,
@@ -172,7 +175,7 @@ bool Solver::calc_target_Tdust(
   fill_dust2gas_passive(metallicity, itmask, my_chemistry, my_fields, idx_range,
                         dust2gas);
   fill_isrf_buf(my_chemistry, my_fields, idx_range, myisrf);
-  calc_tdust_gasgr(Tdust, tgas, metallicity, dust2gas, nH, itmask, buf_len,
+  calc_tdust_gasgr(Tdust, tgas, metallicity, dust2gas, rhoH, itmask, buf_len,
                    internalu, gasgr, myisrf, &my_chemistry, &my_rates,
                    idx_range, logTlininterp_buf, inner_scratch_buf);
   return true;
@@ -269,19 +272,6 @@ void Solver::calc_Tdust_and_chem_contrib(
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);
 
-  // 1d array of Hydrogen number densities
-  // TODO(gold-standard): get rid of this buffer
-  // -> accessing this buffer vs recomputing the value each time has a very
-  //    small impact on rruntime
-  // -> Getting rid of the buffer reduces cache complexity and simplifies logic
-  //    (in fact, its plausible that getting rid of this could speed things up)
-  std::vector<double> nH(my_fields->grid_dimension[0]);
-  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-    if (itmask[i] != MASK_FALSE) {
-      nH[i] = rhoH[i] * dom;
-    }
-  }
-
   // holds the gas/dust heat transfer rates
   std::vector<double> gasgr(my_fields->grid_dimension[0]);
 
@@ -294,8 +284,8 @@ void Solver::calc_Tdust_and_chem_contrib(
   int buf_len = tdust.extent(1);
   int scratch_size = n_tdust_gasgr_scratch_buf_elem(buf_len);
   std::vector<double> scratch_buf(scratch_size);
-  calc_tdust_gasgr(tdust.contig1d_ptr(0), tgas, metallicity, dust2gas,
-                   nH.data(), itmask_metal, buf_len, internalu, gasgr.data(),
+  calc_tdust_gasgr(tdust.contig1d_ptr(0), tgas, metallicity, dust2gas, rhoH,
+                   itmask_metal, buf_len, internalu, gasgr.data(),
                    myisrf.data(), my_chemistry, my_rates, idx_range,
                    logTlininterp_buf, scratch_buf.data());
 

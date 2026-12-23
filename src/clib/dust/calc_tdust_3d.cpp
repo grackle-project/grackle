@@ -21,6 +21,7 @@
 #include "field_adaptor.hpp"
 #include "gas_props.hpp"
 #include "grackle.h"
+#include "internal_units.hpp"
 #include "opaque_storage.hpp"
 #include "phys_constants.hpp"
 #include "support/index_helper.hpp"
@@ -125,7 +126,7 @@ void calc_tdust_3d(
     // buffers that store values computed within an index-range
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
     std::vector<double> tgas(my_fields->grid_dimension[0]);
-    std::vector<double> nh(my_fields->grid_dimension[0]);
+    std::vector<double> rhoH(my_fields->grid_dimension[0]);
     std::vector<double> dummy_mmw(my_fields->grid_dimension[0]);
     std::vector<double> dummy_rhoH(my_fields->grid_dimension[0]);
     std::vector<double> dummy_nelec_times_mH(my_fields->grid_dimension[0]);
@@ -188,23 +189,29 @@ void calc_tdust_3d(
                               metallicity.data(), idx_range,
                               my_chemistry);
 
+      double dom = internalu_calc_dom_(internalu);
+      double inv_dom = 1.0 / dom;
+
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
         if(itmask_metal[i] != MASK_FALSE)  {
           // Compute hydrogen number density
-          nh[i] = HI(i,j,k) + HII(i,j,k);
+          double nh = HI(i,j,k) + HII(i,j,k);
           if (my_chemistry->primordial_chemistry > 1)  {
-            nh[i] = nh[i] + H2I(i,j,k) + H2II(i,j,k);
+            nh += H2I(i,j,k) + H2II(i,j,k);
           }
 
           // We have not converted to proper, so use urho and not dom
-          nh[i] = nh[i] * internalu.urho / mh_local_var;
+          nh *= (internalu.urho / mh_local_var);
+
+          // calculate rhoH in (proper) density code units
+          rhoH[i] = nh * inv_dom;
         }
       }
 
       for (int tdust_id = 0; tdust_id < n_dust_temps; tdust_id++) {
         // compute dust temperatures in the index-range
         dust_solver.calc_target_Tdust(
-            tdust_id, tdust.data(), tgas.data(), metallicity.data(), nh.data(),
+            tdust_id, tdust.data(), tgas.data(), metallicity.data(), rhoH.data(),
             itmask_metal.data(), internalu, *my_chemistry, *my_rates,
             *my_fields, sp_densities, idx_range, logTlininterp_buf,
             scratch_buf.data());
