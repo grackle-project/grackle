@@ -1,0 +1,364 @@
+//===----------------------------------------------------------------------===//
+//
+// See the LICENSE file for license and copyright information
+// SPDX-License-Identifier: NCSA AND BSD-3-Clause
+//
+//===----------------------------------------------------------------------===//
+///
+/// @file
+/// Declares logic for computing grain species properrties derived from the
+/// species's grain size increment
+///
+//===----------------------------------------------------------------------===//
+
+#ifndef SIZE_INCREMENT_CALC_HPP
+#define SIZE_INCREMENT_CALC_HPP
+
+// This file was initially generated automatically during conversion of the
+// calc_grain_size_increment_1d function from FORTRAN to C++
+
+#include <cstdio>
+#include <span>
+
+#include "grackle.h"
+#include "fortran_func_decls.h"
+#include "support/View.hpp"
+#include "support/index_helper.hpp"
+#include "inject_model/grain_metal_inject_pathways.hpp"
+#include "inject_model/misc.hpp"
+#include "math/solve_eqn.hpp"
+#include "support/config.hpp"  // GRIMPL_NAMESPACE_DECL
+#include "utils-cpp.hpp"
+
+namespace GRIMPL_NAMESPACE_DECL {
+
+/// @brief calculates grain size increment & derived properties
+struct SizeIncrementCalc {
+  static constexpr int max_num_pathways = inj_model_input::N_Injection_Pathways;
+
+private:
+  /// Number of selected injection pathways
+  int n_selected_inj_paths_;
+
+  /// indices of the selected injection pathways (only the first
+  /// @ref n_selected_inj_paths_ values are meaningful)
+  int selected_inj_path_idx_l_[max_num_pathways];
+
+  /// Repacked selected injection pathway metal densities for the current
+  /// idx_range. This is a 2d array where the contiguous axis holds
+  /// ``grid_dimensions[0]`` elements and the other axis has space for
+  /// ``n_inj_pathways`` entries.
+  ///
+  /// @note
+  /// This wraps scratch space passed to the constructor
+  FortranView<const double**> inj_path_metal_dens_;
+
+public:
+  SizeIncrementCalc() = delete;
+
+  /// upper bound on the scratch space needed to be passed to constructor
+  /// to encode the state of an object
+  constexpr static int num_state_scratch_buf_entries(int nelem) {
+    return nelem * max_num_pathways;
+  }
+
+  /// upper bound on the scratch space needed to calculate properties
+  constexpr static int num_calc_scratch_buf_entries(int nelem) { return nelem; }
+
+  /// @brief Primary Constructor
+  ///
+  /// @warning
+  /// The @p state_scratch_buf argument should **NOT** be modified until the
+  /// constructed object has been destroyed
+  SizeIncrementCalc(IndexRange idx_range, const gr_mask_type* itmask,
+                    const chemistry_data* my_chemistry,
+                    const grackle_field_data* my_fields, int n_pathways,
+                    double* state_scratch_buf);
+
+  /// Calculates properties that are derived from the grain size increment
+  /// for a single grain species.
+  ///
+  /// @param[in] igrgr Flag to solve grain growth reactions
+  /// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
+  ///     for this calculation.
+  /// @param[in] grid_dimensions 3-element array containing the dimensions of
+  ///     the computational grid
+  /// @param[in] idx_range Specifies the current index-range
+  /// @param[in] density_data Pointer to the density field data
+  /// @param[in] grain_species_density Pointer to the density field data for the
+  ///     current grain species
+  /// @param[in] bulk_density The bulk density of the grain species (density of
+  /// a single grain in units of g/cm^3)
+  /// @param[in] grsp_i Id of the current grain species (used to access values
+  ///     from @ref inject_pathway_props).
+  /// @param[in] inject_pathway_props holds data about the modelled injection
+  ///     pathways for all of the grain species.
+  /// @param[out] sigma_per_gas_mass 1D buffer to hold the computed geometric
+  ///     cross-section of the current grain species per unit gas mass
+  /// @param[out] kappa_data Pointer to the table of values related to
+  ///     opacity for the current grain species
+  /// @param[in,out] scratch_buf Pointer to a scratch buffer (this should be
+  ///     distinct from the state scratch buffer)
+  ///
+  /// @par History
+  /// modified: February, 2026 by Christopher Bignamini & Matthew Abruzzo; port
+  /// to C++
+  template <bool CalcKappa = true>
+  void calc_props(int igrgr, const gr_mask_type* itmask, int n_inj_pathways,
+                  const int* grid_dimensions, IndexRange idx_range,
+                  const gr_float* density_data,
+                  const gr_float* grain_species_density, double bulk_density,
+                  int grsp_i,
+                  const GrainMetalInjectPathways& inject_pathway_props,
+                  double* sigma_per_gas_mass, double* kappa_data,
+                  double* scratch_buf) const {
+    // we use a std::span is so that we can make use of range-based for-loops
+    // -> in more detail, writing
+    //       `for (int iSN: selected_inj_path_idx_l) { /* ... */ }`
+    //    will set `iSN` equal to the first `n_selected_inj_paths_` entries of
+    //    `selected_inj_path_idx_l_`
+    std::span<const int> selected_inj_path_idx_l(selected_inj_path_idx_l_,
+                                                 n_selected_inj_paths_);
+
+    const int n_log10Tdust_vals = static_cast<int>(
+        inject_pathway_props.log10Tdust_interp_props.dimension[0]);
+    const int n_opac_poly_coef = inject_pathway_props.n_opac_poly_coef;
+    const int gr_Size = n_opac_poly_coef * n_log10Tdust_vals;
+
+    FortranView<const gr_float***> d(density_data, grid_dimensions[0],
+                                     grid_dimensions[1], grid_dimensions[2]);
+    FortranView<const gr_float***> dsp(grain_species_density,
+                                       grid_dimensions[0], grid_dimensions[1],
+                                       grid_dimensions[2]);
+
+    // initial fractions of the injected mass density contributed by the
+    // current grain species
+    const double* initial_species_yield =
+        inject_pathway_props.grain_yields.data[grsp_i];
+
+    // table of moments for the initial size distribution
+    FortranView<const double**> SN_r0sp(
+        inject_pathway_props.size_moments.data[grsp_i], 3, n_inj_pathways);
+
+    // opacity coefficient table
+    FortranView<const double**> opac_coef_table(
+        inject_pathway_props.opacity_coef_table.data[grsp_i], gr_Size,
+        n_inj_pathways);
+
+    // output
+    FortranView<double**> kappa(kappa_data, n_log10Tdust_vals,
+                                grid_dimensions[0]);
+
+    // local
+    int i;
+    double coef0, coef1, coef2, coef3;
+    double dsp_inject_sum;
+    double SN_sigma_per_gas_mass, SN_kpsp;
+    double SN_dsp0[max_num_pathways];
+    double SN_nsp0[max_num_pathways];
+    double* drsp = scratch_buf;
+    const double pi_local_var = constants::pi_fortran_val;
+    int iTd, iTd0;
+
+    for (i = idx_range.i_start; i <= idx_range.i_end; i++) {
+      if (itmask[i] != MASK_FALSE) {
+        // Step 1: compute the total mass density of the current grain species
+        //         that was injected (by summing the amounts injected by each
+        //         injection pathway)
+        for (int iSN : selected_inj_path_idx_l) {
+          if (initial_species_yield[iSN] > 0.e0) {
+            SN_dsp0[iSN] =
+                initial_species_yield[iSN] * inj_path_metal_dens_(i, iSN);
+          }
+        }
+
+        // Step 2: Compute the size increment for the grain species
+
+        // Let's go into detail:
+        // - todo: maybe we move most of this description into the docstring
+        //   and possibly move some of it into the narrative documentation
+        // - let's define some notation:
+        //    - for some time t, let φ(r,t) denote the grain species's
+        //      differential size distribution at time t, ρ(t) denote the grain
+        //      species's mass density, and n(t) denote it number density.
+        //    - we define <rᵖ>(t) as the `p`th order moment of `φ(r,t)`. In
+        //      other words, <rᵖ>ⱼ = ∫ rᵖ φⱼ dr, where the integral is taken
+        //      from 0 to infinity
+        //    - for additional context:
+        //      - φ(r,t) is normalized such that the p=0 moment is 1
+        //      - n(t)*φ(r,t) specifies the number density of the grain with
+        //        radii between r and r+dr
+        //      - given the mass density of a single grain, ζ, the variables
+        //        are related via ρ(t) = (4π/3) ζ n(t) <r³>(t).
+        //    - we define Φⱼ(r) as the grain species's initial differential
+        //      size distribution when distributed by injection pathway j.
+        //    - for notational convenience, we define <rᵖ>ⱼ as the `p`th order
+        //      moment of `Φⱼ(r)`
+        //    - NOTE: we don't explicitly track φ(r,t) or Φⱼ(r), instead we
+        //      track moments
+        // - The underlying model assumes that all injection pathways inject
+        //   the grain species at a single time t_inj.
+        //   - In other words:  φ(r,t_inj) = (∑ⱼ nⱼ Φⱼ(r)) / (∑ⱼ nⱼ)
+        //   - Consequently:
+        //         <rᵖ>(t_inj) = (∑ⱼ nⱼ <rᵖ>ⱼ) / (∑ⱼ nⱼ)
+        //         OR
+        //         <rᵖ>(t_inj) = (∑ⱼ <rᵖ>ⱼ ρⱼ/<r³>ⱼ) / (∑ⱼ ρⱼ/<r³>ⱼ)
+        // - Furthermore we assume that:
+        //   - grains can only be created via injection (i.e. the number
+        //     density of the grain species is frozen)
+        //   - φ(r,t) can't be deformed. However it can be translated (which
+        //     is exactly what happens when grains undergo growth).
+        // - Thus, when we model growth, φ(r,t) = φ(r - δr(t), t_inj) where
+        //   we call δr(t) the "size increment"
+
+        // Anybody reading this might notice that several limitations to this
+        // model. This is discussed in detail in GH Issue 444 (the description
+        // should be made part of the narrative docs
+
+        if (igrgr == 0) {
+          // the model is constructed such that δr(t) = 0 if we aren't
+          // modelling grain growth
+
+          drsp[i] = 0.e0;
+
+        } else {
+          // here we calculate the current grain size increment, δr(t), using
+          // conservation of grain number (i.e. grains are only created via
+          // injection pathways)
+          // - recall that to model growth we effectively assume that each
+          //   occurrence of a grain species was injected at a single time,
+          //   t_inj
+          // - conservation of grain number tells us that
+          //   <r³>(t) = <r³>(t_inj) * ρ(t) / ρ(t_inj),
+          //   where ρ(t_inj) = ∑ⱼ ρⱼ
+          // - Equation A3 of Chiaki & Wise 2019 indicates that the grain-size
+          //   increment is the root of the following cubic equation
+          //    [<r³>(t_inj) - <r³>(t)] + [3 * <r²>(t_inj)] * δr(t)
+          //       + [3 * <r¹>(t_inj)] * δr²(t) + δr³(t) = 0
+          // - Let's rewrite the expression (<r³>(t_inj) - <r³>(t)). First,
+          //   let's plug in the equation from conservation of grain number:
+          //     <r³>(t_inj) - <r³>(t) = <r³>(t_inj) * [ 1 - (ρ(t)/∑ⱼρⱼ)]
+          //   Now, let's plug in <r³>(t_inj) = (∑ⱼρⱼ) / (∑ⱼ ρⱼ/<r³>ⱼ), which
+          //   comes from the generic formula for <rᵖ>(t_inj) defined earlier:
+          //     <r³>(t_inj) - <r³>(t) = [(∑ⱼρⱼ) - ρ(t)] / (∑ⱼ ρⱼ/<r³>ⱼ)
+          // - If we plug this into the preceding cubic equation and multiply
+          // the
+          //   resulting equation by (∑ⱼ ρⱼ/<r³>ⱼ), we get:
+          //       coef0 + coef1 * δr(t) + coef2 * δr²(t) + coef3 * δr³(t) = 0
+          //   where:
+          //       - coef0 = (∑ⱼ ρⱼ) - ρ(t)
+          //       - coef1 = ∑ⱼ 3 <r²>ⱼ ρⱼ/<r³>ⱼ
+          //       - coef2 = ∑ⱼ 3 <r¹>ⱼ ρⱼ/<r³>ⱼ
+          //       - coef3 = ∑ⱼ ρⱼ/<r³>ⱼ
+
+          // Let's compute these coefficients
+          dsp_inject_sum = 0.e0;
+          // We'll use dsp_inject_sum to compute coef0
+          coef1 = 0.e0;
+          coef2 = 0.e0;
+          coef3 = 0.e0;
+
+          // Loop over each injection pathway
+          for (int iSN : selected_inj_path_idx_l) {
+            if (initial_species_yield[iSN] > 0.e0) {
+              // Calculate 4πζnⱼ/3 = ρⱼ/<r³>ⱼ
+              // -> recall: that ζ is the mass density of a single grain of the
+              //    current grain species (i.e. it's a constant)
+              // -> TODO: its very confusing that we store the result within
+              // SN_nsp0
+              //    since that variable is later reused to directly hold nⱼ
+              SN_nsp0[iSN] = SN_dsp0[iSN] / SN_r0sp(2, iSN);
+
+              dsp_inject_sum = dsp_inject_sum + SN_dsp0[iSN];
+              coef1 = coef1 + 3.e0 * SN_nsp0[iSN] * SN_r0sp(1, iSN);
+              coef2 = coef2 + 3.e0 * SN_nsp0[iSN] * SN_r0sp(0, iSN);
+              coef3 = coef3 + SN_nsp0[iSN];
+            }
+          }
+
+          coef0 = dsp_inject_sum - dsp(i, idx_range.j, idx_range.k);
+
+          // Let's actually solve for the δr(t), the root of the cubic equation
+          // - before we do that, we divide both sides of the equation by the
+          //   value of coef3. This ensures that the rescaled value of coef3 is
+          //   exactly 1 (a requirement of the solve_cubic_equation routine)
+          // - todo: consider not modifying the variables in-place or performing
+          //   this operation within the solve_cubic_equation
+          coef0 = coef0 / coef3;
+          coef1 = coef1 / coef3;
+          coef2 = coef2 / coef3;
+
+          if (solve_eqn::cubic_eqn_root(coef2, coef1, coef0, drsp[i])) {
+            GRIMPL_ERROR(
+                "Failed to solve cubic equation for grain size increment");
+          }
+
+          drsp[i] = std::fmax(drsp[i], 0.e0);
+        }
+
+        // Step 3: calculate number density (code_density / g)
+
+        for (int iSN : selected_inj_path_idx_l) {
+          if (initial_species_yield[iSN] > 0.e0) {
+            SN_nsp0[iSN] = SN_dsp0[iSN] / (4.e0 * pi_local_var / 3.e0 *
+                                           bulk_density * SN_r0sp(2, iSN));
+          } else {
+            SN_nsp0[iSN] = 0.e0;
+          }
+        }
+
+        // Step 4: calculate geometrical cross-section per unit gas mass
+        // -> units of cm^2/g
+        sigma_per_gas_mass[i] = 0.e0;
+        for (int iSN : selected_inj_path_idx_l) {
+          if (initial_species_yield[iSN] > 0.e0) {
+            SN_sigma_per_gas_mass =
+                pi_local_var *
+                (SN_r0sp(1, iSN) + 2.e0 * SN_r0sp(0, iSN) * drsp[i] +
+                 std::pow(drsp[i], 2));
+          } else {
+            SN_sigma_per_gas_mass = 0.e0;
+          }
+          sigma_per_gas_mass[i] =
+              sigma_per_gas_mass[i] + SN_nsp0[iSN] * SN_sigma_per_gas_mass;
+        }
+        sigma_per_gas_mass[i] =
+            sigma_per_gas_mass[i] / d(i, idx_range.j, idx_range.k);
+
+        // Step 5: calculate optical opacity related quantities
+        // -> we are effectively constructing a 1d table of values, at various
+        //    possible grain temperature for each injection pathway (in other
+        //    words, its a 2D table)
+        // -> I'm pretty sure that the values we are the opacity (per unit gas
+        //    mass)
+        // -> I'm pretty confident that the units are independent of code units
+        //    (I think the units are cm^2/g)
+        if constexpr (CalcKappa) {
+          for (iTd = 0; iTd < n_log10Tdust_vals; iTd++) {
+            iTd0 = iTd * n_opac_poly_coef;
+            kappa(iTd, i) = 0.e0;
+            for (int iSN : selected_inj_path_idx_l) {
+              if (initial_species_yield[iSN] > 0.e0) {
+                SN_kpsp =
+                    4.e0 * pi_local_var / 3.e0 * bulk_density *
+                    (opac_coef_table(iTd0 + 3, iSN) +
+                     3.e0 * opac_coef_table(iTd0 + 2, iSN) * drsp[i] +
+                     3.e0 * opac_coef_table(iTd0 + 1, iSN) *
+                         std::pow(drsp[i], 2) +
+                     opac_coef_table(iTd0 + 0, iSN) * std::pow(drsp[i], 3));
+              } else {
+                SN_kpsp = 0.e0;
+              }
+              kappa(iTd, i) = kappa(iTd, i) + SN_nsp0[iSN] * SN_kpsp;
+            }
+            kappa(iTd, i) = kappa(iTd, i) / d(i, idx_range.j, idx_range.k);
+          }
+        }
+      }
+    }
+  }
+};
+
+}  // namespace GRIMPL_NAMESPACE_DECL
+
+#endif  // SIZE_INCREMENT_CALC_HPP
