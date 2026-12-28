@@ -27,7 +27,7 @@
       {
           "name": "ci-omp-config",
           "description": "Standard configuration of Grackle with OpenMP. To a weird \"cross-reaction\" between gfortran, OpenMP, & the Ninja generator, we override the generator.",
-          "generator": "Unix Makefiles",
+          "generator": "Ninja",
           "hidden": true,
           "inherits": "ci-common-config",
           "cacheVariables": {
