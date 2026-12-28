@@ -22,10 +22,10 @@
 #include "grackle.h"
 #include "internal_types.hpp"
 #include "lnT_prep.hpp"
-#include "mask.hpp"
-#include "rate_timestep_g.hpp"
-#include "radiative/photo_rate_storage.hpp"
 #include "lookup_cool_rates1d.hpp"
+#include "mask.hpp"
+#include "misc_rhospdot_props.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
 
@@ -62,7 +62,6 @@ struct FrozenSimpleArgs {
 struct MainScratchBuf {
   LnTLinInterpBuf logTlininterp_buf;
   CoolHeatScratchBuf coolingheating_buf;
-  ChemHeatingRates chemheatrates_buf;
   GrainSpeciesCollection grain_sigma_per_gas_mass;
 
   // if tdust_data isn't a nullptr, then it will be wrapped by tdust (otherwise
@@ -85,7 +84,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
   MainScratchBuf out;
   out.logTlininterp_buf = new_LnTLinInterpBuf(nelem);
   out.coolingheating_buf = new_CoolHeatScratchBuf(nelem);
-  out.chemheatrates_buf = new_ChemHeatingRates(nelem);
   out.grain_sigma_per_gas_mass = new_GrainSpeciesCollection(nelem);
 
   if (n_dust_temp > 0) {
@@ -102,7 +100,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
 inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
   drop_LnTLinInterpBuf(&ptr->logTlininterp_buf);
   drop_CoolHeatScratchBuf(&ptr->coolingheating_buf);
-  drop_ChemHeatingRates(&ptr->chemheatrates_buf);
   drop_GrainSpeciesCollection(&ptr->grain_sigma_per_gas_mass);
 
   if (ptr->tdust_data != nullptr) {
@@ -133,9 +130,6 @@ struct Assorted1ElemBuf {
   // the remaining buffers were originally reallocated (on the stack)
   // every time calculated the time derivatives were computed.
   gr_mask_type itmask[1];
-  // These are used to compute values that we totally ignore in this context
-  double dedot[1];
-  double HIdot[1];
 };
 
 /// this struct is used to organize some temporary data that is used for
@@ -512,28 +506,19 @@ inline void derivatives(
     pack.other_scratch_buf.itmask, &pack.local_itmask_metal,
     my_chemistry, my_rates, &pack.fields, sp_densities, my_uvb_rates, internalu,
     pack.main_scratch_buf.logTlininterp_buf,
-    pack.main_scratch_buf.rxn_rate_buf,
-    pack.main_scratch_buf.chemheatrates_buf
+    pack.main_scratch_buf.rxn_rate_buf
   );
 
 
-  // The following function nominally computes dedot and HIdot (the time
-  // derivatives in the mass densities of electrons and HI)
-  // -> we don't care about these quantities (we recompute them later)
-  // -> I'm pretty sure we care about how the following function also modifies
-  //    edot
+  // update edot with chemical reaction contributions
   if (pack.calculate_edot)  {
-
-    grackle::impl::rate_timestep_g(
-      pack.other_scratch_buf.dedot, pack.other_scratch_buf.HIdot,
-      pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
-      pack.other_scratch_buf.itmask, pack.other_scratch_buf.edot,
-      pack.fwd_args.chunit, pack.fwd_args.dom, my_chemistry, &pack.fields,
-      pack.idx_range_1_element,
-      pack.main_scratch_buf.chemheatrates_buf,
-      pack.main_scratch_buf.rxn_rate_buf
-    );
-
+    add_chem_rxn_edot_contrib(
+        pack.other_scratch_buf.edot, pack.fwd_args.anydust,
+        pack.other_scratch_buf.rhoH, pack.other_scratch_buf.itmask,
+        &pack.local_itmask_metal, internalu, my_chemistry, my_rates,
+        sp_densities, pack.idx_range_1_element,
+        pack.main_scratch_buf.logTlininterp_buf,
+        pack.main_scratch_buf.rxn_rate_buf);
   }
 
   // Heating/cooling rate (per unit volume -> gas mass)

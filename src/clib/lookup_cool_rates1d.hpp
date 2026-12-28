@@ -28,35 +28,6 @@
 
 namespace grackle::impl {
 
-/// interpolate terms used to compute heating due to H2 formation for each each
-/// index in the index-range that is also selected by the given itmask
-///
-/// @param[out] chemheatrates_buf A struct containing the buffers that are
-///     filled by this call
-/// @param[in]  idx_range Specifies the current index-range
-/// @param[in]  my_rates Contains the input interpolation tables
-/// @param[in]  itmask Specifies the `idx_range`'s iteration-mask for this
-///    calculation
-/// @param[in]  logTlininterp_buf Specifies the information related to the
-///    position in the logT interpolations (for a number of chemistry zones)
-///
-/// @todo
-/// Ideally, we wouldn't need to pass in the full
-/// grackle::impl::ChemHeatingRates and chemistry_data_storage structs, and
-/// we could pass in just what we need
-inline void interpolate_h2_heating_terms_(
-    ChemHeatingRates& chemheatrates_buf, IndexRange idx_range,
-    const chemistry_data_storage* my_rates, const gr_mask_type* itmask,
-    const LnTLinInterpBuf& lnTinterp) {
-  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-    if (itmask[i] != MASK_FALSE) {
-      chemheatrates_buf.n_cr_n[i] = lnTinterp.interp(my_rates->n_cr_n, i);
-      chemheatrates_buf.n_cr_d1[i] = lnTinterp.interp(my_rates->n_cr_d1, i);
-      chemheatrates_buf.n_cr_d2[i] = lnTinterp.interp(my_rates->n_cr_d2, i);
-    }
-  }
-}
-
 /// interpolate the "standard" collisional reaction rates for each each index
 /// in the index-range that is also selected by the given itmask
 ///
@@ -241,8 +212,6 @@ inline void interpolate_collisional_rxn_rates_(
 ///     log of @p tgas1d.
 /// @param[out] rxn_rate_buf output buffers to be filled with computed reaction
 ///    rates for @p idx_range
-/// @param[out] chemheatrates_buf Buffers that are filled with interpolated
-///     values that are used to compute heating from certain chemical reactions.
 inline void lookup_cool_rates1d(
     IndexRange idx_range, const double* tgas1d, const double* mmw, double dom,
     double dx_cgs, double c_ljeans, const gr_mask_type* itmask,
@@ -251,31 +220,15 @@ inline void lookup_cool_rates1d(
     SpeciesMultiView<const gr_float> species_densities,
     const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu,
     grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-    FullRxnRateBuf rxn_rate_buf,
-    grackle::impl::ChemHeatingRates chemheatrates_buf) {
-  // Construct views of fields referenced in several parts of this function.
-
-  // Linearly Interpolate the Collisional Rxn Rates
-  // ----------------------------------------------
-
-  // interpolate all collisional reaction rates
+    FullRxnRateBuf rxn_rate_buf) {
   interpolate_collisional_rxn_rates_(rxn_rate_buf, idx_range, tgas1d, itmask,
                                      dom, my_chemistry, my_fields, my_rates,
                                      logTlininterp_buf);
 
-  // Deal with the photo reaction rates
-  // ----------------------------------
   radiative::lookup_rxn_rates(
       idx_range, tgas1d, mmw, dom, dx_cgs, c_ljeans, itmask, itmask_metal,
       *my_chemistry, my_fields, my_uvb_rates,
       my_rates->opaque_storage->kph_recipes, internalu, rxn_rate_buf);
-
-  // interpolate terms used to compute H2 formation heating terms.
-  // (this is honestly a little out of place in this function)
-  if (my_chemistry->primordial_chemistry > 1) {
-    interpolate_h2_heating_terms_(chemheatrates_buf, idx_range, my_rates,
-                                  itmask, logTlininterp_buf);
-  }
 }
 
 }  // namespace grackle::impl
