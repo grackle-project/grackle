@@ -25,6 +25,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "sys/time.h"
+#include <cstdio>
 #include <cstdlib>
 #include <utility>
 #ifdef _OPENMP
@@ -36,19 +37,23 @@
 #define mh     1.67262171e-24
 #define kboltz 1.3806504e-16
 
-// random fluctuation
-#define FLUC( Amp )   ( ( (gr_float)rand()/RAND_MAX )*2.0*Amp - Amp + 1.0 )
+/// @brief this used to be a macro
+[[gnu::always_inline]] inline double FLUC(gr_float Amp) {
+  // todo: stop using rand
+  // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.rand)
+  return ( ( (gr_float)rand()/RAND_MAX )*2.0*Amp - Amp + 1.0 );
+}
 
 // Grackle routines (TAB for tabulated cooling; CHE for non-equilibrium chemistry)
 enum Routine_t { TAB_COOL=1, TAB_TIME=2, TAB_TEMP=3, TAB_PRES=4,
                  CHE_COOL=5, CHE_TIME=6, CHE_TEMP=7, CHE_PRES=8, CHE_GAMA=9, CHE_DUST=10 };
 
 // function prototypes
-float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter, const int NCell,
-                     const int RSeed, const gr_float D0, const gr_float T0, const gr_float FAmp,
-                     code_units *my_units, grackle_field_data *my_fields, double dt_value,
-                     gr_float *output );
-void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const int NCell, const int NField );
+float InvokeGrackle(Routine_t Routine, int NThread, int NIter, int NCell,
+                    int RSeed, gr_float D0, gr_float T0, gr_float FAmp,
+                    code_units *my_units, grackle_field_data *my_fields, double dt_value,
+                    gr_float *output );
+void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, int NCell, int NField );
 
 enum class RunMode {
   SingleThread, MultiThread, Both
@@ -607,7 +612,9 @@ int main(int argc, char *argv[])
       case 'm': run_mode = parse_run_mode_(optarg); break;
       case 'h': 
         [[fallthrough]];
-      case '?': fprintf( stderr, "usage: %s\n", argv[0] );
+      case '?': 
+        [[fallthrough]];
+      default:  fprintf( stderr, "usage: %s\n", argv[0] );
                 fprintf( stderr, "       %s\n", "[-h (for help)]" );
                 fprintf( stderr, "       %s\n", "[-t number of OpenMP threads [max]]" );
                 fprintf( stderr, "       %s\n", "[-a number of iterations [10]]" );
@@ -635,6 +642,15 @@ int main(int argc, char *argv[])
     exit( EXIT_FAILURE );
   }
 
+#ifndef _OPENMP
+  if (run_mode != RunMode::SingleThread) {
+    fprintf(stderr,
+            "ERROR: must be run in single-threaded mode when compiled without "
+            "OpenMP\n");
+    exit(EXIT_FAILURE);
+  }
+#endif
+
   // get the object tracking initial-condition properties
   // -> right now, the default constructor sets sensible defaults
   // -> we could make this configurable in the future
@@ -657,10 +673,33 @@ int main(int argc, char *argv[])
 
   int N3 = conf.get_N3();
 
-  // record header
-  if ( fopen(FileName,"r") == NULL )
+  bool file_already_exists = false;
   {
-    FILE *File = fopen( FileName, "w" );
+    FILE* fp = fopen(FileName, "r");
+    if (fp != nullptr) {
+      fclose(fp);
+      file_already_exists = true;
+    }
+  }
+
+  FILE *File = nullptr;
+  if (file_already_exists) {
+    File = fopen( FileName, "a" );
+    if (File == nullptr) {
+      fprintf(stderr, "ERROR: can't open %s in append-mode\n",
+              FileName);
+      exit(EXIT_FAILURE);
+    }
+
+  } else {
+    // record header (since it doesn't already exist)
+    File = fopen( FileName, "w" );
+    if (File == nullptr) {
+      fprintf(stderr, "ERROR: can't open/create %s in write-mode\n",
+              FileName);
+      exit(EXIT_FAILURE);
+    }
+
 
     fprintf( File, "#NC          = # of cells in each grid\n" );
     fprintf( File, "#NI          = # of iterations for estimating the average performance\n" );
@@ -694,12 +733,9 @@ int main(int argc, char *argv[])
     fprintf( File, "  %8s  %8s  %8s",
              "DustC_t1", "DustC_tN", "Ratio" );
     fprintf( File, "\n" );
-
-    fclose( File );
   }
 
   // record performance
-  FILE *File = fopen( FileName, "a" );
   fprintf( File, "%7d  %3d  %3d", N3, conf.n_iter, conf.n_thread );
   fprintf( File, "  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e",
            N3/time_tab_1.Cool, N3/time_tab_N.Cool, time_tab_1.Cool/time_tab_N.Cool,
@@ -742,10 +778,10 @@ int main(int argc, char *argv[])
 ///   chemistry mode. If we want to continue differentiating between these
 ///   modes in this function, that difference should be specified by a separate
 ///   argument (this will simplify a lot of other logic)
-float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter, const int NCell,
-                     const int RSeed, const gr_float D0, const gr_float T0, const gr_float FAmp,
-                     code_units *my_units, grackle_field_data *my_fields, double dt,
-                     gr_float *output )
+float InvokeGrackle(Routine_t Routine, int NThread, int NIter, int NCell,
+                    int RSeed, gr_float D0, gr_float T0, gr_float FAmp,
+                    code_units *my_units, grackle_field_data *my_fields, double dt,
+                    gr_float *output )
 {
 
   fprintf( stdout, "   Number of threads = %2d ... ", NThread ); fflush( stdout );
@@ -904,7 +940,7 @@ float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter
 ///
 /// We expect even the round-off errors are the same
 /// The program will be terminated if any inconsistency is found
-void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const int NCell, const int NField )
+void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, int NCell, int NField )
 {
 
   fprintf( stdout, "   Checking results ... " ); fflush( stdout );

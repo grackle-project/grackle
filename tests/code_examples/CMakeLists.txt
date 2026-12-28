@@ -53,15 +53,15 @@ set_tests_properties(GrExample.SatisfyPrereqs PROPERTIES
 
 # this case simply runs the example with 4 openmp threads
 if (GRACKLE_USE_OPENMP)
-add_test(NAME GrExample.cmp_omp
-  COMMAND cxx_omp_example
-  WORKING_DIRECTORY ${example_exec_dir}
-)
-set_tests_properties(GrExample.cmp_omp PROPERTIES
-  ENVIRONMENT "OMP_NUM_THREADS=4"
-  FIXTURES_REQUIRED GREXAMPLE_PREREQS
-  DISABLED ${GRACKLE_USE_OPENMP}
-)
+  add_test(NAME GrExample.cmp_omp
+    COMMAND cxx_omp_example
+    WORKING_DIRECTORY ${example_exec_dir}
+  )
+  set_tests_properties(GrExample.cmp_omp PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=4"
+    FIXTURES_REQUIRED GREXAMPLE_PREREQS
+    DISABLED ${GRACKLE_USE_OPENMP}
+  )
 endif()
 
 # the remaining tests are more rigorous:
