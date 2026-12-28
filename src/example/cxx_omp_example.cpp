@@ -57,6 +57,18 @@ static RunMode parse_run_mode_(const char* arg) {
   }
 }
 
+/// @brief tracks a set of timings
+///
+/// @note it might be better to replace this with std::map<Routine_t, float>
+struct Timings {
+  float Cool = 0.0f;
+  float Time = 0.0f;
+  float Temp = 0.0f;
+  float Pres = 0.0f;
+  float Gama = 0.0f;
+  float Dust = 0.0f;
+};
+
 
 //-------------------------------------------------------------------------------------------------------
 // Function    :  main
@@ -121,18 +133,7 @@ int main(int argc, char *argv[])
   const gr_float FAmp  = 0.1;     // perturbation amplitude
   const int      RSeed = 123;     // random seed
 
-  float T_CoolT_t1=0.0, T_CoolT_tN=0.0; // computation time for different routines
-  float T_TimeT_t1=0.0, T_TimeT_tN=0.0;
-  float T_TempT_t1=0.0, T_TempT_tN=0.0;
-  float T_PresT_t1=0.0, T_PresT_tN=0.0;
-
-  float T_CoolC_t1=0.0, T_CoolC_tN=0.0;
-  float T_TimeC_t1=0.0, T_TimeC_tN=0.0;
-  float T_TempC_t1=0.0, T_TempC_tN=0.0;
-  float T_PresC_t1=0.0, T_PresC_tN=0.0;
-  float T_GamaC_t1=0.0, T_GamaC_tN=0.0;
-  float T_DustC_t1=0.0, T_DustC_tN=0.0;
-
+  Timings time_tab_1, time_tab_N, time_chem_1, time_chem_N;
 
   // Check the consistency
   if (gr_check_consistency() != GR_SUCCESS) {
@@ -319,7 +320,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_CoolT_t1
+    time_tab_1.Cool
       = InvokeGrackle( TAB_COOL, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, NULL );
   }
@@ -327,7 +328,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_CoolT_tN
+    time_tab_N.Cool
       = InvokeGrackle( TAB_COOL, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, NULL );
   }
@@ -349,7 +350,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_TimeT_t1
+    time_tab_1.Time
       = InvokeGrackle( TAB_TIME, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, cooling_time_t1 );
   }
@@ -357,7 +358,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_TimeT_tN
+    time_tab_N.Time
       = InvokeGrackle( TAB_TIME, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, cooling_time_tN );
   }
@@ -379,7 +380,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_TempT_t1
+    time_tab_1.Temp
       = InvokeGrackle( TAB_TEMP, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, temperature_t1 );
   }
@@ -387,7 +388,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_TempT_tN
+    time_tab_N.Temp
       = InvokeGrackle( TAB_TEMP, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, temperature_tN );
   }
@@ -409,7 +410,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_PresT_t1
+    time_tab_1.Pres
       = InvokeGrackle( TAB_PRES, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, pressure_t1 );
   }
@@ -417,7 +418,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_PresT_tN
+    time_tab_N.Pres
       = InvokeGrackle( TAB_PRES, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, pressure_tN );
   }
@@ -452,7 +453,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_CoolC_t1
+    time_chem_1.Cool
       = InvokeGrackle( CHE_COOL, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, NULL );
   }
@@ -460,7 +461,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_CoolC_tN
+    time_chem_N.Cool
       = InvokeGrackle( CHE_COOL, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, NULL );
   }
@@ -492,7 +493,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_TimeC_t1
+    time_chem_1.Time
       = InvokeGrackle( CHE_TIME, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, cooling_time_t1 );
   }
@@ -500,7 +501,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_TimeC_tN
+    time_chem_N.Time
       = InvokeGrackle( CHE_TIME, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, cooling_time_tN );
   }
@@ -522,7 +523,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_TempC_t1
+    time_chem_1.Temp
       = InvokeGrackle( CHE_TEMP, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, temperature_t1 );
   }
@@ -530,7 +531,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_TempC_tN
+    time_chem_N.Temp
       = InvokeGrackle( CHE_TEMP, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, temperature_tN );
   }
@@ -552,7 +553,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_PresC_t1
+    time_chem_1.Pres
       = InvokeGrackle( CHE_PRES, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, pressure_t1 );
   }
@@ -560,7 +561,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_PresC_tN
+    time_chem_N.Pres
       = InvokeGrackle( CHE_PRES, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, pressure_tN );
   }
@@ -582,7 +583,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_GamaC_t1
+    time_chem_1.Gama
       = InvokeGrackle( CHE_GAMA, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, gamma_t1 );
   }
@@ -590,7 +591,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_GamaC_tN
+    time_chem_N.Gama
       = InvokeGrackle( CHE_GAMA, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, gamma_tN );
   }
@@ -611,7 +612,7 @@ int main(int argc, char *argv[])
   // single-thread
   if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
-    T_DustC_t1
+    time_chem_1.Dust
       = InvokeGrackle( CHE_DUST, 1, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_t1, dt, dust_temperature_t1 );
   }
@@ -619,7 +620,7 @@ int main(int argc, char *argv[])
   // multi-thread
   if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
-    T_DustC_tN
+    time_chem_N.Dust
       = InvokeGrackle( CHE_DUST, NThread, NIter, N3, RSeed, D0, T0, FAmp,
                        &my_units, &my_fields_tN, dt, dust_temperature_tN );
   }
@@ -679,19 +680,19 @@ int main(int argc, char *argv[])
   FILE *File = fopen( FileName, "a" );
   fprintf( File, "%7d  %3d  %3d", N3, NIter, NThread );
   fprintf( File, "  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e",
-           N3/T_CoolT_t1, N3/T_CoolT_tN, T_CoolT_t1/T_CoolT_tN,
-           N3/T_TimeT_t1, N3/T_TimeT_tN, T_TimeT_t1/T_TimeT_tN,
-           N3/T_TempT_t1, N3/T_TempT_tN, T_TempT_t1/T_TempT_tN,
-           N3/T_PresT_t1, N3/T_PresT_tN, T_PresT_t1/T_PresT_tN );
+           N3/time_tab_1.Cool, N3/time_tab_N.Cool, time_tab_1.Cool/time_tab_N.Cool,
+           N3/time_tab_1.Time, N3/time_tab_N.Time, time_tab_1.Time/time_tab_N.Time,
+           N3/time_tab_1.Temp, N3/time_tab_N.Temp, time_tab_1.Temp/time_tab_N.Temp,
+           N3/time_tab_1.Pres, N3/time_tab_N.Pres, time_tab_1.Pres/time_tab_N.Pres );
   fprintf( File, "  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e",
-           N3/T_CoolC_t1, N3/T_CoolC_tN, T_CoolC_t1/T_CoolC_tN,
-           N3/T_TimeC_t1, N3/T_TimeC_tN, T_TimeC_t1/T_TimeC_tN,
-           N3/T_TempC_t1, N3/T_TempC_tN, T_TempC_t1/T_TempC_tN,
-           N3/T_PresC_t1, N3/T_PresC_tN, T_PresC_t1/T_PresC_tN );
+           N3/time_chem_1.Cool, N3/time_chem_N.Cool, time_chem_1.Cool/time_chem_N.Cool,
+           N3/time_chem_1.Time, N3/time_chem_N.Time, time_chem_1.Time/time_chem_N.Time,
+           N3/time_chem_1.Temp, N3/time_chem_N.Temp, time_chem_1.Temp/time_chem_N.Temp,
+           N3/time_chem_1.Pres, N3/time_chem_N.Pres, time_chem_1.Pres/time_chem_N.Pres );
   fprintf( File, "  %8.2e  %8.2e  %8.2e",
-           N3/T_GamaC_t1, N3/T_GamaC_tN, T_GamaC_t1/T_GamaC_tN );
+           N3/time_chem_1.Gama, N3/time_chem_N.Gama, time_chem_1.Gama/time_chem_N.Gama );
   fprintf( File, "  %8.2e  %8.2e  %8.2e",
-           N3/T_DustC_t1, N3/T_DustC_tN, T_DustC_t1/T_DustC_tN );
+           N3/time_chem_1.Dust, N3/time_chem_N.Dust, time_chem_1.Dust/time_chem_N.Dust );
   fprintf( File, "\n" );
   fclose( File );
 
