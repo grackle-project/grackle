@@ -575,47 +575,6 @@ typedef struct
   struct gr_opaque_storage* opaque_storage;
 } chemistry_data_storage;
 
-/**************************
- *** photo-rate storage ***
- **************************/
-
-typedef struct
-{
-
-    /* Radiative rates for 6-species. */
-    double k24;
-    double k25;
-    double k26;
-    /* Radiative rates for 9-species. */
-    double k27;
-    double k28;
-    double k29;
-    double k30;
-    double k31;
-
-    /* Radiative rates for metal species. */
-    double kphCI_bg;
-    double kphOI_bg;
-    double kdissCO_bg;
-    double kdissOH_bg;
-    double kdissH2O_bg;
-
-    double piHI;
-    double piHeI;
-    double piHeII;
-
-    // spectrum averaged absorption cross sections
-    double crsHI;
-    double crsHeI;
-    double crsHeII;
-
-    // X-ray compton heating coefficient
-    double comp_xray;
-    // X-ray compton heating temperature (K)
-    double temp_xray;
-
-} photo_rate_storage;
-
 #ifdef __cplusplus
 } /* extern "C" */
 #endif /* __cplusplus */
