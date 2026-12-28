@@ -580,6 +580,7 @@ std::pair<Timings, Timings> do_work(bool tabulated_mode, const Config& conf,
   delete [] gamma_tN;
   delete [] dust_temperature_tN;
   free_chemistry_data();
+  delete my_grackle_data;
 
   return {time_1, time_N};
 }
