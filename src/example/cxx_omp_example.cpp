@@ -40,7 +40,22 @@ float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter
                      gr_float *output );
 void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const int NCell, const int NField );
 
+enum class RunMode {
+  SingleThread, MultiThread, Both
+};
 
+static RunMode parse_run_mode_(const char* arg) {
+  int mode_arg = atoi(arg);
+  switch (mode_arg) {
+    case 1: return RunMode::SingleThread;
+    case 2: return RunMode::MultiThread;
+    case 3: return RunMode::Both;
+    default:
+      fprintf(stderr,
+              "ERROR: -m flag must be 1, 2, or 3 (not: \"%s\")\n;", arg);
+      exit( EXIT_FAILURE );
+  }
+}
 
 
 //-------------------------------------------------------------------------------------------------------
@@ -59,17 +74,18 @@ int main(int argc, char *argv[])
   int NThread=1;
 # endif
   int NIter=10, NCell1D=16, c;
-  int Mode=3; // (1/2/3) => (single-thread/multi-thread/both)
+  RunMode run_mode = RunMode::Both;
 
   while ( (c = getopt(argc, argv, "ht:a:n:m:")) != -1 )
   {
     switch ( c )
     {
-      case 't': NThread = atoi(optarg);   break;
-      case 'a': NIter   = atoi(optarg);   break;
-      case 'n': NCell1D = atoi(optarg);   break;
-      case 'm': Mode    = atoi(optarg);   break;
+      case 't': NThread  = atoi(optarg);   break;
+      case 'a': NIter    = atoi(optarg);   break;
+      case 'n': NCell1D  = atoi(optarg);   break;
+      case 'm': run_mode = parse_run_mode_(optarg); break;
       case 'h': 
+        [[fallthrough]];
       case '?': fprintf( stderr, "usage: %s\n", argv[0] );
                 fprintf( stderr, "       %s\n", "[-h (for help)]" );
                 fprintf( stderr, "       %s\n", "[-t number of OpenMP threads [max]]" );
@@ -95,12 +111,6 @@ int main(int argc, char *argv[])
   if ( NCell1D < 1 )
   {
     fprintf( stderr, "ERROR: incorrect input parameter [-n > 1]\n" );
-    exit( EXIT_FAILURE );
-  }
-
-  if ( Mode < 1  ||  Mode > 3 )
-  {
-    fprintf( stderr, "ERROR: incorrect input parameter [-m 1/2/3]\n" );
     exit( EXIT_FAILURE );
   }
 
@@ -307,7 +317,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating cooling (tabulated) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_CoolT_t1
       = InvokeGrackle( TAB_COOL, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -315,7 +325,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_CoolT_tN
       = InvokeGrackle( TAB_COOL, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -323,7 +333,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { my_fields_t1.internal_energy };
@@ -337,7 +347,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating cooling time (tabulated) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_TimeT_t1
       = InvokeGrackle( TAB_TIME, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -345,7 +355,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_TimeT_tN
       = InvokeGrackle( TAB_TIME, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -353,7 +363,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { cooling_time_t1 };
@@ -367,7 +377,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating temperature (tabulated) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_TempT_t1
       = InvokeGrackle( TAB_TEMP, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -375,7 +385,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_TempT_tN
       = InvokeGrackle( TAB_TEMP, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -383,7 +393,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { temperature_t1 };
@@ -397,7 +407,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating pressure (tabulated) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_PresT_t1
       = InvokeGrackle( TAB_PRES, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -405,7 +415,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_PresT_tN
       = InvokeGrackle( TAB_PRES, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -413,7 +423,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { pressure_t1 };
@@ -440,7 +450,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating cooling (non-equilibrium chemistry) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_CoolC_t1
       = InvokeGrackle( CHE_COOL, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -448,7 +458,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_CoolC_tN
       = InvokeGrackle( CHE_COOL, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -456,7 +466,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 13;
     const gr_float *Field_t1[NField] =
@@ -480,7 +490,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating cooling time (non-equilibrium chemistry) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_TimeC_t1
       = InvokeGrackle( CHE_TIME, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -488,7 +498,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_TimeC_tN
       = InvokeGrackle( CHE_TIME, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -496,7 +506,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { cooling_time_t1 };
@@ -510,7 +520,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating temperature (non-equilibrium chemistry) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_TempC_t1
       = InvokeGrackle( CHE_TEMP, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -518,7 +528,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_TempC_tN
       = InvokeGrackle( CHE_TEMP, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -526,7 +536,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { temperature_t1 };
@@ -540,7 +550,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating pressure (non-equilibrium chemistry) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_PresC_t1
       = InvokeGrackle( CHE_PRES, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -548,7 +558,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_PresC_tN
       = InvokeGrackle( CHE_PRES, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -556,7 +566,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { pressure_t1 };
@@ -570,7 +580,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating gamma (non-equilibrium chemistry) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_GamaC_t1
       = InvokeGrackle( CHE_GAMA, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -578,7 +588,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_GamaC_tN
       = InvokeGrackle( CHE_GAMA, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -586,7 +596,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { gamma_t1 };
@@ -599,7 +609,7 @@ int main(int argc, char *argv[])
   fprintf( stdout, "Calculating dust temperature (non-equilibrium chemistry) ...\n" ); fflush( stdout );
 
   // single-thread
-  if ( Mode != 2 )
+  if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
   {
     T_DustC_t1
       = InvokeGrackle( CHE_DUST, 1, NIter, N3, RSeed, D0, T0, FAmp,
@@ -607,7 +617,7 @@ int main(int argc, char *argv[])
   }
 
   // multi-thread
-  if ( Mode != 1 )
+  if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
   {
     T_DustC_tN
       = InvokeGrackle( CHE_DUST, NThread, NIter, N3, RSeed, D0, T0, FAmp,
@@ -615,7 +625,7 @@ int main(int argc, char *argv[])
   }
 
   // check results
-  if ( Mode == 3 )
+  if ( run_mode == RunMode::Both )
   {
     const int NField = 1;
     const gr_float *Field_t1[NField] = { dust_temperature_t1 };
