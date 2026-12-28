@@ -234,7 +234,8 @@ public:
   /// @param[out] Tdust 1D array hold the computed dust temperatures.
   /// @param[in]  tgas 1D array to holding the gas temperatures
   /// @param[in]  metallicity 1D array holding the metallicity
-  /// @param[in]  nH 1D array of hydrogen number densities
+  /// @param[in]  rhoH 1D array of hydrogen mass densities in standard units:
+  ///     (proper) density code units
   /// @param[in]  itmask_metal Mask array indicating where to compute the
   ///     dust temperature
   /// @param[in]  internalu Specifies Grackle's internal unit-system
@@ -253,7 +254,7 @@ public:
   ///     calculation. The number of elements expected in this pointer is given
   ///     by a call to @ref num_scratch_buf_elem_Tdust
   bool calc_target_Tdust(int Tdust_id, double* Tdust, const double* tgas,
-                         const double* metallicity, const double* nH,
+                         const double* metallicity, const double* rhoH,
                          const gr_mask_type* itmask,
                          const InternalGrUnits& internalu,
                          const chemistry_data& my_chemistry,
@@ -264,10 +265,10 @@ public:
                          const LnTLinInterpBuf& logTlininterp_buf,
                          double* scratch_ptr) const {
     return visit_([&](const auto& s) -> bool {
-      return s.calc_target_Tdust(Tdust_id, Tdust, tgas, metallicity, nH, itmask,
-                                 internalu, my_chemistry, my_rates, my_fields,
-                                 sp_densities, idx_range, logTlininterp_buf,
-                                 scratch_ptr);
+      return s.calc_target_Tdust(Tdust_id, Tdust, tgas, metallicity, rhoH,
+                                 itmask, internalu, my_chemistry, my_rates,
+                                 my_fields, sp_densities, idx_range,
+                                 logTlininterp_buf, scratch_ptr);
     });
   }
 

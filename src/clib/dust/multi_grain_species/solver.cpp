@@ -12,14 +12,15 @@
 
 #include <cfloat>  // DBL_MAX
 
-#include "dust/calc_tdust_1d.hpp"
+#include "dust/common/calc_tdust_1d.hpp"
+#include "dust/common/gas_heat_cool.hpp"
 #include "dust/common/misc.hpp"
-#include "dust/gas_heat_cool.hpp"
 #include "dust/multi_grain_species/opac_calculator.hpp"
 #include "dust/multi_grain_species/solver.hpp"
 #include "dust/multi_grain_species/SizeIncrementCalc.hpp"
 #include "grackle.h"
 #include "inject_model/grain_metal_inject_pathways.hpp"
+#include "internal_units.hpp"
 #include "interpolate.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -85,6 +86,9 @@ struct SingleSpeciesScratchPack_ {
   double* size_incr_calc_scratchbuf;
   double* mygisrf;
   double* gasgr_tdust_sp;
+  /// a 1d array of `buf_len` elements used to temporarily hold the computed
+  /// opacity
+  double* computed_kappa;
 
   /// kappa and log10kappa are 2D arrays:
   /// - each is composed of `buf_len` "contiguous rows" (i.e. there's a row for
@@ -108,10 +112,11 @@ struct SingleSpeciesScratchPack_ {
         SizeIncrementCalc::num_calc_scratch_buf_entries(nelem);
     int mygisrf_sz = nelem;
     int gasgr_tdust_sp_sz = nelem;
+    int computed_kappa_sz = nelem;
     int kappa_sz = n_log10Tdust_vals * nelem;
     int log10kappa_sz = kappa_sz;
     return (size_incr_calc_scratchbuf_sz + mygisrf_sz + gasgr_tdust_sp_sz +
-            kappa_sz + log10kappa_sz);
+            computed_kappa_sz + kappa_sz + log10kappa_sz);
   }
 
   SingleSpeciesScratchPack_(double* ptr, int nelem,
@@ -128,22 +133,49 @@ struct SingleSpeciesScratchPack_ {
     ptr += nelem;
     gasgr_tdust_sp = ptr;
     ptr += nelem;
+    computed_kappa = ptr;
+    ptr += nelem;
     kappa = View<double**>(ptr, nelem, n_log10Tdust_vals);
     ptr += kappa_sz;
     log10kappa = View<double**>(ptr, nelem, n_log10Tdust_vals);
   }
 };
 
-/// helper function dedicated to computing properties (namely dust temperature)
-/// for the dust species with index @p gsp_idx
+/// helper function dedicated to computing properties associated with the
+/// dust species with index @p gsp_idx
 ///
-/// Longer term, the plan is to gradually refactor this function in order to
-/// have it add contributions to continuum linear absorption coefficient, edot,
-/// and reaction rates (in order to reduce the amount of scratch memory used by
-/// this dust-model). This will involve breaking the gold-standard
-static void calc_single_tdust_gasgr_(
-    int gsp_idx, double* tdust, double* gasgr, double* kappa_out,
-    double* sigma_per_gas_mass, const double* tgas, const double* nh,
+/// Presently, these properties include:
+/// - dust temperature
+/// - edot contributions from heat transfer between dust and gas. The rates of
+///   energy transfer are computed, from interpolation tables, at the same time
+///   that @p tdust is computed (the table was computed via the
+///   @ref gasGrain2_rate function)
+/// - contribution to continuum linear absorption coefficient (if the
+///   @p alpha_continuum arg is a nullptr, this is skipped)
+/// - the ratio between the dust grain's geometric cross-section and gas mass
+///
+/// Rationale for Aggregating Operations
+/// ------------------------------------
+/// At a high-level it might seem like these properties are a loose hodge-podge
+/// that should be handled separately. However a few (related) considerations
+/// motivate their aggregation:
+/// 1. the current model specifies that Tdust is an equilibrium temperature. In
+///    other words we need to compute all terms that affect energy transfer
+///    to/from the dust grains
+/// 2. if we just computed Tdust here, we either need to spend a bunch of time
+///    recomputing associated values or cache the associated values for later
+///    use. At face value, this might not seem too burdensome until you
+///    consider that there could be a set of quantities for each of the 13
+///    dust grain species.
+///
+/// @todo
+/// Consider adding contributions to reaction rates (in order to reduce the
+/// amount of scratch memory used by this dust-model). This would involve
+/// breaking the gold-standard. It might make more sense to directly use the
+/// output of this function to compute reaction rates.
+static void calc_single_sp_props_(
+    int gsp_idx, double* tdust, double* edot, double* alpha_continuum,
+    double* sigma_per_gas_mass, const double* tgas, const double* rhoH,
     const gr_mask_type* itmask_metal, const double* myisrf,
     const chemistry_data& my_chemistry, const chemistry_data_storage& my_rates,
     const grackle_field_data* my_fields,
@@ -156,6 +188,7 @@ static void calc_single_tdust_gasgr_(
   // of the cost of this function
   const double trad = internalu_calc_Tcmb_(internalu);
   const double coolunit = internalu.coolunit;
+  double nHcgs_div_rhoH = internalu_calc_dom_(internalu);
 
   const int buf_len = my_fields->grid_dimension[0];
 
@@ -196,14 +229,8 @@ static void calc_single_tdust_gasgr_(
   double fac = coolunit / mh_local_var;
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
-      double fv2k =
-          my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1] +
-          logTlininterp_buf.tdef[i] *
-              (my_rates.gas_grain2[logTlininterp_buf.indixe[i] + 1 - 1] -
-               my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1]);
-
-      gasgr[i] = fv2k * sigma_per_gas_mass[i];
-      scratch_pack.gasgr_tdust_sp[i] = gasgr[i] * fac;
+      double fv2k = logTlininterp_buf.interp(my_rates.gas_grain2, i);
+      scratch_pack.gasgr_tdust_sp[i] = (fv2k * sigma_per_gas_mass[i]) * fac;
     }
   }
 
@@ -221,14 +248,40 @@ static void calc_single_tdust_gasgr_(
                                            dlog10Tdust, log10Tdust_vals,
                                            scratch_pack.log10kappa.data());
 
-  calc_tdust_1d(tdust, tgas, nh, scratch_pack.gasgr_tdust_sp,
+  calc_tdust_1d(tdust, tgas, rhoH, nHcgs_div_rhoH, scratch_pack.gasgr_tdust_sp,
                 scratch_pack.mygisrf, myisrf, itmask_metal, trad, buf_len,
-                kappa_out, idx_range, opac_calculator);
+                scratch_pack.computed_kappa, idx_range, opac_calculator);
+
+  // if alpha_continuum is provided, update it with opacity from calc_tdust_1d
+  FortranView<const gr_float***> d(
+      my_fields->density, my_fields->grid_dimension[0],
+      my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
+  if (alpha_continuum != nullptr) {
+    for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+      if (itmask_metal[i] != MASK_FALSE) {
+        double tmp =
+            d(i, idx_range.j, idx_range.k) * nHcgs_div_rhoH * mh_local_var;
+        alpha_continuum[i] += scratch_pack.computed_kappa[i] * tmp;
+      }
+    }
+  }
+
+  // update edot to account for energy transfer between gas and dust
+  if (edot != nullptr) {
+    double inv_fac = 1.0 / fac;
+    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+      if (itmask_metal[i] != MASK_FALSE) {
+        double gasgr = scratch_pack.gasgr_tdust_sp[i] * inv_fac;
+        edot[i] -= (gasgr * (tgas[i] - tdust[i])) *
+                   d(i, idx_range.j, idx_range.k) * rhoH[i];
+      }
+    }
+  }
 }
 
 int Solver::num_scratch_buf_elem_Tdust(
     int nelem, const chemistry_data_storage& my_rates) const noexcept {
-  int top_level_scratch_sz = 4 * nelem;
+  int top_level_scratch_sz = 2 * nelem;
   int state_scratch_size =
       SizeIncrementCalc::num_state_scratch_buf_entries(nelem);
   int inner_scratch_size =
@@ -238,7 +291,7 @@ int Solver::num_scratch_buf_elem_Tdust(
 
 bool Solver::calc_target_Tdust(
     int Tdust_id, double* Tdust, const double* tgas, const double* metallicity,
-    const double* nH, const gr_mask_type* itmask,
+    const double* rhoH, const gr_mask_type* itmask,
     const InternalGrUnits& internalu, const chemistry_data& my_chemistry,
     const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
     SpeciesMultiView<const gr_float> sp_densities, const IndexRange& idx_range,
@@ -252,10 +305,6 @@ bool Solver::calc_target_Tdust(
 
   int buf_len = my_fields.grid_dimension[0];
   // define top-level variables from scratch ptr
-  double* gasgr = scratch_ptr;
-  scratch_ptr += buf_len;
-  double* kappa_out = scratch_ptr;
-  scratch_ptr += buf_len;
   double* myisrf = scratch_ptr;
   scratch_ptr += buf_len;
   double* sigma_per_gas_mass = scratch_ptr;
@@ -273,10 +322,10 @@ bool Solver::calc_target_Tdust(
 
   fill_isrf_buf(my_chemistry, my_fields, idx_range, myisrf);
 
-  calc_single_tdust_gasgr_(
-      Tdust_id, Tdust, gasgr, kappa_out, sigma_per_gas_mass, tgas, nH, itmask,
-      myisrf, my_chemistry, my_rates, &my_fields, sp_densities, idx_range,
-      logTlininterp_buf, internalu, size_incr_calculator, scratch_pack);
+  calc_single_sp_props_(Tdust_id, Tdust, nullptr, nullptr, sigma_per_gas_mass,
+                        tgas, rhoH, itmask, myisrf, my_chemistry, my_rates,
+                        &my_fields, sp_densities, idx_range, logTlininterp_buf,
+                        internalu, size_incr_calculator, scratch_pack);
   return true;
 }
 
@@ -507,22 +556,6 @@ void Solver::calc_Tdust_and_chem_contrib(
     const SpeciesMultiView<const gr_float> sp_densities,
     InternalGrUnits internalu, IndexRange idx_range,
     LnTLinInterpBuf logTlininterp_buf) const {
-  // Reducing scratch space usage:
-  // - The function is currently structured to perform the following operations
-  //   - compute dust-temperature/opacity/grain-properties
-  //   - use opacity to update alpha_continuum
-  //   - use properties to compute edot contributions
-  //   - use properties to compute any rxn rates
-  // - because the function is currently structured to perform each of the
-  //   operation for all dust species before moving onto the next operation
-  //   (and again performing the operation for all dust species), we need
-  //   scratch space to retain all computed properties for each species
-  // - instead, we should probably loop over dust species and then perform the
-  //   above operations within the loop, but just for the current dust species
-  // - this is going to take a little work, but could eliminate the vast
-  //   majority of all scratch space (we probably want to retain a little
-  //   scratch for better CPU performance)
-
   const double dom = internalu_calc_dom_(internalu);
   const double dom_inv = 1. / dom;
   int buf_len = my_fields->grid_dimension[0];
@@ -537,37 +570,14 @@ void Solver::calc_Tdust_and_chem_contrib(
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);
 
-  // 1d array of Hydrogen number densities
-  // TODO(gold-standard): get rid of this buffer
-  // -> accessing this buffer vs recomputing the value each time has a very
-  //    small impact on rruntime
-  // -> Getting rid of the buffer reduces cache complexity and simplifies logic
-  //    (in fact, its plausible that getting rid of this could speed things up)
-  std::vector<double> nH(my_fields->grid_dimension[0]);
-  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-    if (itmask[i] != MASK_FALSE) {
-      nH[i] = rhoH[i] * dom;
-    }
-  }
-
   // declare unused dummy variables
   std::vector<double> kappa_tot(1);
-  std::vector<double> gasgr(1);
 
   // buffers of intermediate quantities used within dust-routines (for
   // calculating quantites related to heating/cooling)
   // holds the geometric cross section per gas mass for actively evolved
   // species
   GrainSpeciesCollection grain_sigma_per_gas_mass =
-      new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
-
-  // opacity coefficients for each dust grain (the product of opacity
-  // coefficient & gas mass density is the linear absortpion coefficient)
-  GrainSpeciesCollection grain_kappa =
-      new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
-
-  // holds the gas/grain-species heat transfer rates
-  GrainSpeciesCollection gas_grainsp_heatrate =
       new_GrainSpeciesCollection(my_fields->grid_dimension[0]);
 
   fill_dust2gas_chiaki(*my_rates, *my_fields, sp_densities, idx_range,
@@ -589,47 +599,25 @@ void Solver::calc_Tdust_and_chem_contrib(
   SingleSpeciesScratchPack_ scratch_pack(
       scratch_buf.data() + state_scratch_size, buf_len, *my_rates);
 
-  // dust temperature and cooling due to dust
+  std::vector<double> edot_contrib(buf_len);
+
+  // calculate properties that vary for each dust species:
+  // - dust temperature
+  // - gasgr (partially specifies heat transfer between dust and gas)
+  // - contribution to continuum linear absorption coefficient (if the
+  //   @p alpha_continuum arg is a nullptr, this is skipped)
+  // - the ratio between the dust grain's geometric cross-section and gas mass
   for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
-    calc_single_tdust_gasgr_(
-        gsp_idx, tdust.contig1d_ptr(gsp_idx),
-        gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
-        grain_sigma_per_gas_mass.data[gsp_idx], tgas, nH.data(), itmask_metal,
-        myisrf.data(), *my_chemistry, *my_rates, my_fields, sp_densities,
-        idx_range, logTlininterp_buf, internalu, size_incr_calculator,
-        scratch_pack);
+    calc_single_sp_props_(gsp_idx, tdust.contig1d_ptr(gsp_idx), edot,
+                          alpha_continuum,
+                          grain_sigma_per_gas_mass.data[gsp_idx], tgas, rhoH,
+                          itmask_metal, myisrf.data(), *my_chemistry, *my_rates,
+                          my_fields, sp_densities, idx_range, logTlininterp_buf,
+                          internalu, size_incr_calculator, scratch_pack);
   }
 
-  // Add contributions from dust opacity to alpha_continuum, the continuum
-  // linear absorption coefficient
-  if (alpha_continuum != nullptr) {
-    const double mh_local_var = constants::mH_grflt;
-    for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
-      if (itmask_metal[i] != MASK_FALSE) {
-        // right now, summing up the grain_kappa components and then updating
-        // alpha_continuum *may* be marginally faster, but the current
-        // approach is probably better in the long run
-        // -> in order to cut down on temporary scratch buffers, we'll
-        // probably
-        //    want to add contributions to alpha_continuum as we compute
-        //    the opacities for a given grain species
-        double tmp = d(i, idx_range.j, idx_range.k) * dom * mh_local_var;
-        for (int grsp_i = 0; grsp_i < n_grain_species; grsp_i++) {
-          alpha_continuum[i] += grain_kappa.data[grsp_i][i] * tmp;
-        }
-      }
-    }
-  }
-
-  // add edot contributions
+  // add species-independent edot contributions
   if (edot != nullptr) {
-    // in the near-future, we're probably going to hoist the relevant logic
-    // out of this function and update edot as we compute tdust for each
-    // dust species
-    dust_gas_edot::update_edot_dust_cooling_rate(
-        edot, tgas, tdust, dust2gas, rhoH, itmask_metal, my_chemistry,
-        idx_range, d, gasgr.data(), gas_grainsp_heatrate);
-
     dust_gas_edot::update_edot_dustsp_indepenent_rates(
         edot, dust2gas, tgas, rhoH, nelec_times_mH, itmask, my_chemistry,
         my_rates, idx_range, logTlininterp_buf, dom_inv, myisrf.data());
@@ -651,8 +639,6 @@ void Solver::calc_Tdust_and_chem_contrib(
 
   // Free memory
   drop_GrainSpeciesCollection(&grain_sigma_per_gas_mass);
-  drop_GrainSpeciesCollection(&grain_kappa);
-  drop_GrainSpeciesCollection(&gas_grainsp_heatrate);
 }
 
 }  // namespace dust::multi_grain_species
