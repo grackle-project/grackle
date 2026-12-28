@@ -14,17 +14,18 @@
 #define TIME_DERIV_0D_HPP
 
 #include "LUT.hpp"
-#include "cool1d_multi_g.hpp"
+#include "cool/cool1d_multi.hpp"
 #include "chemistry_solver_funcs.hpp"
-#include "dust_props.hpp"
-#include "gas_props.hpp"
+#include "field_adaptor.hpp"
 #include "full_rxn_rate_buf.hpp"
+#include "gas_props.hpp"
 #include "grackle.h"
 #include "internal_types.hpp"
 #include "lnT_prep.hpp"
+#include "mask.hpp"
 #include "rate_timestep_g.hpp"
+#include "radiative/photo_rate_storage.hpp"
 #include "lookup_cool_rates1d.hpp"
-#include "utils-field.hpp"
 #include "support/config.hpp"
 #include "support/index_helper.hpp"
 
@@ -39,7 +40,6 @@ namespace time_deriv_0d {
 /// time derivative calculations
 struct FrozenSimpleArgs {
   // the following batch of args are all forwarded
-  int imetal;
   double dom;
   double chunit;
   double dx_cgs;
@@ -47,7 +47,7 @@ struct FrozenSimpleArgs {
   gr_mask_type anydust;
   chemistry_data* my_chemistry;
   chemistry_data_storage* my_rates;
-  photo_rate_storage my_uvb_rates;
+  PhotoRateStorage my_uvb_rates;
   InternalGrUnits internalu;
 };
 
@@ -60,12 +60,15 @@ struct FrozenSimpleArgs {
 /// calculation to operate on multiple elements at once, then this should reuse
 /// preallocated buffers.
 struct MainScratchBuf {
-  GrainSpeciesCollection grain_temperatures;
   LnTLinInterpBuf logTlininterp_buf;
-  Cool1DMultiScratchBuf cool1dmulti_buf;
   CoolHeatScratchBuf coolingheating_buf;
   ChemHeatingRates chemheatrates_buf;
-  InternalDustPropBuf internal_dust_prop_scratch_buf;
+  GrainSpeciesCollection grain_sigma_per_gas_mass;
+
+  // if tdust_data isn't a nullptr, then it will be wrapped by tdust (otherwise
+  // tdust is an empty buffer)
+  double* tdust_data;
+  View<double**> tdust;
 
   // the remaining buffers were originally reallocated (mostly on the stack)
   // every time calculated the time derivatives were computed
@@ -75,29 +78,37 @@ struct MainScratchBuf {
 
 /// @param[in] opacity_table_size The number of elements in a dynamically
 ///    computed dust grain opacity table
-inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size) {
+/// @param[in] n_dust_temp Number of dust temperatures computed per cell
+inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
+                                         int n_dust_temp) {
   int nelem = 1;
   MainScratchBuf out;
-  out.grain_temperatures = new_GrainSpeciesCollection(nelem);
   out.logTlininterp_buf = new_LnTLinInterpBuf(nelem);
-  out.cool1dmulti_buf = new_Cool1DMultiScratchBuf(nelem);
   out.coolingheating_buf = new_CoolHeatScratchBuf(nelem);
   out.chemheatrates_buf = new_ChemHeatingRates(nelem);
-  out.internal_dust_prop_scratch_buf =
-    new_InternalDustPropBuf(nelem, grain_opacity_table_size);
+  out.grain_sigma_per_gas_mass = new_GrainSpeciesCollection(nelem);
 
+  if (n_dust_temp > 0) {
+    out.tdust_data = new double[n_dust_temp*nelem];
+    out.tdust = View<double**>(out.tdust_data, n_dust_temp, 1);
+  } else {
+    out.tdust_data = nullptr;
+  }
 
   out.rxn_rate_buf = new_FullRxnRateBuf(nelem);
   return out;
 }
 
 inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
-  drop_GrainSpeciesCollection(&ptr->grain_temperatures);
   drop_LnTLinInterpBuf(&ptr->logTlininterp_buf);
-  drop_Cool1DMultiScratchBuf(&ptr->cool1dmulti_buf);
   drop_CoolHeatScratchBuf(&ptr->coolingheating_buf);
   drop_ChemHeatingRates(&ptr->chemheatrates_buf);
-  drop_InternalDustPropBuf(&ptr->internal_dust_prop_scratch_buf);
+  drop_GrainSpeciesCollection(&ptr->grain_sigma_per_gas_mass);
+
+  if (ptr->tdust_data != nullptr) {
+    delete[] ptr->tdust_data;
+    ptr->tdust_data = nullptr;
+  }
 
   drop_FullRxnRateBuffer(&ptr->rxn_rate_buf);
 }
@@ -112,7 +123,6 @@ inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
 /// for all cases
 struct Assorted1ElemBuf {
   double tgas[1];
-  double tdust[1];
   double metallicity[1];
   double dust2gas[1];
   double rhoH[1];
@@ -145,9 +155,8 @@ struct Assorted1ElemBuf {
 struct ContextPack {
   /// holds the local value of itmask_metal
   gr_mask_type local_itmask_metal;
-  /// specifies how we handling edot in the calculation. This comes from
-  /// an array historically known as imp_eng
-  int local_edot_handling;
+  /// specifies whether we should compute edot
+  bool calculate_edot;
 
   /// this represents the precomputed index-range
   /// - if we transition to an implementation where we compute the time
@@ -174,6 +183,18 @@ struct ContextPack {
   gr_float eint_field_buf[1];
   gr_float sp_density_buf[MAX_EVOLVED_SPECIES_FIELDS];
   /** @} */
+
+  /// @brief tracks the machinery for creating a @ref SpeciesMultiView instance
+  ///
+  /// This is the most effective way to keep the @ref SpeciesMultiView
+  /// instances synchronized with the pointers in @ref fields data-member.
+  ///
+  /// @note
+  /// The goal is to eventually access field-data through @ref SpeciesMultiView
+  /// (and other analogues) so that we can stop passing around
+  /// grackle_field_data pointers. At that point we will be able to remove this
+  /// data member.
+  FieldAdaptorManager field_adaptor_mgr;
 
   /// @defgroup general_time_deriv_packs
   /// The members in this group store packs of data that are used within the
@@ -244,19 +265,30 @@ inline ContextPack new_ContextPack(
 
 /// configure a ContextPack to be used at a particular index
 ///
-/// @param[in,out] ptr pointer to an already initialized time_deriv_0d_pack
+/// @param[in,out] pack pointer to an already initialized time_deriv_0d_pack
 /// @param[in] my_fields the multidimensional field instance
 /// @param[in] field_idx1d the index where we will be performing the calculation
 ///    (it has already been remapped from multiple dimensions to 1D).
 /// @param[in] local_itmask_metal specifies the local values of itmask_metal
-/// @param[in] local_edot_handling Specifies how we handle energy evolution.
-///    This is read from an array historically known as `imp_eng`
+/// @param[in] recalculate_edot Indicates whether edot will be recomputed
+/// @param[in] scratch_buf_idx Specifies index in specified scratch bufs where
+///    we want to copy data
+/// @param[in] tgas,metallicity,rhoH,mmw,nelec_times_mH 1d scratch buffers
+///    holding precomputed gas properties
+/// @param[in] edot 1d scratch buffer holding precomputed edot
+/// @param[in] dust2gas 1d scratch buffer holding precomputed dust-to-gas ratio
+/// @param[in] tdust 2D scratch view holding precomputed dust temperatures.
+///     This will be an empty buffer if the dust model doesn't compute any dust
+///     temperatures. Otherwise, the value of `tdust.extent(0)` is consistent
+///     with the number of dust temperatures computed for the dust model.
 inline void configure_ContextPack(
-  ContextPack* pack, const grackle_field_data* my_fields,
-  int field_idx1d, gr_mask_type local_itmask_metal, int local_edot_handling
-) {
+    ContextPack* pack, const grackle_field_data* my_fields,
+    int field_idx1d, gr_mask_type local_itmask_metal, bool recalculate_edot,
+    int scratch_buf_idx, const double* tgas, const double* metallicity,
+    const double* rhoH, const double* mmw, const double* nelec_times_mH,
+    const double* edot, const double* dust2gas, View<const double**> tdust) {
   pack->local_itmask_metal = local_itmask_metal;
-  pack->local_edot_handling = local_edot_handling;
+  pack->calculate_edot = recalculate_edot;
   pack->fields.grid_dx = my_fields->grid_dx;
 
   // here, we overwrite each field in pack.fields with pointers from each field
@@ -266,155 +298,47 @@ inline void configure_ContextPack(
   // to point to a pre-allocated quantity
   copy_contigSpTable_fieldmember_ptrs_(&pack->fields, pack->sp_density_buf, 1);
   pack->fields.internal_energy = pack->eint_field_buf;
-}
 
-/// here we copy the values from the scratch buffers (used by grackle's main
-/// loop) at a single index into the corresponding buffers tracked by the
-/// ContextPack.
-///
-/// @todo
-/// We are copying more values than are strictly necessary (we are doing this
-/// for historical consistency). We should be copying as few values as
-/// possible. Honestly, creating this routine has made it clear that some of
-/// the logic of the 0d time-derivative time calculation should probably be
-/// reconsidered.
-///
-/// @todo
-/// Once we remove scratchbuf_copy_from_pack (which does the inverse of this
-/// function), and we have removed the unnecessary logic from this function,
-/// this should be combined with configure_ContextPack
-inline void scratchbufs_copy_into_pack(
-  int index, ContextPack* pack, const double* tgas,
-  const double* tdust, const double* metallicity, const double* dust2gas,
-  const double* rhoH, const double* mmw, const double* nelec_times_mH,
-  const double* edot, grackle::impl::GrainSpeciesCollection grain_temperatures,
-  grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-  grackle::impl::Cool1DMultiScratchBuf cool1dmulti_buf,
-  grackle::impl::CoolHeatScratchBuf coolingheating_buf,
-  grackle::impl::ChemHeatingRates chemheatrates_buf
-) {
+  // let's overwrite the pointer wrapped by FieldAdaptorManager
+  // -> it's safe to use this here since we make sure that we never retain
+  //    view-like objects constructed from field_adaptor_mgr before this call
+  pack->field_adaptor_mgr.unsafe_reset_wrapped_ptr(&pack->fields);
 
-  // it's a little unclear how many of the following copy-operations are
-  // required by the current implementation
-  // -> the need for copying depending may depend on whether internal_energy
-  //    evolved with the species densities
-  // -> we comment in special cases where there is an obvious choice
+  // it's now time to copy over previously computed values
+  // -----------------------------------------------------
 
-  // first, we copy the values into the buffers of pack->main_scratch_buf
-  {
-    // to help out, we define a lambda function (it captures index by value)
-    auto copy_fn = [index](
-      const char* name, auto*& pack_buf, auto*& external_buf,
-      const grackle::impl::visitor::BufLenSpec& spec
-    ) {
-      pack_buf[0] = external_buf[index];
-    };
-
-    // unclear if the current implementation depends on the following copy, but
-    // it SHOULD never be necessary
-    visit_member_pair(
-      pack->main_scratch_buf.logTlininterp_buf, logTlininterp_buf, copy_fn
-    );
-
-    // I think the following case is necessary (if we aren't co-evolving
-    // internal energy). But, it seems like we should be recomputing this in
-    // all cases (these depend on the number density of dust, right?)
-    visit_member_pair(
-      pack->main_scratch_buf.grain_temperatures, grain_temperatures, copy_fn
-    );
-
-    // the tgasold buffer is definitely needed when the current implementation
-    // co-evolves the internal energy
-    visit_member_pair(
-      pack->main_scratch_buf.cool1dmulti_buf, cool1dmulti_buf, copy_fn
-    );
-
-    // unclear whether the following cases need to be copied
-    visit_member_pair(
-      pack->main_scratch_buf.coolingheating_buf, coolingheating_buf, copy_fn
-    );
-    visit_member_pair(
-      pack->main_scratch_buf.chemheatrates_buf, chemheatrates_buf, copy_fn
-    );
-  }
-
-  // second, we copy the remaining values
-  //
   // we may want to recalculate tgas regardless of whether we're co-evolving
   // internal-energy (since temperature is dependent on the species number
-  // densities
-  pack->other_scratch_buf.tgas[0] = tgas[index];
-  pack->other_scratch_buf.tdust[0] = tdust[index];
-  pack->other_scratch_buf.metallicity[0] = metallicity[index];
-  pack->other_scratch_buf.dust2gas[0] = dust2gas[index];
-  pack->other_scratch_buf.rhoH[0] = rhoH[index];
-  pack->other_scratch_buf.mmw[0] = mmw[index];
-  pack->other_scratch_buf.nelec_times_mH[0] = nelec_times_mH[index];
-  pack->other_scratch_buf.edot[0] = edot[index];
-}
+  // densities)
+  pack->other_scratch_buf.tgas[0] = tgas[scratch_buf_idx];
+  pack->other_scratch_buf.metallicity[0] = metallicity[scratch_buf_idx];
+  pack->other_scratch_buf.rhoH[0] = rhoH[scratch_buf_idx];
+  pack->other_scratch_buf.mmw[0] = mmw[scratch_buf_idx];
+  pack->other_scratch_buf.nelec_times_mH[0] = nelec_times_mH[scratch_buf_idx];
+  pack->other_scratch_buf.edot[0] = edot[scratch_buf_idx];
 
-/// here we copy the values into the scratch buffers (used by grackle's main
-/// loop) at a single index from the corresponding buffers tracked by the
-/// ContextPack.
-///
-/// @note
-/// This function should **NOT** exist and should be removed (it only exists
-/// right now as we pursue transcription). In particular, it makes no logical
-/// sense to overwrite the value of cool1dmulti_buf.tgasold
-inline void scratchbufs_copy_from_pack(
-  int index, ContextPack* pack, double* tgas,
-  double* tdust, double* metallicity, double* dust2gas, double* rhoH,
-  double* mmw, double* nelec_times_mH, double* edot,
-  grackle::impl::GrainSpeciesCollection grain_temperatures,
-  grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-  grackle::impl::Cool1DMultiScratchBuf cool1dmulti_buf,
-  grackle::impl::CoolHeatScratchBuf coolingheating_buf,
-  grackle::impl::ChemHeatingRates chemheatrates_buf
-) {
+  pack->other_scratch_buf.dust2gas[0] = dust2gas[scratch_buf_idx];
 
-  // first, we copy the values from the buffers of pack->main_scratch_buf
-  {
-    // to help out, we define a lambda function (it captures index by value)
-    auto copy_fn = [index](
-      const char* name, auto*& pack_buf, auto*& external_buf,
-      const grackle::impl::visitor::BufLenSpec& spec
-    ) { external_buf[index] = pack_buf[0]; };
-
-    visit_member_pair(
-      pack->main_scratch_buf.logTlininterp_buf, logTlininterp_buf, copy_fn
-    );
-    visit_member_pair(
-      pack->main_scratch_buf.grain_temperatures, grain_temperatures, copy_fn
-    );
-    visit_member_pair(
-      pack->main_scratch_buf.cool1dmulti_buf, cool1dmulti_buf, copy_fn
-    );
-    visit_member_pair(
-      pack->main_scratch_buf.coolingheating_buf, coolingheating_buf, copy_fn
-    );
-    visit_member_pair(
-      pack->main_scratch_buf.chemheatrates_buf, chemheatrates_buf, copy_fn
-    );
+  // we only copy the tdust values into the buffers of pack->main_scratch_buf
+  // if tdust isn't an empty buffer
+  if (tdust) {
+    // this copy is only necessary for current implementation if we aren't
+    // co-evolving internal energy (in all other cases, we recompute the
+    // values). If we aren't co-evolving internal energy (i.e. internal
+    // energy evolution is operator split), we effectively assume that dust
+    // temperature is constant over the timestep. (As we note in the
+    // derivatives function, that isn't strictly true)
+    View<double**>& pack_tdust = pack->main_scratch_buf.tdust;
+    int n_dust_temp = tdust.extent(0);
+    for (int tdust_idx = 0; tdust_idx < n_dust_temp; tdust_idx++) {
+      pack_tdust(tdust_idx,0) = tdust(tdust_idx, scratch_buf_idx);
+    }
   }
 
-  // second, we copy the remaining values
-  tgas[index] = pack->other_scratch_buf.tgas[0];
-  tdust[index] = pack->other_scratch_buf.tdust[0];
-  metallicity[index] = pack->other_scratch_buf.metallicity[0];
-  dust2gas[index] = pack->other_scratch_buf.dust2gas[0];
-  rhoH[index] = pack->other_scratch_buf.rhoH[0];
-  mmw[index] = pack->other_scratch_buf.mmw[0];
-  nelec_times_mH[index] = pack->other_scratch_buf.nelec_times_mH[0];
-  edot[index] = pack->other_scratch_buf.edot[0];
-
 }
-
 
 /// calculate the time derivatives
 ///
-/// @param[in] dt_FIXME Specifies the timestep passed to the
-///   lookup_cool_rates1d function. See the docstring for that function
-///   for more details (this needs to be revisited)
 /// @param[in] rhosp Specifies the species mass densities to use for computing
 ///   the time derivatives. This always has enough space for each species (it
 ///   is indexed by SpLUT), even if some entries are not evolved.
@@ -442,8 +366,8 @@ inline void scratchbufs_copy_from_pack(
 /// If we ever redefine `SpeciesCollection` to be a class template, it would be
 /// natural to represent `rhosp` with `SpeciesCollection<gr_float>`
 inline void derivatives(
-  double dt_FIXME, const gr_float* rhosp, SpeciesCollection rhosp_dot,
-  const gr_float* eint, double* eint_dot_specific, ContextPack& pack
+  const gr_float* rhosp, SpeciesCollection rhosp_dot, const gr_float* eint,
+  double* eint_dot_specific, ContextPack& pack
 ) {
 
   // introduce some namespace abbreviations for use within this function
@@ -451,7 +375,7 @@ inline void derivatives(
 
   chemistry_data* my_chemistry = pack.fwd_args.my_chemistry;
   chemistry_data_storage* my_rates = pack.fwd_args.my_rates;
-  photo_rate_storage my_uvb_rates = pack.fwd_args.my_uvb_rates;
+  PhotoRateStorage my_uvb_rates = pack.fwd_args.my_uvb_rates;
   InternalGrUnits internalu = pack.fwd_args.internalu;
 
   pack.other_scratch_buf.itmask[0] = MASK_TRUE;
@@ -462,9 +386,21 @@ inline void derivatives(
     pack.sp_density_buf[i] = rhosp[i];
   }
 
-  if (pack.local_edot_handling != 1) {
-    // in this branch, we're effectively ignoring the dependence of temperature
-    // on species number density.
+  // construct the view of all dynamically evolved species densities
+  // -> because of our use of FieldAdaptorManager::unsafe_reset_wrapped_ptr,
+  //    it's very important that we do NOT try to retain this data type between
+  //    iterations
+  SpeciesMultiView<const gr_float> sp_densities
+    = pack.field_adaptor_mgr.get_species_data(pack.idx_range_1_element);
+
+  if (!pack.calculate_edot) {
+    // in this branch, we're effectively assuming that the time derivative of
+    // temperature is 0. This assumption derives from the current choice to
+    // assume that the time derivative of specific internal energy is 0 while
+    // evolving chemistry.
+    // 
+    // Note that by assuming dT/dt = 0, we're effectively assuming that
+    // temperature is independent of species number density.
     // -> strictly speaking, this is false since gamma and the mean molecular
     //    weight vary with respect to species densities
 
@@ -473,6 +409,28 @@ inline void derivatives(
         pack.main_scratch_buf.logTlininterp_buf, pack.idx_range_1_element,
         *my_chemistry, pack.other_scratch_buf.itmask,
         pack.other_scratch_buf.tgas);
+
+    
+    // Lookup rate for H2 formation on dust & (when relevant) grain growth rates
+    // -> these calculations reuse the precomputed dust temperature and (when
+    //    relevant) the precomputed dust2gas buffer
+    // -> strictly speaking, in models where the the dust species densities are
+    //    allowed to vary, it would be more correct to recompute the dust
+    //    temperature (since dust absorption will vary)
+    // -> furthermore, the dust temperature depends on the gas temperature and
+    //    
+    // -> we don't do that right now for historical consistency and because it
+    //    would probably be computationally demanding
+    if (my_rates->opaque_storage->dust_solver.any_dust_rxn_rates()) {
+      my_rates->opaque_storage->dust_solver.lookup_dust_rxn_rates1d(
+          pack.idx_range_1_element, pack.main_scratch_buf.tdust,
+          pack.other_scratch_buf.dust2gas, pack.fwd_args.dom,
+          &pack.local_itmask_metal, my_chemistry, my_rates,
+          &pack.fields, sp_densities,
+          pack.main_scratch_buf.logTlininterp_buf,
+          pack.main_scratch_buf.rxn_rate_buf,
+          pack.main_scratch_buf.grain_sigma_per_gas_mass);
+    }
   } else {
     // compute gas properties (tgas, mmw, rhoH, metallicity, nelec_times_mH)
     // and fill up logTlinterp_buf
@@ -481,7 +439,7 @@ inline void derivatives(
                        pack.other_scratch_buf.metallicity,
                        pack.other_scratch_buf.nelec_times_mH,
                        pack.main_scratch_buf.logTlininterp_buf,
-                       pack.fwd_args.imetal, pack.other_scratch_buf.itmask,
+                       pack.other_scratch_buf.itmask,
                        my_chemistry, &my_rates->cloudy_primordial, &pack.fields,
                        internalu, pack.idx_range_1_element,
                        // passing nullptr means that values in
@@ -489,39 +447,73 @@ inline void derivatives(
                        // are filled with the undamped version of the algorithm
                        nullptr);
 
+    // Adjust itmask based on Tfloor and fill itmask_metal
+    // -> TODO: I think we should strongly consider skipping these adjustments
+    //    (if we are near the threshold where the masking is affected, that
+    //    could mess with the numerical partial derivatives)
+    mask::adjust_from_Tfloor(pack.other_scratch_buf.itmask,
+                             pack.other_scratch_buf.tgas,
+                             pack.idx_range_1_element, my_chemistry,
+                             &pack.fields);
+    mask::fill_itmask_metal(&pack.local_itmask_metal,
+                            pack.other_scratch_buf.itmask,
+                            pack.other_scratch_buf.metallicity,
+                            pack.idx_range_1_element,
+                            my_chemistry);
+
+    // initialize the edot buffer
+    // -> setting edot to tiny_fortran_val is purely for historical consistency
+    // -> I don't think setting it to 0 will cause any problems
+    pack.other_scratch_buf.edot[0] =
+        (pack.other_scratch_buf.itmask[0] == MASK_FALSE) ? tiny_fortran_val : 0.0;
+
+    double alpha_continuum[1] = {0.0};
+
+
+    // the next function call:
+    // - compute Tdust (tdust or grain_temperatures may be filled)
+    // - compute dust2gas (depending on dust model)
+    // - add contributions to alpha_continuum (depends on dust model)
+    // - add contributions to edot from dust
+    // - compute and store dust-related reaction rates in rxn_rate_buf
+    my_rates->opaque_storage->dust_solver.calc_Tdust_and_chem_contrib(
+        pack.other_scratch_buf.edot, alpha_continuum,
+        &pack.main_scratch_buf.rxn_rate_buf, pack.other_scratch_buf.dust2gas,
+        pack.main_scratch_buf.tdust,
+        pack.other_scratch_buf.tgas, pack.other_scratch_buf.rhoH,
+        pack.other_scratch_buf.nelec_times_mH,
+        pack.other_scratch_buf.metallicity, pack.other_scratch_buf.itmask,
+        &pack.local_itmask_metal, my_chemistry, my_rates, &pack.fields,
+        sp_densities, internalu, pack.idx_range_1_element,
+        pack.main_scratch_buf.logTlininterp_buf);
+
     // Compute the edot values (so we can get the cooling time)
-    // -> at this time the function also fillls dust2gas and tdust. It can
-    //    also modify itmask and itmask_metal
+    // -> at this time the function also fillls dust2gas and tdust
     // -> (we plan to factor out the extra calculations)
-    cool1d_multi_g(
-      pack.fwd_args.imetal,
-      pack.other_scratch_buf.edot, pack.other_scratch_buf.tgas,
-      pack.other_scratch_buf.mmw,
-      pack.other_scratch_buf.tdust, pack.other_scratch_buf.metallicity,
-      pack.other_scratch_buf.dust2gas, pack.other_scratch_buf.rhoH,
+    cool1d_multi(
+      pack.other_scratch_buf.edot, alpha_continuum,
+      pack.other_scratch_buf.tgas, pack.other_scratch_buf.mmw,
+      pack.other_scratch_buf.metallicity, pack.other_scratch_buf.rhoH,
       pack.other_scratch_buf.nelec_times_mH,
       pack.other_scratch_buf.itmask, &pack.local_itmask_metal, my_chemistry, my_rates, &pack.fields,
-      my_uvb_rates, internalu, pack.idx_range_1_element, pack.main_scratch_buf.grain_temperatures,
+      sp_densities,
+      my_uvb_rates, internalu, pack.idx_range_1_element,
       pack.main_scratch_buf.logTlininterp_buf,
-      pack.main_scratch_buf.cool1dmulti_buf,
       pack.main_scratch_buf.coolingheating_buf
     );
   }
 
   // uses the temperature to look up the chemical rates (they are interpolated
   // with respect to log temperature from input tables)
-  grackle::impl::lookup_cool_rates1d(
-    pack.idx_range_1_element, pack.fwd_args.anydust,
+  GRIMPL_NS::lookup_cool_rates1d(
+    pack.idx_range_1_element,
     pack.other_scratch_buf.tgas, pack.other_scratch_buf.mmw,
-    pack.other_scratch_buf.tdust, pack.other_scratch_buf.dust2gas,
     pack.fwd_args.dom, pack.fwd_args.dx_cgs, pack.fwd_args.c_ljeans,
-    pack.other_scratch_buf.itmask, &pack.local_itmask_metal, dt_FIXME,
-    my_chemistry, my_rates, &pack.fields, my_uvb_rates, internalu,
-    pack.main_scratch_buf.grain_temperatures,
+    pack.other_scratch_buf.itmask, &pack.local_itmask_metal,
+    my_chemistry, my_rates, &pack.fields, sp_densities, my_uvb_rates, internalu,
     pack.main_scratch_buf.logTlininterp_buf,
     pack.main_scratch_buf.rxn_rate_buf,
-    pack.main_scratch_buf.chemheatrates_buf,
-    pack.main_scratch_buf.internal_dust_prop_scratch_buf
+    pack.main_scratch_buf.chemheatrates_buf
   );
 
 
@@ -530,7 +522,7 @@ inline void derivatives(
   // -> we don't care about these quantities (we recompute them later)
   // -> I'm pretty sure we care about how the following function also modifies
   //    edot
-  if (pack.local_edot_handling == 1)  {
+  if (pack.calculate_edot)  {
 
     grackle::impl::rate_timestep_g(
       pack.other_scratch_buf.dedot, pack.other_scratch_buf.HIdot,
@@ -549,18 +541,19 @@ inline void derivatives(
     pack.other_scratch_buf.edot[0] / pack.fields.density[0]
   );
 
+
+  View<gr_float**> rhosp_dot_view(rhosp_dot.data[0],
+                                  MAX_EVOLVED_SPECIES_FIELDS, 1);
+
   // Initialize entries of the derivatives buffer to 0
-  // -> we could define a function associated with SpeciesCollection to perform
-  //    a much more optimized version of this operation by taking advantage of
-  //    the underlying implementation
-  for (int sp_idx = 0; sp_idx < SpLUT::NUM_ENTRIES; sp_idx++) {
-    rhosp_dot.data[sp_idx][0] = 0.0;
+  for (int sp_idx = 0; sp_idx < MAX_EVOLVED_SPECIES_FIELDS; sp_idx++) {
+    rhosp_dot_view(sp_idx,0) = 0.0;
   }
 
   gr_chem::species_density_derivatives_0d(
-    rhosp_dot, pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
-    &pack.local_itmask_metal, my_chemistry, &pack.fields,
-    pack.main_scratch_buf.rxn_rate_buf
+    rhosp_dot_view, pack.fwd_args.anydust, pack.other_scratch_buf.rhoH,
+    &pack.local_itmask_metal, my_chemistry, sp_densities,
+    pack.main_scratch_buf.rxn_rate_buf, my_rates->opaque_storage->sp_kind_map
   );
 }
 

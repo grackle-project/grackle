@@ -16,18 +16,23 @@
 #include <stdio.h>
 #include <time.h>
 #include <math.h>
+#include "dust/solver.hpp"
 #include "grackle.h"
 #include "grackle_macros.h"
 #include "auto_general.hpp"
-#include "init_misc_species_cool_rates.hpp"  // free_misc_species_cool_rates
+#include "chem_model/nuclide_model.hpp"
+#include "chem_model/species.hpp"
+#include "dust/grain_species_info.hpp"
 #include "initialize_rates.hpp"
-#include "initialize_UVbackground_data.hpp"
 #include "inject_model/grain_metal_inject_pathways.hpp"
 #include "internal_types.hpp" // drop_CollisionalRxnRateCollection
-#include "interp_table_utils.hpp" // free_interp_grid_
 #include "opaque_storage.hpp" // gr_opaque_storage
-#include "phys_constants.h"
+#include "phys_constants.hpp"
+#include "radiative/initialize_UVbackground_data.hpp"
+#include "radiative/rxn_rate_recipes.hpp"
 #include "ratequery.hpp"
+#include "step_rate_gauss_seidel.hpp"
+#include "support/expected.hpp"
 #include "support/status_reporting.hpp"
 #include "tabulated/initialize_cloudy_data.hpp"
 
@@ -69,6 +74,12 @@ static void initialize_empty_chemistry_data_storage_struct(chemistry_data_storag
   my_rates->k29 = 0.;
   my_rates->k30 = 0.;
   my_rates->k31 = 0.;
+
+  my_rates->kphCI_bg = 0.;
+  my_rates->kphOI_bg = 0.;
+  my_rates->kdissCO_bg = 0.;
+  my_rates->kdissOH_bg = 0.;
+  my_rates->kdissH2O_bg = 0.;
 
   my_rates->h2dust = NULL;
   my_rates->h2dustS = NULL;
@@ -137,34 +148,24 @@ static void initialize_empty_chemistry_data_storage_struct(chemistry_data_storag
 
   my_rates->cieY06 = NULL;
 
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LH2);
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LHD);
-
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LCI);
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LCII);
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LOI);
-
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LCO);
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LOH);
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->LH2O);
-
-  grackle::impl::initialize_empty_interp_grid_(&my_rates->alphap);
-
   my_rates->cloudy_data_new = -1;
 
   my_rates->opaque_storage = NULL;
 }
 
-/// core logic of local_initialize_chemistry_data_
-///
-/// @note
-/// This has been separated from local_initialize_chemistry_data to ensure that
-/// any memory allocations tracked by reg_builder can be appropriately freed
-/// (this is somewhat unavoidable in C++ without destructors)
-static int local_initialize_chemistry_data_(
+extern "C" int local_initialize_chemistry_data(
     chemistry_data *my_chemistry, chemistry_data_storage *my_rates,
-    code_units *my_units, grackle::impl::ratequery::RegBuilder* reg_builder)
+    code_units *my_units)
 {
+  using GRIMPL_NS::Error;
+  using GRIMPL_NS::Expected;
+
+  // Here we will default construct an empty RegBuilder
+  // -> as we move through this function, we will register various
+  //    kinds of rate-related quantities
+  // -> if all goes well with initialization, we'll use it to construct
+  //    a ratequery::Registry object
+  GRIMPL_NS::ratequery::RegBuilder reg_builder;
 
   /* Better safe than sorry: Initialize everything to NULL/0 */
   initialize_empty_chemistry_data_storage_struct(my_rates);
@@ -172,6 +173,13 @@ static int local_initialize_chemistry_data_(
   if (grackle_verbose) {
     show_version(stdout);
     fprintf(stdout, "Initializing grackle data.\n");
+  }
+
+  if (my_chemistry->h2_on_dust != 0) {
+    if (grackle_verbose) {
+      fprintf(stderr, "ERROR: h2_on_dust parameter has been removed.\n");
+      return GR_FAIL;
+    }
   }
 
   /* Set the minimum temperature for using tabulated metal cooling. */
@@ -188,7 +196,8 @@ static int local_initialize_chemistry_data_(
     }
   }
 
-  // Activate dust chemistry machinery.
+  // Check settings required for all dust models and
+  // activate dust-related cooling/heating processes.
   if (my_chemistry->dust_chemistry > 0) {
 
     if (my_chemistry->metal_cooling < 1) {
@@ -210,14 +219,43 @@ static int local_initialize_chemistry_data_(
       }
     }
 
-    if (my_chemistry->primordial_chemistry > 1 &&
-        my_chemistry->h2_on_dust == 0) {
-      my_chemistry->h2_on_dust = 1;
-      if (grackle_verbose) {
-        fprintf(stdout, "Dust chemistry enabled, setting h2_on_dust to 1.\n");
-      }
+  }
+
+  if (my_chemistry->dust_chemistry == 0) {
+    if (my_chemistry->photoelectric_heating > 0) {
+      fprintf(stderr, "ERROR: photoelectric_heating > 0 requires dust_chemistry > 0.\n");
+      return GR_FAIL;
     }
 
+    if (my_chemistry->dust_recombination_cooling > 0) {
+      fprintf(stderr, "ERROR: dust_recombination_cooling > 0 requires dust_chemistry > 0.\n");
+      return GR_FAIL;
+    }
+  }
+
+  // Check settings required for Gen Chiaki dust model.
+  if (my_chemistry->dust_chemistry == 2) {
+    if (my_chemistry->dust_species < 1) {
+      fprintf(stderr, "ERROR: dust_chemistry = 2 requires dust_species > 0.\n");
+      return GR_FAIL;
+    }
+
+    if (my_chemistry->use_dust_density_field == 1) {
+      fprintf(stderr, "ERROR: dust_chemistry = 2 requires use_dust_density_field = 0.\n");
+      return GR_FAIL;
+    }
+
+    if (my_chemistry->metal_chemistry < 1) {
+      fprintf(stderr, "ERROR: dust_chemistry = 2 requires metal_chemistry > 0.\n");
+      return GR_FAIL;
+    }
+  }
+
+  if (my_chemistry->metal_chemistry == 1) {
+    if (my_chemistry->metal_cooling == 0) {
+      fprintf(stderr, "ERROR: metal_chemistry = 1 requires metal_cooling = 1.\n");
+      return GR_FAIL;
+    }
   }
 
   if (my_chemistry->primordial_chemistry == 0 &&
@@ -226,22 +264,11 @@ static int local_initialize_chemistry_data_(
     return GR_FAIL;
   }
 
-  if (my_chemistry->dust_species > 0 &&
-      my_chemistry->use_dust_density_field == 0) {
-    fprintf(stderr, "ERROR: dust_species > 0 requires use_dust_density_field > 0.\n");
-    return GR_FAIL;
-  }
-
-  if (my_chemistry->dust_species == 0 &&
-      my_chemistry->use_multiple_dust_temperatures > 0) {
-    fprintf(stderr, "ERROR: dust_species = 0 requires use_multiple_dust_temperatures = 0.\n");
-    return GR_FAIL;
-  }
-
   // Default photo-electric heating to off if unset.
   if (my_chemistry->photoelectric_heating < 0) {
     my_chemistry->photoelectric_heating = 0;
   }
+
 
 //initialize OpenMP
 # ifndef _OPENMP
@@ -335,9 +362,90 @@ static int local_initialize_chemistry_data_(
 
   // perform some basic allocations
   my_rates->opaque_storage = new gr_opaque_storage;
-  // the following line will be made unnecessary after PR #564 is merged
-  grackle::impl::init_empty_interp_grid_props_(
-    &my_rates->opaque_storage->h2dust_grain_interp_props);
+
+  // lets start determining the species that are actually involved in the
+  // calculation
+  // -> first we need to infer whether any dust grain species are involved
+  // -> this is encoded within GrainSpeciesInfo
+  if (my_chemistry->dust_chemistry == 2) {
+    using GRIMPL_NS::GrainSpeciesInfo;
+    GRIMPL_NS::Expected<GrainSpeciesInfo, Error> rslt
+        = GrainSpeciesInfo::create(my_chemistry->dust_species);
+    if (rslt.has_value()) {
+      my_rates->opaque_storage->grain_species_info = new GrainSpeciesInfo(
+          std::move(rslt).value());
+    } else {
+      rslt.error().context_literal("Unable to build GrainSpeciesInfo")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
+
+  // let's infer information about all species
+  // -> species_initialize_info contains queryable information about the species
+  //    involved in the reaction network
+  // -> note that this allocates some heap memory. However the object (& all of
+  //    its contents are deallocated) in the destructor which are invoked at
+  //    the end of the current function
+  // -> while this is currently a little wasteful, it's probably worth doing
+  //    because in the near future, the plan is to use this information to help
+  //    with setting up make_consistent (and potentially the step_rate_solvers)
+  //    in a dynamic way (i.e. to minimize the number of edits every time a new
+  //    species is added)
+  Expected<GRIMPL_NS::SpInitializeInfo, Error> species_initialize_info_rslt
+      = infer_species_maps(my_chemistry->primordial_chemistry,
+                           my_chemistry->metal_chemistry,
+                           my_rates->opaque_storage->grain_species_info);
+  if (!species_initialize_info_rslt.has_value()) {
+    species_initialize_info_rslt.error().context_literal("problem inferring species information")
+          .write(stderr);
+    return GR_FAIL;
+  }
+  const GRIMPL_NS::SpInitializeInfo& species_initialize_info 
+    = species_initialize_info_rslt.value();
+  
+  // the following copies some data into the reg_builder (it will get
+  // transferred to the registry). If we are worried about the cost of this, we
+  // can create a new parameter to disable this behavior
+  species_initialize_info.nuclide_model.copy_info_to_RegBuilder(reg_builder);
+
+  // make a deep copy of the species kind map (this is very cheap)
+  my_rates->opaque_storage->sp_kind_map =
+      species_initialize_info_rslt.value().kind_map;
+
+  // initialize machinery used by Gauss-Seidel
+  if (species_initialize_info_rslt.value().name_map.size() > 0) {
+    my_rates->opaque_storage->step_gs_dens_updater =
+        new GRIMPL_NS::step_gs_detail::DensUpdater(
+            species_initialize_info_rslt.value().kind_map);
+  }
+
+  // TODO: we should make an effort to start using the information within
+  //       species_initialize_info_rslt
+
+  // we may want to rethink where we initialize dust_solver
+  // - eventually, we'll want it to be responsible for tracking buffers
+  //   pertaining to dust-related rates...
+  // - So, we may want to initialize it inside of initialize_rates.
+  // - Alternatively, we may want to handle initialization of dust rates
+  //   entirely with the dust-solver's factory function (since the relevant
+  //   dust rates are tied to dust model)
+  //
+  // REMINDER: the dust-solver treats dustless-mode as a valid dust-model
+  //           (so we ALWAYS initialize a dust-solver)
+  {
+    using GRIMPL_NS::DustSolver;
+    Expected<DustSolver, Error> rslt = DustSolver::create(
+        *my_chemistry, my_rates->opaque_storage->grain_species_info);
+    if (rslt.has_value()) {
+      my_rates->opaque_storage->dust_solver = std::move(rslt).value();
+    } else {
+      rslt.error().context_literal("Unable to build DustSolver")
+          .write(stderr);
+      return GR_FAIL;
+    }
+  }
+
 
   double co_length_units, co_density_units;
   if (my_units->comoving_coordinates == TRUE) {
@@ -351,10 +459,12 @@ static int local_initialize_chemistry_data_(
       std::pow(my_units->a_value * my_units->a_units, 3.0);
   }
 
+
   // Compute rate tables.
-  if (grackle::impl::initialize_rates(my_chemistry, my_rates, my_units,
-                                      co_length_units, co_density_units,
-                                      reg_builder)
+  if (GRIMPL_NS::initialize_rates(my_chemistry, my_rates, my_units,
+                                  co_length_units, co_density_units,
+                                  species_initialize_info_rslt.value(),
+                                  &reg_builder)
       != GR_SUCCESS) {
     fprintf(stderr, "Error in initialize_rates.\n");
     return GR_FAIL;
@@ -382,24 +492,45 @@ static int local_initialize_chemistry_data_(
     return GR_FAIL;
   }
 
+  // initialize photo-rxn recipes
+  // -> all of the reaction-specific parameters in my_chemistry will be updated
+  //    accordingly
+  {
+    Expected<GRIMPL_NS::radiative::RxnRateRecipes, Error> rslt =
+        GRIMPL_NS::radiative::prepare_recipes(*my_chemistry);
+    if (!rslt.has_value()) {
+      rslt.error()
+          .context_literal("Error in radiative::prepare_recipes")
+          .write(stderr);
+      return GR_FAIL;
+    }
+    my_rates->opaque_storage->kph_recipes = std::move(rslt).value();
+  }
+
   /* Initialize UV Background data. */
-  if (grackle::impl::initialize_UVbackground_data(my_chemistry, my_rates)
+  if (GRIMPL_NS::initialize_UVbackground_data(my_chemistry, my_rates)
       != GR_SUCCESS) {
     fprintf(stderr, "Error in initialize_UVbackground_data.\n");
     return GR_FAIL;
+  }
+
+  {
+    Expected<void, Error> rslt = GRIMPL_NS::add_UVbkg_recipies_to_RegBuilder(
+        reg_builder, *my_chemistry);
+    if (!rslt.has_value()) {
+      rslt.error()
+          .context_literal("Error in add_UVbkg_recipies_to_RegBuilder")
+          .write(stderr);
+      return GR_FAIL;
+    }
   }
 
   /* store a copy of the initial units */
   my_rates->initial_units = *my_units;
 
   // initialize the registry
-  if (grackle::impl::ratequery::RegBuilder_misc_recipies(reg_builder,
-                                                         my_chemistry)
-      != GR_SUCCESS){
-    return GrPrintAndReturnErr("error in RegBuilder_misc_recipies");
-  }
-  my_rates->opaque_storage->registry = new grackle::impl::ratequery::Registry(
-    grackle::impl::ratequery::RegBuilder_consume_and_build(reg_builder)
+  my_rates->opaque_storage->registry = new GRIMPL_NS::ratequery::Registry(
+    reg_builder.consume_and_build()
   );
 
   if (grackle_verbose) {
@@ -465,20 +596,6 @@ static int local_initialize_chemistry_data_(
   }
 
   return GR_SUCCESS;
-}
-
-
-extern "C" int local_initialize_chemistry_data(chemistry_data *my_chemistry,
-                                               chemistry_data_storage *my_rates,
-                                               code_units *my_units)
-{
-  namespace rate_q = grackle::impl::ratequery;
-  rate_q::RegBuilder reg_builder = rate_q::new_RegBuilder();
-
-  int out = local_initialize_chemistry_data_(my_chemistry, my_rates, my_units,
-                                             &reg_builder);
-  rate_q::drop_RegBuilder(&reg_builder);
-  return out;
 }
 
 extern "C" int initialize_chemistry_data(code_units *my_units)
@@ -552,13 +669,7 @@ extern "C" int local_free_chemistry_data(chemistry_data *my_chemistry,
     GRACKLE_FREE(my_rates->gas_grain);
     GRACKLE_FREE(my_rates->gas_grain2);
 
-    grackle::impl::free_interp_grid_(&my_rates->LH2);
-    grackle::impl::free_interp_grid_(&my_rates->LHD);
-
-    // we deal with freeing other interp grids inside of
-    // free_misc_species_cool_rates
-
-    grackle::impl::free_interp_grid_(&my_rates->alphap);
+    GRACKLE_FREE(my_rates->cieY06);
 
     GRACKLE_FREE(my_rates->k13dd);
     GRACKLE_FREE(my_rates->h2dust);
@@ -575,11 +686,6 @@ extern "C" int local_free_chemistry_data(chemistry_data *my_chemistry,
   grackle::impl::free_cloudy_data(&my_rates->cloudy_metal, my_chemistry,
                                   /* primordial */ 0);
   grackle::impl::free_UVBtable(&my_rates->UVbackground_table);
-
-  if (grackle::impl::free_misc_species_cool_rates(my_chemistry, my_rates) != GR_SUCCESS) {
-    fprintf(stderr, "Error in free_metal_chemistry_rates.\n");
-    return GR_FAIL;
-  }
 
   delete my_rates->opaque_storage;
   my_rates->opaque_storage = nullptr;

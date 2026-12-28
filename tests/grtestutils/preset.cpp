@@ -75,19 +75,19 @@ InitStatus setup_chemistry_data_from_preset(chemistry_data* my_chem,
     }
     case ChemPreset::primchem4_dustspecies3: {
       my_chem->primordial_chemistry = 4;
-      my_chem->dust_chemistry = 1;
+      my_chem->dust_chemistry = 2;
       my_chem->metal_chemistry = 1;
       my_chem->dust_species = 3;
-      my_chem->use_dust_density_field = 1;
+      my_chem->use_dust_density_field = 0;
       my_chem->multi_metals = 0;
       return InitStatus::success;
     }
     case ChemPreset::primchem4_dustspecies3_allinjectpaths: {
       my_chem->primordial_chemistry = 4;
-      my_chem->dust_chemistry = 1;
+      my_chem->dust_chemistry = 2;
       my_chem->metal_chemistry = 1;
       my_chem->dust_species = 3;
-      my_chem->use_dust_density_field = 1;
+      my_chem->use_dust_density_field = 0;
       my_chem->multi_metals = 1;
       return InitStatus::success;
     }

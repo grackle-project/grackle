@@ -24,6 +24,7 @@
   #error "it is an error for GRIMPL_PUBLIC_INCLUDE to be defined"
 #endif /* GRIMPL_PUBLIC_INCLUDE */
 
+#include <stdint.h>
 
 // include the private headers
 #include "grackle_types.h"
@@ -152,6 +153,14 @@ static inline int gr_check_consistency(void) {
 }
 
 int gr_initialize_field_data(grackle_field_data *my_fields);
+
+int gr_get_field_id(const chemistry_data_storage* my_rates, int64_t category,
+                    const char* name, int64_t* out);
+int gr_get_field_name(const chemistry_data_storage* my_rates, int64_t category,
+                      int64_t id, const char** out);
+
+int gr_global_get_field_id(int64_t category, const char* name, int64_t* out);
+int gr_global_get_field_name(int64_t category, int64_t id, const char** out);
 
 /// unstable/experimental machinery
 /// ===============================
@@ -387,7 +396,7 @@ enum grunstable_ratequery_prop_kind {
 int grunstable_ratequery_prop(const chemistry_data_storage* my_rates,
                               grunstable_rateid_type rate_id,
                               enum grunstable_ratequery_prop_kind prop_kind,
-                              long long* ptr);
+                              int64_t* ptr);
 
 /// Query the name (and optionally the rate_id) of the ith registered rate
 ///
