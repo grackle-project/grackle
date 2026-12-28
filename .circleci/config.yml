@@ -367,12 +367,13 @@ jobs:
           command: |
             cmake --preset ci-linux-omp
             cmake --build build_ci-linux-omp
+
+      # this runs the regular test-suite AND cxx_omp_example
+      # -> the execution of cxx_omp_example is currently hardcoded to use 4 openmp
+      #    threads
       - run:
-          name: "run the OpenMP example"
-          command: ./cxx_omp_example
-          working_directory: build_ci-linux-omp/examples
-          environment:
-            OMP_NUM_THREADS: 4
+          name: "Run the suite of tests that operate directly on the core-library compiled with OpenMP."
+          command: ctest --test-dir build_ci-linux-omp --output-on-failure
 
       - run:
           name: "Run clang-tidy"
