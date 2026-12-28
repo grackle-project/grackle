@@ -578,12 +578,9 @@ std::pair<Timings, Timings> do_work(bool tabulated_mode, const Config& conf,
 }
 
 
-//-------------------------------------------------------------------------------------------------------
-// Function    :  main
-// Description :  Main function
-//
-// Note        :  Test different routines in Grackle using single and multiple OpenMP threads
-//-------------------------------------------------------------------------------------------------------
+/// @brief  Main function
+///
+/// Test different routines in Grackle using single and multiple OpenMP threads
 int main(int argc, char *argv[])
 {
   // set the defaults for the command-line options
@@ -723,21 +720,28 @@ int main(int argc, char *argv[])
 
   return EXIT_SUCCESS;
 
-} // FUNCTION : main
+}
 
 
-
-//-------------------------------------------------------------------------------------------------------
-// Function    :  InvokeGrackle
-// Description :  Invoke different routines in Grackle
-//
-// Note        :  1. The pointer "output" is used to store the updated
-//                   cooling_time/pressure/temperature/gamma
-//                2. Several input fields are reinitialized here to ensure they are the same
-//                   when comparing single- and multi-threads results
-//
-// Return      :  Elapsed time
-//-------------------------------------------------------------------------------------------------------
+/// @brief Invoke the specified Grackle routine
+///
+/// The pointer @p output is used to store the updated
+/// cooling_time/pressure/temperature/gamma
+///
+/// @returns elapsed time (in seconds)
+///
+/// Several input fields are reinitialized here to ensure they are the same
+/// when comparing single- and multi-threads results
+///
+/// Future Changes
+/// --------------
+/// - we should probably always reinitialize input-fields or never reinitialize
+///   them. Right now we only reinitialize fields for certain values of
+///   @p routine
+/// - We should stop tracking unique variants of @p routine for tabulated and
+///   chemistry mode. If we want to continue differentiating between these
+///   modes in this function, that difference should be specified by a separate
+///   argument (this will simplify a lot of other logic)
 float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter, const int NCell,
                      const int RSeed, const gr_float D0, const gr_float T0, const gr_float FAmp,
                      code_units *my_units, grackle_field_data *my_fields, double dt,
@@ -893,23 +897,19 @@ float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter
   return ( ( tv2.tv_sec*1000000 + tv2.tv_usec )
           -( tv1.tv_sec*1000000 + tv1.tv_usec ) )*1.0e-6/(float)NIter;
 
-} // FUNCTION : InvokeGrackle
+}
 
 
-
-//-------------------------------------------------------------------------------------------------------
-// Function    :  CompareResult
-// Description :  Compare the single- and multi-threads results
-//
-// Note        :  1. We expect even the round-off errors are the same
-//                2. Program will be terminated if any inconsistency is found
-//-------------------------------------------------------------------------------------------------------
+/// @brief Compare the single- and multi-threads results
+///
+/// We expect even the round-off errors are the same
+/// The program will be terminated if any inconsistency is found
 void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const int NCell, const int NField )
 {
 
-    fprintf( stdout, "   Checking results ... " ); fflush( stdout );
+  fprintf( stdout, "   Checking results ... " ); fflush( stdout );
 
-    for (int v=0; v<NField; v++)
+  for (int v=0; v<NField; v++) {
     for (int i=0; i<NCell; i++)
     {
       // we expect even the round-off errors are the same
@@ -921,7 +921,8 @@ void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const 
         exit( EXIT_FAILURE );
       }
     }
+  }
 
-    fprintf( stdout, "passed\n" ); fflush( stdout );
+  fprintf( stdout, "passed\n" ); fflush( stdout );
 
-} // FUNCTION : CompareResult
+}
