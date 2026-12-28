@@ -431,9 +431,6 @@ inline void model_H2I_dissociation_shielding(
   if (my_chemistry->primordial_chemistry <= 1) {
     return;
   }
-  GR_INTERNAL_REQUIRE((my_chemistry->H2_self_shielding != 1) ||
-                          (my_fields->H2_self_shielding_length != nullptr),
-                      "H2_self_shielding == 1 needs precomputed lengths");
 
   // Construct views of fields referenced in several parts of this function.
   FortranView<const gr_float***> d(

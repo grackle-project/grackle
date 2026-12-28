@@ -11,11 +11,11 @@
 / software.
 ************************************************************************/
 
+#include <algorithm>
 #include <cstdio>
 #include "grackle.h"
 #include "cool_multi_time.hpp"
 #include "internal_units.hpp"
-#include "self_shielding_err_check.hpp"
 #include "update_UVbackground_rates.hpp"
 
 extern "C" int local_calculate_cooling_time(chemistry_data *my_chemistry,
@@ -76,11 +76,15 @@ extern "C" int local_calculate_cooling_time(chemistry_data *my_chemistry,
 
   GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
 
-  /* Error checking for H2 shielding approximation */
-  if (grackle::impl::self_shielding_err_check(my_chemistry, my_fields,
-                                              "local_calculate_temperature")
-      != GR_SUCCESS) {
-    return GR_FAIL;
+  /* The cooling routines construct 3D views, but callers only supply
+   * grid_rank dimensions. Give each missing axis an extent of one. */
+  int dimensions[3] = {1, 1, 1};
+  grackle_field_data padded_fields;
+  if (my_fields->grid_rank < 3) {
+    std::copy_n(my_fields->grid_dimension, my_fields->grid_rank, dimensions);
+    padded_fields = *my_fields;
+    padded_fields.grid_dimension = dimensions;
+    my_fields = &padded_fields;
   }
 
   /* Solve cooling equations. */

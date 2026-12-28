@@ -17,7 +17,6 @@
 #include "grackle.h"
 #include "h2_shielding_length.hpp"
 #include "internal_units.hpp"
-#include "self_shielding_err_check.hpp"
 #include "solve_rate_cool.hpp"
 #include "update_UVbackground_rates.hpp"
 
@@ -79,20 +78,23 @@ extern "C" int local_solve_chemistry(chemistry_data *my_chemistry,
 
   GRIMPL_NS::InternalGrUnits internalu = GRIMPL_NS::new_internalu_(my_units);
 
-  /* Error checking for H2 shielding approximation */
-  if (grackle::impl::self_shielding_err_check(my_chemistry, my_fields,
-                                              "local_solve_chemistry")
-      != GR_SUCCESS) {
+  if (my_chemistry->H2_self_shielding == 1 && my_fields->grid_rank != 3) {
+    std::fprintf(stderr,
+                 "Error in local_solve_chemistry: H2 self-shielding option 1 "
+                 "will only work for 3D Cartesian grids. Use option 2 "
+                 "to provide an array of shielding lengths with "
+                 "H2_self_shielding_length or option 3 to use the "
+                 "local Jeans length.\n");
     return GR_FAIL;
   }
 
   /* When H2_self_shielding == 1, the shielding length of every zone is
-     computed up front (it depends on the density of neighboring zones) and is
-     stored in a temporary buffer. The solver reads the buffer through the
-     H2_self_shielding_length field, exactly like the lengths that the user
-     supplies when H2_self_shielding == 2.
-     -> the buffer is attached to a shallow copy of my_fields, so that the
-        struct provided by the caller is never modified */
+   * computed up front (it depends on the density of neighboring zones) and is
+   * stored in a temporary buffer. The solver reads the buffer through the
+   * H2_self_shielding_length field, exactly like the lengths that the user
+   * supplies when H2_self_shielding == 2.
+   * -> the buffer is attached to a shallow copy of my_fields, so that the
+   *    struct provided by the caller is never modified */
 
   std::vector<gr_float> h2_shielding_length;
   grackle_field_data fields_with_h2_length;
@@ -100,10 +102,18 @@ extern "C" int local_solve_chemistry(chemistry_data *my_chemistry,
 
   if ((my_chemistry->H2_self_shielding == 1) &&
       (my_chemistry->primordial_chemistry > 1)) {
+    if (my_fields->grid_dx <= 0) {
+      std::fprintf(stderr,
+                   "Error in local_solve_chemistry: H2 self-shielding option 1 "
+                   "and primordial chemistry options of 2 or more require that "
+                   "grid_dx has a positive value.\n");
+      return GR_FAIL;
+    }
+
     const int *dim = my_fields->grid_dimension;
     h2_shielding_length.assign(
       static_cast<std::size_t>(dim[0]) * dim[1] * dim[2], 0.);
-    grackle::impl::calc_h2_sobolev_shielding_length(
+    GRIMPL_NS::calc_h2_sobolev_shielding_length(
       my_fields, internalu, h2_shielding_length.data());
 
     fields_with_h2_length = *my_fields;

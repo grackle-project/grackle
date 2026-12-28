@@ -150,7 +150,6 @@ add_library(Grackle_Grackle
   rate_functions.cpp
   rate_timestep_g.cpp rate_timestep_g.hpp
   scale_fields.cpp scale_fields.hpp
-  self_shielding_err_check.hpp
   solve_rate_cool.cpp solve_rate_cool.hpp
   step_rate_gauss_seidel.cpp step_rate_gauss_seidel.hpp
   step_rate_newton_raphson.hpp
