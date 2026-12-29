@@ -312,6 +312,29 @@ struct MiscLUT_GrFlt {
   };
 };
 
+/// Invokes the specified function object @p f for each field pointer tracked
+/// by @p fields with a counterpart int @ref MiscLUT_GrFlt
+///
+/// @param fields the object to iterate through (it CANNOT be a nullptr)
+/// @param f the function object, to be invoked for each pointer.
+///
+/// The function signature should look like one of the following:
+/// - `f(int i, const gr_float* p)`
+/// - `f(int i, const gr_float*& p)`
+/// - `f(int i, gr_float* p)`
+template <class Fn>
+inline void for_each_misc_GrFlt_ptr_(const grackle_field_data* fields, Fn f) {
+  GR_INTERNAL_REQUIRE(fields != nullptr, "sanity check failed!");
+  f(MiscLUT_GrFlt::density, fields->density);
+  f(MiscLUT_GrFlt::metal_density, fields->metal_density);
+  f(MiscLUT_GrFlt::dust_density, fields->dust_density);
+  f(MiscLUT_GrFlt::volumetric_heating_rate, fields->volumetric_heating_rate);
+  f(MiscLUT_GrFlt::specific_heating_rate, fields->specific_heating_rate);
+  f(MiscLUT_GrFlt::RT_heating_rate, fields->RT_heating_rate);
+  f(MiscLUT_GrFlt::H2_self_shielding_length, fields->H2_self_shielding_length);
+  f(MiscLUT_GrFlt::isrf_habing, fields->isrf_habing);
+}
+
 enum struct AccessMode { Const, Mutable };
 
 }  // namespace fadapt_detail
@@ -395,7 +418,9 @@ private:
   /// wraps the field slots tracked by
   /// @ref grackle_field_data::radiative_rxn_rates
   Multi1DGrFltView radiative_rxn_rates_;
-  /// wraps the field slots indexed by @ref fadapt_detail::MiscLUT_GrFlt
+
+  /// wraps miscellaneous field slots, internally indexed by
+  /// @ref fadapt_detail::MiscLUT_GrFlt
   Multi1DGrFltView misc_fields_;
 
   /// @brief Primary Constructor
@@ -407,7 +432,7 @@ private:
                    Multi1DView<gr_float> misc_fields)
       : inject_pathway_metal_density_(inject_pathway_metal_density),
         radiative_rxn_rates_(radiative_rxn_rates),
-        misc_fields_(misc_fields_) {}
+        misc_fields_(misc_fields) {}
 
 public:
   MiscFieldAdaptor() = default;
@@ -446,7 +471,7 @@ public:
 
 #define GRIMPL_DEFINE_ACCESS_METHOD(NAME)                                      \
   GrFlt_Ptr_type NAME() const {                                                \
-    return misc_fields_.contig_ptr1d(fadapt_detail::MiscLUT_GrFlt::NAME);      \
+    return misc_fields_.contig1d_ptr(fadapt_detail::MiscLUT_GrFlt::NAME);      \
   }
 
   GRIMPL_DEFINE_ACCESS_METHOD(density)
@@ -544,6 +569,9 @@ class FieldAdaptorManager {
   // tracks number of radiative reaction rates and injection pathways
   int n_radiative_rxn_rates_, n_inject_pathways_;
 
+  // tracks field ptrs with counterparts in @ref fadapt_detail::MiscLUT_GrFlt
+  std::vector<gr_float*> misc_arr_of_ptrs_grflt_;
+
 public:
   /// Override the wrapped @ref grackle_field_data pointer (and associated
   /// @ref chemistry_data_storage pointer).
@@ -606,8 +634,26 @@ public:
 
   /// @brief retrieve views of the miscellaneous unevolved field data
   MutableMiscFieldAdaptor get_misc_field_data(IndexRange idx_range) const {
-    MutableMiscFieldAdaptor out;
-    return out;
+    int i_extent = field_data_->grid_dimension[0];
+
+    Multi1DView<gr_float> tmp[3] = {
+        Multi1DView<gr_float>(field_data_->inject_pathway_metal_density,
+                              n_inject_pathways_, i_extent),
+        Multi1DView<gr_float>(field_data_->radiative_rxn_rates,
+                              n_radiative_rxn_rates_, i_extent),
+        Multi1DView<gr_float>(misc_arr_of_ptrs_grflt_.data(),
+                              misc_arr_of_ptrs_grflt_.size(), i_extent),
+    };
+
+    // we intentionally use i = 0 so that we properly support loops from
+    // idx_range.i_start to idx_range.i_stop
+    int ptr_offset = layoutleft_3D_index_to_1D_(field_data_->grid_dimension, 0,
+                                                idx_range.j, idx_range.k);
+    for (Multi1DView<gr_float>& multi_view : tmp) {
+      multi_view.override_ptr_offset_and_ilen(ptr_offset, i_extent);
+    }
+
+    return MutableMiscFieldAdaptor(tmp[0], tmp[1], tmp[2]);
   }
 };
 
