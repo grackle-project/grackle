@@ -110,8 +110,6 @@ int calc_tdust_3d(gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
                                       ? DensityUnitKind::COMOVING
                                       : DensityUnitKind::PROPER;
 
-  const double mh_local_var = constants::mH_grflt;
-
   // Loop over zones, and do an entire i-column in one go
   const IndexHelper idx_helper = build_index_helper_(my_fields);
 
@@ -189,21 +187,26 @@ int calc_tdust_3d(gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
             (gr_float)(1.0) / (gr_float)std::pow(internalu.a_value, 3);
         scale_fields_dust(factor, idx_range, my_chemistry, my_fields,
                           sp_densities, my_rates);
+
+        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+          if (itmask[i] != MASK_FALSE) {
+            rhoH[i] *= factor;
+          }
+        }
+      } else {
+        // we do this for historical consistency...
+        // -> I'm not convinced this is correct
+        double factor = (internalu.urho / constants::mH_grflt) /
+                        internalu_calc_dom_(internalu);
+        for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+          if (itmask[i] != MASK_FALSE) {
+            rhoH[i] *= factor;
+          }
+        }
       }
 
       mask::fill_itmask_metal(itmask_metal.data(), itmask.data(),
                               metallicity.data(), idx_range, my_chemistry);
-
-      // adjust rhoH since we did not convert to proper before computing it
-      double dom = internalu_calc_dom_(internalu);
-      double inv_dom = 1.0 / dom;
-      double rhoH_factor = (internalu.urho / mh_local_var) * inv_dom;
-      // Compute hydrogen number density
-      for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        if (itmask[i] != MASK_FALSE) {
-          rhoH[i] *= rhoH_factor;
-        }
-      }
 
       // compute dust temperatures in the index-range
       dust_solver.calc_target_Tdust(
