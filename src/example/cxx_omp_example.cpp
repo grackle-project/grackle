@@ -1,22 +1,33 @@
-/***********************************************************************
-/
-/ Example executable using libgrackle
-/
-/
-/ Copyright (c) 2013, Enzo/Grackle Development Team.
-/
-/ Distributed under the terms of the Enzo Public Licence.
-/
-/ The full license is in the file LICENSE, distributed with this 
-/ software.
-************************************************************************/
+//===----------------------------------------------------------------------===//
+//
+// See the LICENSE file for license and copyright information
+// SPDX-License-Identifier: NCSA AND BSD-3-Clause
+//
+//===----------------------------------------------------------------------===//
+///
+/// @file
+/// Example executable using libgrackle and OpenMP
+///
+//===----------------------------------------------------------------------===//
 
-#include <stdlib.h>
+// this file serves 2 purposes:
+// 1. it's an example for how to use OpenMP with grackle
+// 2. it produces an executable for probing how different OpenMP choices affect
+//    performance and for checking correctness.
+//
+// In the future, I suspect that we may want to create a dedicated "example"
+// and shift the testing logic into grackle's test directory (reusing/extending
+// existing testing logic wherever it makes sense). This will be increasingly
+// important as we begin adding GPU-support
+
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
 #include <unistd.h>
 #include "sys/time.h"
+#include <cstdio>
+#include <cstdlib>
+#include <utility>
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -26,131 +37,128 @@
 #define mh     1.67262171e-24
 #define kboltz 1.3806504e-16
 
-// random fluctuation
-#define FLUC( Amp )   ( ( (gr_float)rand()/RAND_MAX )*2.0*Amp - Amp + 1.0 )
+/// @brief this used to be a macro
+[[gnu::always_inline]] inline double FLUC(gr_float Amp) {
+  // todo: stop using rand
+  // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.rand)
+  return ( ( (gr_float)rand()/RAND_MAX )*2.0*Amp - Amp + 1.0 );
+}
 
 // Grackle routines (TAB for tabulated cooling; CHE for non-equilibrium chemistry)
 enum Routine_t { TAB_COOL=1, TAB_TIME=2, TAB_TEMP=3, TAB_PRES=4,
                  CHE_COOL=5, CHE_TIME=6, CHE_TEMP=7, CHE_PRES=8, CHE_GAMA=9, CHE_DUST=10 };
 
 // function prototypes
-float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter, const int NCell,
-                     const int RSeed, const gr_float D0, const gr_float T0, const gr_float FAmp,
-                     code_units *my_units, grackle_field_data *my_fields, double dt_value,
-                     gr_float *output );
-void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const int NCell, const int NField );
+float InvokeGrackle(Routine_t Routine, int NThread, int NIter, int NCell,
+                    int RSeed, gr_float D0, gr_float T0, gr_float FAmp,
+                    code_units *my_units, grackle_field_data *my_fields, double dt_value,
+                    gr_float *output );
+void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, int NCell, int NField );
 
+enum class RunMode {
+  SingleThread, MultiThread, Both
+};
 
-
-
-//-------------------------------------------------------------------------------------------------------
-// Function    :  main
-// Description :  Main function
-//
-// Note        :  Test different routines in Grackle using single and multiple OpenMP threads
-//-------------------------------------------------------------------------------------------------------
-int main(int argc, char *argv[])
-{
-
-  // read the command-line options
-# ifdef _OPENMP
-  int NThread=omp_get_max_threads();
-# else
-  int NThread=1;
-# endif
-  int NIter=10, NCell1D=16, c;
-  int Mode=3; // (1/2/3) => (single-thread/multi-thread/both)
-
-  while ( (c = getopt(argc, argv, "ht:a:n:m:")) != -1 )
-  {
-    switch ( c )
-    {
-      case 't': NThread = atoi(optarg);   break;
-      case 'a': NIter   = atoi(optarg);   break;
-      case 'n': NCell1D = atoi(optarg);   break;
-      case 'm': Mode    = atoi(optarg);   break;
-      case 'h': 
-      case '?': fprintf( stderr, "usage: %s\n", argv[0] );
-                fprintf( stderr, "       %s\n", "[-h (for help)]" );
-                fprintf( stderr, "       %s\n", "[-t number of OpenMP threads [max]]" );
-                fprintf( stderr, "       %s\n", "[-a number of iterations [10]]" );
-                fprintf( stderr, "       %s\n", "[-n number of cells along each direction [16]]" );
-                fprintf( stderr, "       %s\n", "[-m (1/2/3) => (single-thread/multi-thread/both) [3]]" );
-                exit( 1 );
-    }
+static RunMode parse_run_mode_(const char* arg) {
+  int mode_arg = atoi(arg);
+  switch (mode_arg) {
+    case 1: return RunMode::SingleThread;
+    case 2: return RunMode::MultiThread;
+    case 3: return RunMode::Both;
+    default:
+      fprintf(stderr,
+              "ERROR: -m flag must be 1, 2, or 3 (not: \"%s\")\n;", arg);
+      exit( EXIT_FAILURE );
   }
+}
 
-  if ( NThread < 1 )
-  {
-    fprintf( stderr, "ERROR: incorrect input parameter [-t > 1]\n" );
-    exit( EXIT_FAILURE );
-  }
+/// @brief tracks General Configuration
+struct Config {
+  int n_thread;
+  int n_iter;
+  int n_cell_1d;
 
-  if ( NIter < 1 )
-  {
-    fprintf( stderr, "ERROR: incorrect input parameter [-a > 1]\n" );
-    exit( EXIT_FAILURE );
-  }
+  int get_N3() const { return n_cell_1d * n_cell_1d * n_cell_1d; }
+};
 
-  if ( NCell1D < 1 )
-  {
-    fprintf( stderr, "ERROR: incorrect input parameter [-n > 1]\n" );
-    exit( EXIT_FAILURE );
-  }
+/// @brief Tracks initial condition properties 
+struct ICProps {
+  gr_float D0    = 1.0e0;  ///< background density (in my_units.density_units)
+  gr_float Temp0 = 1.0e3;  ///< background temperature (in K)
+  gr_float FAmp  = 0.1;    ///< perturbation amplitude
+  int      RSeed = 123;    ///< random seed
 
-  if ( Mode < 1  ||  Mode > 3 )
-  {
-    fprintf( stderr, "ERROR: incorrect input parameter [-m 1/2/3]\n" );
-    exit( EXIT_FAILURE );
-  }
+  // the following are all used to initialize code_units struct
+  // (these are conversions from code units to cgs)
+  int initu_comoving_coordinates   = 0;  ///< 1 if cosmological sim, 0 if not
+  double initu_density_units = 1.67e-24;
+  double initu_length_units  = 1.0;
+  double initu_time_units    = 1.0e12;
+  double initu_a_units       = 1.0;      ///< units for the expansion factor
+  double initial_redshift    = 0.0;      ///< used to infer expansion factor
+};
 
+/// @brief tracks a set of timings
+///
+/// @note it might be better to replace this with std::map<Routine_t, float>
+struct Timings {
+  float Cool = 0.0f;
+  float Time = 0.0f;
+  float Temp = 0.0f;
+  float Pres = 0.0f;
+  float Gama = 0.0f;
+  float Dust = 0.0f;
+};
 
-  char  FileName[100]  = "Table__OMP_Performance";
-  const gr_float D0    = 1.0e0;   // background density (in my_units.density_units)
-  const gr_float Temp0 = 1.0e3;   // background temperature (in K)
-  const gr_float FAmp  = 0.1;     // perturbation amplitude
-  const int      RSeed = 123;     // random seed
+/// @brief does the heavy-lifting of the test program
+///
+/// This returns timings for a run with only a single thread and timings for a
+/// run with multiple fields. One of the returned @ref Timings objects will
+/// hold dummy values if `run_mode != RunMode::Both`.
+///
+/// This function currently cuts some corners. We really should use a separate
+/// `chemistry_data` structs for single-threaded and multi-threaded modes (this
+/// difference is going to become more significant as we add support for GPUs).
+/// There are essentially 2 ways of doing this:
+/// 1. if we continue using the global `grackle_data` configuration object then
+///    this function should do all work for just single threaded or multi
+///    threaded data and retain all relevant data for later comparison (we
+///    would probably want to rething the `run_mode` argument)
+/// 2. if we start using local `chemistry_data` structs, we also have the
+///    option of creating 2 structs within this function
+std::pair<Timings, Timings> do_work(bool tabulated_mode, const Config& conf,
+                                    const ICProps& ic_props, RunMode run_mode) {
+  const gr_float D0 = ic_props.D0;  // background density (in my_units.density_units)
+  const gr_float Temp0 = ic_props.Temp0;   // background temperature (in K)
+  const gr_float FAmp = ic_props.FAmp;     // perturbation amplitude
+  const int      RSeed = ic_props.RSeed;   // random seed
 
-  float T_CoolT_t1=0.0, T_CoolT_tN=0.0; // computation time for different routines
-  float T_TimeT_t1=0.0, T_TimeT_tN=0.0;
-  float T_TempT_t1=0.0, T_TempT_tN=0.0;
-  float T_PresT_t1=0.0, T_PresT_tN=0.0;
+  // construct the objects that track timings for 1 thread and N threads
+  Timings time_1, time_N;
 
-  float T_CoolC_t1=0.0, T_CoolC_tN=0.0;
-  float T_TimeC_t1=0.0, T_TimeC_tN=0.0;
-  float T_TempC_t1=0.0, T_TempC_tN=0.0;
-  float T_PresC_t1=0.0, T_PresC_tN=0.0;
-  float T_GamaC_t1=0.0, T_GamaC_tN=0.0;
-  float T_DustC_t1=0.0, T_DustC_tN=0.0;
-
-
-  // Check the consistency
-  if (gr_check_consistency() != GR_SUCCESS) {
-    fprintf(stderr, "Error in gr_check_consistency.\n");
-    return EXIT_FAILURE;
-  }
-
-  // Disable output
-  grackle_verbose = 0;
+  const char* chem_mode_descr =
+      (tabulated_mode) ? "tabulated" : "non-equilibrium chemistry";
 
   /*********************************************************************
   / Initial setup of units and chemistry objects.
   / This should be done at simulation start.
   *********************************************************************/
 
-  // Set initial redshift (for internal units).
-  double initial_redshift = 0.;
-
   // First, set up the units system.
   // These are conversions from code units to cgs.
   code_units my_units;
-  my_units.comoving_coordinates = 0;    // 1 if cosmological sim, 0 if not
-  my_units.density_units        = 1.67e-24;
-  my_units.length_units         = 1.0;
-  my_units.time_units           = 1.0e12;
-  my_units.a_units              = 1.0;  // units for the expansion factor
-  // Set expansion factor to 1 for non-cosmological simulation.
-  my_units.a_value = 1. / (1. + initial_redshift) / my_units.a_units;
+  my_units.comoving_coordinates = ic_props.initu_comoving_coordinates;
+  my_units.density_units        = ic_props.initu_density_units;
+  my_units.length_units         = ic_props.initu_length_units;
+  my_units.time_units           = ic_props.initu_time_units;
+  my_units.a_units              = ic_props.initu_a_units;
+
+  // Set expansion factor.
+  {
+    double initial_redshift = ic_props.initial_redshift;
+    my_units.a_value = 1. / (1. + initial_redshift) / my_units.a_units;
+  }
+  // next line hasn't been necessary for a while
   set_velocity_units(&my_units);
 
   // Second, create a chemistry object for parameters.  This needs to be a pointer.
@@ -158,7 +166,7 @@ int main(int argc, char *argv[])
   my_grackle_data = new chemistry_data;
   if (set_default_chemistry_parameters(my_grackle_data) == 0) {
     fprintf( stderr, "Error in set_default_chemistry_parameters.\n" );
-    return 0;
+    exit(EXIT_FAILURE);
   }
 
   // Set parameter values for chemistry.
@@ -166,20 +174,26 @@ int main(int argc, char *argv[])
   // or with the grackle_data pointer declared in grackle.h.
   grackle_data->use_grackle            = 1;          // chemistry on
   grackle_data->with_radiative_cooling = 1;          // cooling on
-  grackle_data->primordial_chemistry   = 0;          // fully tabulated cooling
+  if (tabulated_mode) {
+    grackle_data->primordial_chemistry = 0;   // fully tabulated cooling
+    // TODO: can we re-enable photoelectric heating?
+    grackle_data->dust_chemistry       = 0;   // dust processes
+  } else {
+    grackle_data->primordial_chemistry = 3;   // molecular network with H, He, D
+    grackle_data->dust_chemistry       = 1;   // dust processes
+  }
   grackle_data->metal_cooling          = 1;          // metal cooling on
-  grackle_data->dust_chemistry         = 1;          // dust processes
   grackle_data->UVbackground           = 1;          // UV background on
   grackle_data->grackle_data_file      = "../../input/CloudyData_UVB=HM2012.h5"; // data file
 # ifdef _OPENMP
-  grackle_data->omp_nthreads           = NThread;    // number of OpenMP threads
+  grackle_data->omp_nthreads           = conf.n_thread;    // number of OpenMP threads
                                                     // (remove this line if Grackle is not compiled with OpenMP support)
 # endif
 
   // Finally, initialize the chemistry object.
   if ( initialize_chemistry_data(&my_units) == 0 ) {
     fprintf( stderr, "Error in initialize_chemistry_data.\n" );
-    return EXIT_FAILURE;
+    exit(EXIT_FAILURE);
   }
 
   grackle_field_data my_fields_t1, my_fields_tN;
@@ -188,7 +202,7 @@ int main(int argc, char *argv[])
 
   // Set grid dimension and size.
   // grid_start and grid_end are used to ignore ghost zones.
-  const int N3        = NCell1D*NCell1D*NCell1D;
+  const int N3        = conf.get_N3();
   const int grid_rank = 3;
 
   my_fields_t1.grid_rank = grid_rank;
@@ -207,13 +221,13 @@ int main(int argc, char *argv[])
   // start indices, and end indices to 0.
   for (int i=0; i<3; i++)
   {
-    my_fields_t1.grid_dimension[i] = NCell1D; // the active dimension not including ghost zones.
+    my_fields_t1.grid_dimension[i] = conf.n_cell_1d; // the active dimension not including ghost zones.
     my_fields_t1.grid_start    [i] = 0;
-    my_fields_t1.grid_end      [i] = NCell1D-1;
+    my_fields_t1.grid_end      [i] = conf.n_cell_1d-1;
 
-    my_fields_tN.grid_dimension[i] = NCell1D; // the active dimension not including ghost zones.
+    my_fields_tN.grid_dimension[i] = conf.n_cell_1d; // the active dimension not including ghost zones.
     my_fields_tN.grid_start    [i] = 0;
-    my_fields_tN.grid_end      [i] = NCell1D-1;
+    my_fields_tN.grid_end      [i] = conf.n_cell_1d-1;
   }
 
   // Allocate field arrays. (t1/tN for single-/multi-thread results)
@@ -241,10 +255,6 @@ int main(int argc, char *argv[])
   my_fields_t1.HDI_density      = new gr_float[N3];
   my_fields_t1.volumetric_heating_rate = NULL;
   my_fields_t1.specific_heating_rate   = NULL;
-  my_fields_t1.RT_HI_ionization_rate   = NULL;
-  my_fields_t1.RT_HeI_ionization_rate  = NULL;
-  my_fields_t1.RT_HeII_ionization_rate = NULL;
-  my_fields_t1.RT_H2_dissociation_rate = NULL;
   my_fields_t1.RT_heating_rate         = NULL;
 
   cooling_time_t1  = new gr_float[N3];
@@ -274,10 +284,6 @@ int main(int argc, char *argv[])
   my_fields_tN.HDI_density      = new gr_float[N3];
   my_fields_tN.volumetric_heating_rate = NULL;
   my_fields_tN.specific_heating_rate   = NULL;
-  my_fields_tN.RT_HI_ionization_rate   = NULL;
-  my_fields_tN.RT_HeI_ionization_rate  = NULL;
-  my_fields_tN.RT_HeII_ionization_rate = NULL;
-  my_fields_tN.RT_H2_dissociation_rate = NULL;
   my_fields_tN.RT_heating_rate         = NULL;
 
   cooling_time_tN  = new gr_float[N3];
@@ -291,7 +297,10 @@ int main(int argc, char *argv[])
   const gr_float T0 = Temp0 / temperature_units;
   const double   dt = 3.15e7 * 1e6 / my_units.time_units;
 
-  // initialize random seed
+  // initialize common field values (and seed value)
+  // -> historically, we **ONLY** did this (call srand & assign values) before
+  //    executing things in tabulated mode and we just retained the already
+  //    initialized values when we turned our attention to chemistry mode
   srand( RSeed );
   
   // initialize input fields
@@ -307,392 +316,224 @@ int main(int argc, char *argv[])
   }
 
 
-  /*********************************************************************
-  / 1. Tabulated cooling 
-  *********************************************************************/
-
-  // 1-1. Evolve tabulated cooling for dt
-  fprintf( stdout, "Calculating cooling (tabulated) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
+  // 1) Evolve chemistry/cooling for dt
   {
-    T_CoolT_t1
-      = InvokeGrackle( TAB_COOL, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, NULL );
+    fprintf(stdout, "Calculating cooling (%s) ...\n", chem_mode_descr);
+    fflush(stdout);
+    Routine_t routine = (tabulated_mode) ? TAB_COOL : CHE_COOL;
+    // single-thread
+    if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
+    {
+      time_1.Cool
+        = InvokeGrackle(routine, 1, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_t1, dt, NULL );
+    }
+  
+    // multi-thread
+    if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
+    {
+      time_N.Cool
+        = InvokeGrackle(routine, conf.n_thread, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_tN, dt, NULL );
+    }
+  
+    // check results
+    if ( run_mode == RunMode::Both  && tabulated_mode) {
+      const int NField = 1;
+      const gr_float *Field_t1[NField] = { my_fields_t1.internal_energy };
+      const gr_float *Field_tN[NField] = { my_fields_tN.internal_energy };
+  
+      CompareResult( Field_t1, Field_tN, N3, NField );
+    } else if (run_mode == RunMode::Both) {
+      const int NField = 13;
+      const gr_float *Field_t1[NField] =
+       { my_fields_t1.HI_density, my_fields_t1.HeI_density, my_fields_t1.HII_density,
+         my_fields_t1.HM_density, my_fields_t1.HeII_density, my_fields_t1.HeIII_density,
+         my_fields_t1.H2I_density, my_fields_t1.H2II_density, my_fields_t1.DI_density,
+         my_fields_t1.DII_density, my_fields_t1.HDI_density, my_fields_t1.e_density,
+         my_fields_t1.internal_energy };
+      const gr_float *Field_tN[NField] =
+       { my_fields_tN.HI_density, my_fields_tN.HeI_density, my_fields_tN.HII_density,
+         my_fields_tN.HM_density, my_fields_tN.HeII_density, my_fields_tN.HeIII_density,
+         my_fields_tN.H2I_density, my_fields_tN.H2II_density, my_fields_tN.DI_density,
+         my_fields_tN.DII_density, my_fields_tN.HDI_density, my_fields_tN.e_density,
+         my_fields_tN.internal_energy };
+
+      CompareResult( Field_t1, Field_tN, N3, NField );
+    }
   }
 
-  // multi-thread
-  if ( Mode != 1 )
+
+  // 2) Calculate cooling time
   {
-    T_CoolT_tN
-      = InvokeGrackle( TAB_COOL, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, NULL );
+    fprintf( stdout, "Calculating cooling time (%s) ...\n", chem_mode_descr);
+    fflush(stdout);
+    Routine_t routine = (tabulated_mode) ? TAB_TIME : CHE_TIME;
+
+    // single-thread
+    if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
+    {
+      time_1.Time
+        = InvokeGrackle(routine, 1, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_t1, dt, cooling_time_t1 );
+    }
+
+    // multi-thread
+    if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
+    {
+      time_N.Time
+        = InvokeGrackle(routine, conf.n_thread, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_tN, dt, cooling_time_tN );
+    }
+
+    // check results
+    if ( run_mode == RunMode::Both )
+    {
+      const int NField = 1;
+      const gr_float *Field_t1[NField] = { cooling_time_t1 };
+      const gr_float *Field_tN[NField] = { cooling_time_tN };
+
+      CompareResult( Field_t1, Field_tN, N3, NField );
+    }
   }
 
-  // check results
-  if ( Mode == 3 )
+  // 3) Calculate temperature
   {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { my_fields_t1.internal_energy };
-    const gr_float *Field_tN[NField] = { my_fields_tN.internal_energy };
+    fprintf( stdout, "Calculating temperature (%s) ...\n", chem_mode_descr);
+    fflush(stdout);
+    Routine_t routine = (tabulated_mode) ? TAB_TEMP : CHE_TEMP;
 
-    CompareResult( Field_t1, Field_tN, N3, NField );
+    // single-thread
+    if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
+    {
+      time_1.Temp
+        = InvokeGrackle(routine, 1, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_t1, dt, temperature_t1 );
+    }
+
+    // multi-thread
+    if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
+    {
+      time_N.Temp
+        = InvokeGrackle(routine, conf.n_thread, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_tN, dt, temperature_tN );
+    }
+
+    // check results
+    if ( run_mode == RunMode::Both )
+    {
+      const int NField = 1;
+      const gr_float *Field_t1[NField] = { temperature_t1 };
+      const gr_float *Field_tN[NField] = { temperature_tN };
+
+      CompareResult( Field_t1, Field_tN, N3, NField );
+    }
   }
 
 
-  // 1-2. Calculate cooling time
-  fprintf( stdout, "Calculating cooling time (tabulated) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
+  // 4) Calculate pressure
   {
-    T_TimeT_t1
-      = InvokeGrackle( TAB_TIME, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, cooling_time_t1 );
+    fprintf(stdout, "Calculating pressure (%s) ...\n", chem_mode_descr);
+    fflush(stdout);
+    Routine_t routine = (tabulated_mode) ? TAB_PRES : CHE_PRES;
+
+    // single-thread
+    if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
+    {
+      time_1.Pres
+        = InvokeGrackle(routine, 1, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_t1, dt, pressure_t1 );
+    }
+  
+    // multi-thread
+    if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
+    {
+      time_N.Pres
+        = InvokeGrackle(routine, conf.n_thread, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_tN, dt, pressure_tN );
+    }
+  
+    // check results
+    if ( run_mode == RunMode::Both )
+    {
+      const int NField = 1;
+      const gr_float *Field_t1[NField] = { pressure_t1 };
+      const gr_float *Field_tN[NField] = { pressure_tN };
+  
+      CompareResult( Field_t1, Field_tN, N3, NField );
+    }
+  }
+  
+
+  // 5) Calculate gamma
+  if (!tabulated_mode) {
+    // we skip this in tabulated mode for historical consistency, (but there's
+    // no reason that this must be skipped)
+    fprintf(stdout, "Calculating gamma (%s) ...\n", chem_mode_descr);
+    fflush(stdout);
+
+    Routine_t routine = CHE_GAMA;
+
+    // single-thread
+    if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
+    {
+      time_1.Gama
+        = InvokeGrackle( routine, 1, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                         &my_units, &my_fields_t1, dt, gamma_t1 );
+    }
+
+    // multi-thread
+    if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
+    {
+      time_N.Gama
+        = InvokeGrackle( routine, conf.n_thread, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                         &my_units, &my_fields_tN, dt, gamma_tN );
+    }
+
+    // check results
+    if ( run_mode == RunMode::Both )
+    {
+      const int NField = 1;
+      const gr_float *Field_t1[NField] = { gamma_t1 };
+      const gr_float *Field_tN[NField] = { gamma_tN };
+
+      CompareResult( Field_t1, Field_tN, N3, NField );
+    }
   }
 
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_TimeT_tN
-      = InvokeGrackle( TAB_TIME, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, cooling_time_tN );
+  // 6) Calculate dust temperature
+  if (!tabulated_mode) {
+    fprintf(stdout, "Calculating dust temperature (%s) ...\n", chem_mode_descr);
+    fflush(stdout);
+
+    Routine_t routine = CHE_DUST;
+
+    // single-thread
+    if ( (run_mode == RunMode::SingleThread) || (run_mode == RunMode::Both) )
+    {
+      time_1.Dust
+        = InvokeGrackle(routine, 1, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_t1, dt, dust_temperature_t1 );
+    }
+
+    // multi-thread
+    if ( (run_mode == RunMode::MultiThread) || (run_mode == RunMode::Both) )
+    {
+      time_N.Dust
+        = InvokeGrackle(routine, conf.n_thread, conf.n_iter, N3, RSeed, D0, T0, FAmp,
+                        &my_units, &my_fields_tN, dt, dust_temperature_tN );
+    }
+
+    // check results
+    if ( run_mode == RunMode::Both )
+    {
+      const int NField = 1;
+      const gr_float *Field_t1[NField] = { dust_temperature_t1 };
+      const gr_float *Field_tN[NField] = { dust_temperature_tN };
+
+      CompareResult( Field_t1, Field_tN, N3, NField );
+    }
   }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { cooling_time_t1 };
-    const gr_float *Field_tN[NField] = { cooling_time_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-
-  // 1-3. Calculate temperature
-  fprintf( stdout, "Calculating temperature (tabulated) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_TempT_t1
-      = InvokeGrackle( TAB_TEMP, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, temperature_t1 );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_TempT_tN
-      = InvokeGrackle( TAB_TEMP, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, temperature_tN );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { temperature_t1 };
-    const gr_float *Field_tN[NField] = { temperature_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-
-  // 1-4. Calculate pressure
-  fprintf( stdout, "Calculating pressure (tabulated) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_PresT_t1
-      = InvokeGrackle( TAB_PRES, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, pressure_t1 );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_PresT_tN
-      = InvokeGrackle( TAB_PRES, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, pressure_tN );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { pressure_t1 };
-    const gr_float *Field_tN[NField] = { pressure_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-
-
-  /*********************************************************************
-  / 2. Non-equilibrium chemistry network
-  *********************************************************************/
-
-  // Set parameter values for chemistry and initialize the chemistry object again
-  grackle_data->primordial_chemistry = 3;  // molecular network with H, He, D
-
-  if ( initialize_chemistry_data(&my_units) == 0 ) {
-    fprintf( stderr, "Error in initialize_chemistry_data.\n" );
-    return EXIT_FAILURE;
-  }
-
-  // 2-1. Evolve chemistry for dt
-  fprintf( stdout, "Calculating cooling (non-equilibrium chemistry) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_CoolC_t1
-      = InvokeGrackle( CHE_COOL, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, NULL );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_CoolC_tN
-      = InvokeGrackle( CHE_COOL, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, NULL );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 13;
-    const gr_float *Field_t1[NField] =
-     { my_fields_t1.HI_density, my_fields_t1.HeI_density, my_fields_t1.HII_density,
-       my_fields_t1.HM_density, my_fields_t1.HeII_density, my_fields_t1.HeIII_density,
-       my_fields_t1.H2I_density, my_fields_t1.H2II_density, my_fields_t1.DI_density,
-       my_fields_t1.DII_density, my_fields_t1.HDI_density, my_fields_t1.e_density,
-       my_fields_t1.internal_energy };
-    const gr_float *Field_tN[NField] =
-     { my_fields_tN.HI_density, my_fields_tN.HeI_density, my_fields_tN.HII_density,
-       my_fields_tN.HM_density, my_fields_tN.HeII_density, my_fields_tN.HeIII_density,
-       my_fields_tN.H2I_density, my_fields_tN.H2II_density, my_fields_tN.DI_density,
-       my_fields_tN.DII_density, my_fields_tN.HDI_density, my_fields_tN.e_density,
-       my_fields_tN.internal_energy };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-
-  // 2-2. Calculate cooling time
-  fprintf( stdout, "Calculating cooling time (non-equilibrium chemistry) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_TimeC_t1
-      = InvokeGrackle( CHE_TIME, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, cooling_time_t1 );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_TimeC_tN
-      = InvokeGrackle( CHE_TIME, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, cooling_time_tN );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { cooling_time_t1 };
-    const gr_float *Field_tN[NField] = { cooling_time_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-
-  // 2-3. Calculate temperature
-  fprintf( stdout, "Calculating temperature (non-equilibrium chemistry) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_TempC_t1
-      = InvokeGrackle( CHE_TEMP, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, temperature_t1 );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_TempC_tN
-      = InvokeGrackle( CHE_TEMP, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, temperature_tN );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { temperature_t1 };
-    const gr_float *Field_tN[NField] = { temperature_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-
-  // 2-4. Calculate pressure
-  fprintf( stdout, "Calculating pressure (non-equilibrium chemistry) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_PresC_t1
-      = InvokeGrackle( CHE_PRES, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, pressure_t1 );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_PresC_tN
-      = InvokeGrackle( CHE_PRES, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, pressure_tN );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { pressure_t1 };
-    const gr_float *Field_tN[NField] = { pressure_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-
-  // 2-5. Calculate gamma 
-  fprintf( stdout, "Calculating gamma (non-equilibrium chemistry) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_GamaC_t1
-      = InvokeGrackle( CHE_GAMA, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, gamma_t1 );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_GamaC_tN
-      = InvokeGrackle( CHE_GAMA, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, gamma_tN );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { gamma_t1 };
-    const gr_float *Field_tN[NField] = { gamma_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-  // 2-6. Calculate dust temperature
-  fprintf( stdout, "Calculating dust temperature (non-equilibrium chemistry) ...\n" ); fflush( stdout );
-
-  // single-thread
-  if ( Mode != 2 )
-  {
-    T_DustC_t1
-      = InvokeGrackle( CHE_DUST, 1, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_t1, dt, dust_temperature_t1 );
-  }
-
-  // multi-thread
-  if ( Mode != 1 )
-  {
-    T_DustC_tN
-      = InvokeGrackle( CHE_DUST, NThread, NIter, N3, RSeed, D0, T0, FAmp,
-                       &my_units, &my_fields_tN, dt, dust_temperature_tN );
-  }
-
-  // check results
-  if ( Mode == 3 )
-  {
-    const int NField = 1;
-    const gr_float *Field_t1[NField] = { dust_temperature_t1 };
-    const gr_float *Field_tN[NField] = { dust_temperature_tN };
-
-    CompareResult( Field_t1, Field_tN, N3, NField );
-  }
-
-  // record header
-  if ( fopen(FileName,"r") == NULL )
-  {
-    FILE *File = fopen( FileName, "w" );
-
-    fprintf( File, "#NC          = # of cells in each grid\n" );
-    fprintf( File, "#NI          = # of iterations for estimating the average performance\n" );
-    fprintf( File, "#NT          = # of OpenMP threads\n" );
-    fprintf( File, "\n" );
-    fprintf( File, "#Cool        = cooling\n" );
-    fprintf( File, "#Time        = cooling time\n" );
-    fprintf( File, "#Temp        = temperature\n" );
-    fprintf( File, "#Pres        = pressure\n" );
-    fprintf( File, "#Gama        = ratio of specific heat (gamma)\n" );
-    fprintf( File, "#Dust        = dust temperature\n" );
-    fprintf( File, "#Ratio       = multi-thread performance / single-thread performance\n" );
-    fprintf( File, "\n" );
-    fprintf( File, "#T/C         = for tabulated / 12-species chemistry network\n" );
-    fprintf( File, "#_t1/_tN     = single-/multi-thread performance in [# of cells / sec]\n" );
-    fprintf( File, "\n" );
-    fprintf( File, "#Precision   = %s\n", (sizeof(gr_float)==4)?"single":"double" );
-    fprintf( File, "#Density     = %13.7e g/cm^3\n", D0*my_units.density_units );
-    fprintf( File, "#Temperature = %13.7e K\n",      Temp0 );
-    fprintf( File, "#====================================================================================================\n" );
-    fprintf( File, "\n" );
-    fprintf( File, "#%6s  %3s  %3s", "NC", "NI", "NT" );
-    fprintf( File, "  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s",
-             "CoolT_t1", "CoolT_tN", "Ratio", "TimeT_t1", "TimeT_tN", "Ratio",
-             "TempT_t1", "TempT_tN", "Ratio", "PresT_t1", "PresT_tN", "Ratio" );
-    fprintf( File, "  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s",
-             "CoolC_t1", "CoolC_tN", "Ratio", "TimeC_t1", "TimeC_tN", "Ratio",
-             "TempC_t1", "TempC_tN", "Ratio", "PresC_t1", "PresC_tN", "Ratio" );
-    fprintf( File, "  %8s  %8s  %8s",
-             "GamaC_t1", "GamaC_tN", "Ratio" );
-    fprintf( File, "  %8s  %8s  %8s",
-             "DustC_t1", "DustC_tN", "Ratio" );
-    fprintf( File, "\n" );
-
-    fclose( File );
-  }
-
-  // record performance
-  FILE *File = fopen( FileName, "a" );
-  fprintf( File, "%7d  %3d  %3d", N3, NIter, NThread );
-  fprintf( File, "  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e",
-           N3/T_CoolT_t1, N3/T_CoolT_tN, T_CoolT_t1/T_CoolT_tN,
-           N3/T_TimeT_t1, N3/T_TimeT_tN, T_TimeT_t1/T_TimeT_tN,
-           N3/T_TempT_t1, N3/T_TempT_tN, T_TempT_t1/T_TempT_tN,
-           N3/T_PresT_t1, N3/T_PresT_tN, T_PresT_t1/T_PresT_tN );
-  fprintf( File, "  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e",
-           N3/T_CoolC_t1, N3/T_CoolC_tN, T_CoolC_t1/T_CoolC_tN,
-           N3/T_TimeC_t1, N3/T_TimeC_tN, T_TimeC_t1/T_TimeC_tN,
-           N3/T_TempC_t1, N3/T_TempC_tN, T_TempC_t1/T_TempC_tN,
-           N3/T_PresC_t1, N3/T_PresC_tN, T_PresC_t1/T_PresC_tN );
-  fprintf( File, "  %8.2e  %8.2e  %8.2e",
-           N3/T_GamaC_t1, N3/T_GamaC_tN, T_GamaC_t1/T_GamaC_tN );
-  fprintf( File, "  %8.2e  %8.2e  %8.2e",
-           N3/T_DustC_t1, N3/T_DustC_tN, T_DustC_t1/T_DustC_tN );
-  fprintf( File, "\n" );
-  fclose( File );
-
 
   delete [] my_fields_t1.density;
   delete [] my_fields_t1.x_velocity;
@@ -738,28 +579,212 @@ int main(int argc, char *argv[])
   delete [] pressure_tN;
   delete [] gamma_tN;
   delete [] dust_temperature_tN;
+  free_chemistry_data();
+  delete my_grackle_data;
+
+  return {time_1, time_N};
+}
+
+
+/// @brief  Main function
+///
+/// Test different routines in Grackle using single and multiple OpenMP threads
+int main(int argc, char *argv[])
+{
+  // set the defaults for the command-line options
+  Config conf{
+# ifdef _OPENMP
+    .n_thread=omp_get_max_threads(),
+# else
+    .n_thread=1,
+# endif
+    .n_iter=10,
+    .n_cell_1d=16
+  };
+  RunMode run_mode = RunMode::Both;
+
+  // read the command-line options
+  int c;
+  while ( (c = getopt(argc, argv, "ht:a:n:m:")) != -1 )
+  {
+    switch ( c )
+    {
+      case 't': conf.n_thread  = atoi(optarg);   break;
+      case 'a': conf.n_iter    = atoi(optarg);   break;
+      case 'n': conf.n_cell_1d  = atoi(optarg);   break;
+      case 'm': run_mode = parse_run_mode_(optarg); break;
+      case 'h': 
+        [[fallthrough]];
+      case '?': 
+        [[fallthrough]];
+      default:  fprintf( stderr, "usage: %s\n", argv[0] );
+                fprintf( stderr, "       %s\n", "[-h (for help)]" );
+                fprintf( stderr, "       %s\n", "[-t number of OpenMP threads [max]]" );
+                fprintf( stderr, "       %s\n", "[-a number of iterations [10]]" );
+                fprintf( stderr, "       %s\n", "[-n number of cells along each direction [16]]" );
+                fprintf( stderr, "       %s\n", "[-m (1/2/3) => (single-thread/multi-thread/both) [3]]" );
+                exit( 1 );
+    }
+  }
+
+  if ( conf.n_thread < 1 )
+  {
+    fprintf( stderr, "ERROR: incorrect input parameter [-t > 1]\n" );
+    exit( EXIT_FAILURE );
+  }
+
+  if ( conf.n_iter < 1 )
+  {
+    fprintf( stderr, "ERROR: incorrect input parameter [-a > 1]\n" );
+    exit( EXIT_FAILURE );
+  }
+
+  if ( conf.n_cell_1d < 1 )
+  {
+    fprintf( stderr, "ERROR: incorrect input parameter [-n > 1]\n" );
+    exit( EXIT_FAILURE );
+  }
+
+#ifndef _OPENMP
+  if (run_mode != RunMode::SingleThread) {
+    fprintf(stderr,
+            "ERROR: must be run in single-threaded mode when compiled without "
+            "OpenMP\n");
+    exit(EXIT_FAILURE);
+  }
+#endif
+
+  // get the object tracking initial-condition properties
+  // -> right now, the default constructor sets sensible defaults
+  // -> we could make this configurable in the future
+  ICProps ic_props{};
+
+  char  FileName[100]  = "Table__OMP_Performance";
+  // Check the consistency
+  if (gr_check_consistency() != GR_SUCCESS) {
+    fprintf(stderr, "Error in gr_check_consistency.\n");
+    return EXIT_FAILURE;
+  }
+
+  // Disable output
+  grackle_verbose = 0;
+
+  std::pair<Timings, Timings> timing_pair_tab = do_work(true, conf, ic_props, run_mode);
+  auto [time_tab_1, time_tab_N] = timing_pair_tab;
+  std::pair<Timings, Timings> timing_pair_chem = do_work(false, conf, ic_props, run_mode);
+  auto [time_chem_1, time_chem_N] = timing_pair_chem;
+
+  int N3 = conf.get_N3();
+
+  bool file_already_exists = false;
+  {
+    FILE* fp = fopen(FileName, "r");
+    if (fp != nullptr) {
+      fclose(fp);
+      file_already_exists = true;
+    }
+  }
+
+  FILE *File = nullptr;
+  if (file_already_exists) {
+    File = fopen( FileName, "a" );
+    if (File == nullptr) {
+      fprintf(stderr, "ERROR: can't open %s in append-mode\n",
+              FileName);
+      exit(EXIT_FAILURE);
+    }
+
+  } else {
+    // record header (since it doesn't already exist)
+    File = fopen( FileName, "w" );
+    if (File == nullptr) {
+      fprintf(stderr, "ERROR: can't open/create %s in write-mode\n",
+              FileName);
+      exit(EXIT_FAILURE);
+    }
+
+
+    fprintf( File, "#NC          = # of cells in each grid\n" );
+    fprintf( File, "#NI          = # of iterations for estimating the average performance\n" );
+    fprintf( File, "#NT          = # of OpenMP threads\n" );
+    fprintf( File, "\n" );
+    fprintf( File, "#Cool        = cooling\n" );
+    fprintf( File, "#Time        = cooling time\n" );
+    fprintf( File, "#Temp        = temperature\n" );
+    fprintf( File, "#Pres        = pressure\n" );
+    fprintf( File, "#Gama        = ratio of specific heat (gamma)\n" );
+    fprintf( File, "#Dust        = dust temperature\n" );
+    fprintf( File, "#Ratio       = multi-thread performance / single-thread performance\n" );
+    fprintf( File, "\n" );
+    fprintf( File, "#T/C         = for tabulated / 12-species chemistry network\n" );
+    fprintf( File, "#_t1/_tN     = single-/multi-thread performance in [# of cells / sec]\n" );
+    fprintf( File, "\n" );
+    fprintf( File, "#Precision   = %s\n", (sizeof(gr_float)==4)?"single":"double" );
+    fprintf( File, "#Density     = %13.7e g/cm^3\n", ic_props.D0*ic_props.initu_density_units );
+    fprintf( File, "#Temperature = %13.7e K\n",      ic_props.Temp0 );
+    fprintf( File, "#====================================================================================================\n" );
+    fprintf( File, "\n" );
+    fprintf( File, "#%6s  %3s  %3s", "NC", "NI", "NT" );
+    fprintf( File, "  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s",
+             "CoolT_t1", "CoolT_tN", "Ratio", "TimeT_t1", "TimeT_tN", "Ratio",
+             "TempT_t1", "TempT_tN", "Ratio", "PresT_t1", "PresT_tN", "Ratio" );
+    fprintf( File, "  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s  %8s",
+             "CoolC_t1", "CoolC_tN", "Ratio", "TimeC_t1", "TimeC_tN", "Ratio",
+             "TempC_t1", "TempC_tN", "Ratio", "PresC_t1", "PresC_tN", "Ratio" );
+    fprintf( File, "  %8s  %8s  %8s",
+             "GamaC_t1", "GamaC_tN", "Ratio" );
+    fprintf( File, "  %8s  %8s  %8s",
+             "DustC_t1", "DustC_tN", "Ratio" );
+    fprintf( File, "\n" );
+  }
+
+  // record performance
+  fprintf( File, "%7d  %3d  %3d", N3, conf.n_iter, conf.n_thread );
+  fprintf( File, "  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e",
+           N3/time_tab_1.Cool, N3/time_tab_N.Cool, time_tab_1.Cool/time_tab_N.Cool,
+           N3/time_tab_1.Time, N3/time_tab_N.Time, time_tab_1.Time/time_tab_N.Time,
+           N3/time_tab_1.Temp, N3/time_tab_N.Temp, time_tab_1.Temp/time_tab_N.Temp,
+           N3/time_tab_1.Pres, N3/time_tab_N.Pres, time_tab_1.Pres/time_tab_N.Pres );
+  fprintf( File, "  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e  %8.2e",
+           N3/time_chem_1.Cool, N3/time_chem_N.Cool, time_chem_1.Cool/time_chem_N.Cool,
+           N3/time_chem_1.Time, N3/time_chem_N.Time, time_chem_1.Time/time_chem_N.Time,
+           N3/time_chem_1.Temp, N3/time_chem_N.Temp, time_chem_1.Temp/time_chem_N.Temp,
+           N3/time_chem_1.Pres, N3/time_chem_N.Pres, time_chem_1.Pres/time_chem_N.Pres );
+  fprintf( File, "  %8.2e  %8.2e  %8.2e",
+           N3/time_chem_1.Gama, N3/time_chem_N.Gama, time_chem_1.Gama/time_chem_N.Gama );
+  fprintf( File, "  %8.2e  %8.2e  %8.2e",
+           N3/time_chem_1.Dust, N3/time_chem_N.Dust, time_chem_1.Dust/time_chem_N.Dust );
+  fprintf( File, "\n" );
+  fclose( File );
 
   return EXIT_SUCCESS;
 
-} // FUNCTION : main
+}
 
 
-
-//-------------------------------------------------------------------------------------------------------
-// Function    :  InvokeGrackle
-// Description :  Invoke different routines in Grackle
-//
-// Note        :  1. The pointer "output" is used to store the updated
-//                   cooling_time/pressure/temperature/gamma
-//                2. Several input fields are reinitialized here to ensure they are the same
-//                   when comparing single- and multi-threads results
-//
-// Return      :  Elapsed time
-//-------------------------------------------------------------------------------------------------------
-float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter, const int NCell,
-                     const int RSeed, const gr_float D0, const gr_float T0, const gr_float FAmp,
-                     code_units *my_units, grackle_field_data *my_fields, double dt,
-                     gr_float *output )
+/// @brief Invoke the specified Grackle routine
+///
+/// The pointer @p output is used to store the updated
+/// cooling_time/pressure/temperature/gamma
+///
+/// @returns elapsed time (in seconds)
+///
+/// Several input fields are reinitialized here to ensure they are the same
+/// when comparing single- and multi-threads results
+///
+/// Future Changes
+/// --------------
+/// - we should probably always reinitialize input-fields or never reinitialize
+///   them. Right now we only reinitialize fields for certain values of
+///   @p routine
+/// - We should stop tracking unique variants of @p routine for tabulated and
+///   chemistry mode. If we want to continue differentiating between these
+///   modes in this function, that difference should be specified by a separate
+///   argument (this will simplify a lot of other logic)
+float InvokeGrackle(Routine_t Routine, int NThread, int NIter, int NCell,
+                    int RSeed, gr_float D0, gr_float T0, gr_float FAmp,
+                    code_units *my_units, grackle_field_data *my_fields, double dt,
+                    gr_float *output )
 {
 
   fprintf( stdout, "   Number of threads = %2d ... ", NThread ); fflush( stdout );
@@ -911,23 +936,19 @@ float InvokeGrackle( const Routine_t Routine, const int NThread, const int NIter
   return ( ( tv2.tv_sec*1000000 + tv2.tv_usec )
           -( tv1.tv_sec*1000000 + tv1.tv_usec ) )*1.0e-6/(float)NIter;
 
-} // FUNCTION : InvokeGrackle
+}
 
 
-
-//-------------------------------------------------------------------------------------------------------
-// Function    :  CompareResult
-// Description :  Compare the single- and multi-threads results
-//
-// Note        :  1. We expect even the round-off errors are the same
-//                2. Program will be terminated if any inconsistency is found
-//-------------------------------------------------------------------------------------------------------
-void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const int NCell, const int NField )
+/// @brief Compare the single- and multi-threads results
+///
+/// We expect even the round-off errors are the same
+/// The program will be terminated if any inconsistency is found
+void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, int NCell, int NField )
 {
 
-    fprintf( stdout, "   Checking results ... " ); fflush( stdout );
+  fprintf( stdout, "   Checking results ... " ); fflush( stdout );
 
-    for (int v=0; v<NField; v++)
+  for (int v=0; v<NField; v++) {
     for (int i=0; i<NCell; i++)
     {
       // we expect even the round-off errors are the same
@@ -939,7 +960,8 @@ void CompareResult( const gr_float **Field_t1, const gr_float **Field_tN, const 
         exit( EXIT_FAILURE );
       }
     }
+  }
 
-    fprintf( stdout, "passed\n" ); fflush( stdout );
+  fprintf( stdout, "passed\n" ); fflush( stdout );
 
-} // FUNCTION : CompareResult
+}

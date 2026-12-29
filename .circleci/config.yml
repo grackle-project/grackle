@@ -362,19 +362,18 @@ jobs:
           name: "Run the suite of tests that operate directly on the core-library."
           command: ctest --test-dir build_ci-linux --output-on-failure
 
-      # we are temporarily disabling OpenMP tests in the newchem-cpp branch
-      # since OpenMP-support is currently "broken" (it is fixed in the C++ port)
-      #- run:
-      #    name: "Build libgrackle with OpenMP enabled"
-      #    command: |
-      #      cmake --preset ci-linux-omp
-      #      cmake --build build_ci-linux-omp
-      #- run:
-      #    name: "run the OpenMP example"
-      #    command: ./cxx_omp_example
-      #    working_directory: build_ci-linux-omp/examples
-      #    environment:
-      #      OMP_NUM_THREADS: 4
+      - run:
+          name: "Build libgrackle with OpenMP enabled"
+          command: |
+            cmake --preset ci-linux-omp
+            cmake --build build_ci-linux-omp
+
+      # this runs the regular test-suite AND cxx_omp_example
+      # -> the execution of cxx_omp_example is currently hardcoded to use 4 openmp
+      #    threads
+      - run:
+          name: "Run the suite of tests that operate directly on the core-library compiled with OpenMP."
+          command: ctest --test-dir build_ci-linux-omp --output-on-failure
 
       - run:
           name: "Run clang-tidy"
