@@ -12,6 +12,7 @@
 ************************************************************************/
 
 #include <cstdio>
+#include <utility>
 #include "grackle.h"
 #include "grackle_macros.h"
 
@@ -68,9 +69,16 @@ extern "C" int gr_initialize_field_data(grackle_field_data *my_fields)
   #include "field_data_misc_fdatamembers.def"
   #undef ENTRY
 
-  // Part 3: modify inject pathway density field slots
-  for (int i = 0; i < GRIMPL_MAX_INJ_PATHWAYS; i++) {
-    my_fields->inject_pathway_metal_density[i] = nullptr;
+  // Part 3: modify aggregated field slots
+  std::pair<gr_float**, int> pairs[] = {
+    {my_fields->inject_pathway_metal_density, GRIMPL_MAX_INJ_PATHWAYS},
+    {my_fields->radiative_rxn_rates, GRIMPL_MAX_EXT_RAD_RXN_RATES}
+  };
+  for (const std::pair<gr_float**, int>& pair: pairs) {
+    auto [ptr_arr, len] = pair;
+    for (int i = 0; i < len; i++) {
+      ptr_arr[i] = nullptr;
+    }
   }
 
   return GR_SUCCESS;

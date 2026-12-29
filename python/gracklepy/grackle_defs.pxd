@@ -176,19 +176,15 @@ cdef extern from "grackle.h":
       gr_float *specific_heating_rate;
       gr_float *temperature_floor;
       gr_float *RT_heating_rate;
-      gr_float *HI_ionization_rate;
-      gr_float *HeII_ionization_rate;
-      gr_float *HeI_ionization_rate;
-      gr_float *HM_detachment_rate;
-      gr_float *H2II_dissociation_rate;
-      gr_float *H2I_ionization_rate;
-      gr_float *H2II_dissociative_ionization_rate;
-      gr_float *H2I_dissociation_rate;
-      gr_float *CI_ionization_rate;
-      gr_float *OI_ionization_rate;
-      gr_float *COI_dissociation_rate;
-      gr_float *OHI_dissociation_rate;
-      gr_float *H2OI_dissociation_rate;
+
+      # the array-length should be kept synchronized with the value of the
+      # GRIMPL_MAX_EXT_RAD_RXN_RATES macro
+      # -> cython prevents us from directly using GRIMPL_MAX_EXT_RAD_RXN_RATES
+      # -> unfortunately cython doesn't complain if the values differ
+      # -> I suspect the specified length may not actually matter, but that
+      #    is NOT confirmed by the documentation
+      gr_float *radiative_rxn_rates[13];
+
       gr_float *H2_self_shielding_length;
       gr_float *isrf_habing;
       gr_float *SiM_dust_temperature;
@@ -298,9 +294,10 @@ cdef extern from "grackle.h":
     int gr_initialize_field_data(c_field_data *my_fields)
 
     # named constant(s) that are passed to gr_get_field_id & gr_get_field_name
-    # -> sinc these are declared as macros we just treat them as if they are
+    # -> since these are declared as macros, we just treat them as if they are
     #    global variables (as recommended by cython docs)
     int GR_FIELD_CAT_INJ_PATHWAY
+    int GR_FIELD_CAT_EXT_RAD_RXNRATE
 
     int gr_get_field_id(
         const c_chemistry_data_storage* my_rates,
