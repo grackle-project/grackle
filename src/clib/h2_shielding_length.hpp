@@ -60,9 +60,7 @@ inline double h2_sobolev_density_decrement(const grackle_field_data* my_fields,
         const gr_float d_neighbor = d[offset[side]] * density_factor;
         const double diff = d_neighbor - d_zone;
         // Exclude directions with (drho/ds > 0)
-        if (diff < 0.) {
-          divrho = divrho + diff;
-        }
+        divrho += (diff < 0.) ? diff : 0.;
       }
     }
   }
