@@ -335,3 +335,6 @@ ENTRY(omp_nthreads, INT, 0)
 * 3: Newton-Raphson-only
 */
 ENTRY(solver_method, INT, 1)
+
+/* oscillation correction methods */
+ENTRY(oscillation_correction, INT, 0)
