@@ -129,7 +129,6 @@ int calc_tdust_3d(gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
     // buffers that store values computed within an index-range
     std::vector<double> metallicity(my_fields->grid_dimension[0]);
     std::vector<double> tgas(my_fields->grid_dimension[0]);
-    std::vector<double> nh(my_fields->grid_dimension[0]);
     std::vector<double> dummy_mmw(my_fields->grid_dimension[0]);
     std::vector<double> rhoH(my_fields->grid_dimension[0]);
     std::vector<double> dummy_nelec_times_mH(my_fields->grid_dimension[0]);
@@ -195,17 +194,20 @@ int calc_tdust_3d(gr_float* dust_temp_data_, const chemistry_data* my_chemistry,
       mask::fill_itmask_metal(itmask_metal.data(), itmask.data(),
                               metallicity.data(), idx_range, my_chemistry);
 
+      // adjust rhoH since we did not convert to proper before computing it
+      double dom = internalu_calc_dom_(internalu);
+      double inv_dom = 1.0 / dom;
+      double rhoH_factor = (internalu.urho / mh_local_var) * inv_dom;
       // Compute hydrogen number density
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        if (itmask_metal[i] != MASK_FALSE) {
-          // We have not converted to proper, so use urho and not dom
-          nh[i] = rhoH[i] * internalu.urho / mh_local_var;
+        if (itmask[i] != MASK_FALSE) {
+          rhoH[i] *= rhoH_factor;
         }
       }
 
       // compute dust temperatures in the index-range
       dust_solver.calc_target_Tdust(
-          Tdust_id, tdust.data(), tgas.data(), metallicity.data(), nh.data(),
+          Tdust_id, tdust.data(), tgas.data(), metallicity.data(), rhoH.data(),
           itmask_metal.data(), internalu, *my_chemistry, *my_rates, *my_fields,
           sp_densities, idx_range, logTlininterp_buf, scratch_buf.data());
 

@@ -46,7 +46,7 @@ struct Solver {
   }
 
   bool calc_target_Tdust(int Tdust_id, double* Tdust, const double* tgas,
-                         const double* metallicity, const double* nH,
+                         const double* metallicity, const double* rhoH,
                          const gr_mask_type* itmask,
                          const InternalGrUnits& internalu,
                          const chemistry_data& my_chemistry,

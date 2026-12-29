@@ -106,9 +106,10 @@ add_library(Grackle_Grackle
   cool/primordial_opac_table.cpp cool/primordial_opac_table.hpp
   cool/TabMDSpCooler.cpp cool/TabMDSpCooler.hpp
   collisional_rate_props.cpp collisional_rate_props.hpp
-  dust/calc_tdust_1d.hpp
+  dust/common/calc_tdust_1d.hpp
+  dust/common/gas_heat_cool.hpp
+  dust/common/misc.hpp
   dust/dustless/solver.hpp
-  dust/gas_heat_cool.hpp
   dust/grain_species_info.cpp dust/grain_species_info.hpp
   dust/multi_grain_species/opac_calculator.hpp
   dust/multi_grain_species/SizeIncrementCalc.cpp dust/multi_grain_species/SizeIncrementCalc.hpp
