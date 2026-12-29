@@ -218,8 +218,6 @@ inline void interpolate_collisional_rxn_rates_(
 /// @param[in] tgas1d specifies the gas temperatures for the @p idx_range
 /// @param[in] mmw specifies the mean molecular weight for the @p idx_range
 /// @param[in] dom a standard quantity used throughout the codebase
-/// @param[in] dx_cgs The width of a cell in comoving cm (I think). Used in
-///     certain self-shielding calculations.
 /// @param[in] c_ljeans Coefficient used for computing the Jeans length
 /// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
 ///     for this calculation.
@@ -245,7 +243,7 @@ inline void interpolate_collisional_rxn_rates_(
 ///     values that are used to compute heating from certain chemical reactions.
 inline void lookup_cool_rates1d(
     IndexRange idx_range, const double* tgas1d, const double* mmw, double dom,
-    double dx_cgs, double c_ljeans, const gr_mask_type* itmask,
+    double c_ljeans, const gr_mask_type* itmask,
     const gr_mask_type* itmask_metal, chemistry_data* my_chemistry,
     chemistry_data_storage* my_rates, grackle_field_data* my_fields,
     SpeciesMultiView<const gr_float> species_densities,
@@ -266,7 +264,7 @@ inline void lookup_cool_rates1d(
   // Deal with the photo reaction rates
   // ----------------------------------
   radiative::lookup_rxn_rates(
-      idx_range, tgas1d, mmw, dom, dx_cgs, c_ljeans, itmask, itmask_metal,
+      idx_range, tgas1d, mmw, dom, c_ljeans, itmask, itmask_metal,
       *my_chemistry, my_fields, my_uvb_rates,
       my_rates->opaque_storage->kph_recipes, internalu, rxn_rate_buf);
 

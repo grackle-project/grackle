@@ -357,7 +357,7 @@ struct FiniteDiffJacobianAdaptor{
 /// rhoH, mmw, edot), hold undefined values after this function call wherever
 /// `itmask_nr` indicates that this function runs.
 inline void step_rate_newton_raphson(
-    IndexRange idx_range, double dom, double chunit, double dx_cgs,
+    IndexRange idx_range, double dom, double chunit,
     double c_ljeans, double* dtit, double* tgas, View<double**> tdust,
     double* metallicity, double* dust2gas, double* rhoH, double* mmw,
     double* nelec_times_mH, double* edot, gr_mask_type anydust,
@@ -430,7 +430,7 @@ inline void step_rate_newton_raphson(
   // collect args that are forwarded to the time-derivative calculation and are
   // effectively frozen between various calls
   t_deriv::FrozenSimpleArgs frozen_tderiv_args = {
-    dom, chunit, dx_cgs, c_ljeans, anydust, my_chemistry,
+    dom, chunit, c_ljeans, anydust, my_chemistry,
     my_rates, my_uvb_rates, internalu
   };
 

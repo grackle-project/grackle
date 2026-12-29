@@ -81,12 +81,17 @@ inline void secondary_ionization_adjustments(
 }
 
 /// adjust the rate of neutral H2 photodissociation by modeling self-shielding
+///
+/// @note
+/// When H2_self_shielding == 1, the shielding lengths must already be stored
+/// in the H2_self_shielding_length field of @p my_fields (see
+/// @ref calc_h2_sobolev_shielding_length). They can't be computed here since
+/// they depend on the density of neighboring zones.
 inline void model_H2I_dissociation_shielding(
     double* const* kph_buf, IndexRange idx_range, const double* tgas1d,
-    const double* mmw, double dom, double dx_cgs, double c_ljeans,
-    const gr_mask_type* itmask, const chemistry_data* my_chemistry,
-    grackle_field_data* my_fields, const PhotoRateStorage& my_uvb_rates,
-    InternalGrUnits internalu) {
+    const double* mmw, double dom, double c_ljeans, const gr_mask_type* itmask,
+    const chemistry_data* my_chemistry, grackle_field_data* my_fields,
+    const PhotoRateStorage& my_uvb_rates, InternalGrUnits internalu) {
   if (my_chemistry->primordial_chemistry <= 1) {
     return;
   }
@@ -108,7 +113,8 @@ inline void model_H2I_dissociation_shielding(
   if (my_chemistry->H2_self_shielding > 0) {
     // conditionally construct a view
     FortranView<const gr_float***> xH2shield;
-    if (my_chemistry->H2_self_shielding == 2) {
+    if (my_chemistry->H2_self_shielding == 1 ||
+        my_chemistry->H2_self_shielding == 2) {
       xH2shield = FortranView<const gr_float***>(
           my_fields->H2_self_shielding_length, my_fields->grid_dimension[0],
           my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
@@ -118,28 +124,12 @@ inline void model_H2I_dissociation_shielding(
     for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
       if (itmask[i] != MASK_FALSE) {
         double l_H2shield;
-        // Calculate a Sobolev-like length assuming a 3D grid.
-        if (my_chemistry->H2_self_shielding == 1) {
-          int j = idx_range.j;
-          int k = idx_range.k;
-          double divrhoa[6] = {
-              d(i + 1, j, k) - d(i, j, k), d(i - 1, j, k) - d(i, j, k),
-              d(i, j + 1, k) - d(i, j, k), d(i, j - 1, k) - d(i, j, k),
-              d(i, j, k + 1) - d(i, j, k), d(i, j, k - 1) - d(i, j, k)};
-          double divrho = tiny_fortran_val;
-          // Exclude directions with (drho/ds > 0)
-          for (int n1 = 0; n1 < 6; n1++) {
-            if (divrhoa[n1] < 0.) {
-              divrho = divrho + divrhoa[n1];
-            }
-          }
-          // (rho / divrho) is the Sobolev-like length in cell widths
-          l_H2shield = std::fmin(dx_cgs * d(i, idx_range.j, idx_range.k) /
-                                     (2. * std::fabs(divrho)),
-                                 internalu.xbase1);
-
-          // User-supplied length-scale field.
-        } else if (my_chemistry->H2_self_shielding == 2) {
+        // Read the length from the H2_self_shielding_length field. It holds
+        // - a Sobolev-like length, precomputed assuming a 3D grid
+        //   (H2_self_shielding == 1)
+        // - the user-supplied length-scale (H2_self_shielding == 2)
+        if (my_chemistry->H2_self_shielding == 1 ||
+            my_chemistry->H2_self_shielding == 2) {
           l_H2shield = xH2shield(i, idx_range.j, idx_range.k) * internalu.uxyz;
 
           // Jeans Length
@@ -512,8 +502,6 @@ inline void apply_misc_shield_factors(
 /// @param[in] tgas1d specifies the gas temperatures for the @p idx_range
 /// @param[in] mmw specifies the mean molecular weight for the @p idx_range
 /// @param[in] dom a standard quantity used throughout the codebase
-/// @param[in] dx_cgs The width of a cell in comoving cm (I think). Used in
-///     certain self-shielding calculations.
 /// @param[in] c_ljeans Coefficient used for computing the Jeans length
 /// @param[in] itmask Specifies the general iteration-mask of the @p idx_range
 ///     for this calculation.
@@ -528,7 +516,7 @@ inline void apply_misc_shield_factors(
 ///    rates for @p idx_range
 inline void lookup_rxn_rates(
     const IndexRange& idx_range, const double* tgas1d, const double* mmw,
-    double dom, double dx_cgs, double c_ljeans, const gr_mask_type* itmask,
+    double dom, double c_ljeans, const gr_mask_type* itmask,
     const gr_mask_type* itmask_metal, const chemistry_data& my_chemistry,
     grackle_field_data* my_fields, const PhotoRateStorage& my_uvb_rates,
     const RxnRateRecipes& kph_recipes, const InternalGrUnits& internalu,
@@ -545,8 +533,8 @@ inline void lookup_rxn_rates(
   // model the effects of H2 self-shielding
   if (my_chemistry.primordial_chemistry > 1) {
     model_H2I_dissociation_shielding(kph_buf, idx_range, tgas1d, mmw, dom,
-                                     dx_cgs, c_ljeans, itmask, &my_chemistry,
-                                     my_fields, my_uvb_rates, internalu);
+                                     c_ljeans, itmask, &my_chemistry, my_fields,
+                                     my_uvb_rates, internalu);
   }
 
   // apply some miscellaneous self-shielding adjustments
