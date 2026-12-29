@@ -17,6 +17,7 @@
 #include <cstdlib> // std::malloc, std::free
 #include <cstring> // std::memcpy
 #include <vector>
+#include "field_adaptor.hpp"
 #include "gas_props.hpp"
 #include "grackle.h"
 
@@ -788,12 +789,8 @@ int solve_rate_cool(
     std::vector<double> tgasold_(my_fields->grid_dimension[0]);
     LnTPreparer lnT_preparer(tgasold_.data());
 
-    // create views of density and internal energy fields to support 3D access
+    // create views of density field to support 3D access
     FortranView<gr_float***> d(my_fields->density,
-                                       my_fields->grid_dimension[0],
-                                       my_fields->grid_dimension[1],
-                                       my_fields->grid_dimension[2]);
-    FortranView<gr_float***> e(my_fields->internal_energy,
                                        my_fields->grid_dimension[0],
                                        my_fields->grid_dimension[1],
                                        my_fields->grid_dimension[2]);
@@ -819,6 +816,9 @@ int solve_rate_cool(
                      my_rates);
       }
 
+      // load pointer to the external specific internal energy for the current
+      // idx_range
+      gr_float* eint = field_adaptor_mgr.get_internal_energy(idx_range);
 
       // enforce the species floor on the index range
       enforce_species_floor(my_chemistry, my_fields, idx_range, sp_densities,
@@ -993,7 +993,7 @@ int solve_rate_cool(
         if (my_chemistry->with_radiative_cooling == 1)  {
           for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
             if (energy_itmask[i] != MASK_FALSE) {
-              e(i,j,k) = e(i,j,k) + (gr_float)(edot[i]/d(i,j,k)*dtit[i]);
+              eint[i] = eint[i] + (gr_float)(edot[i]/d(i,j,k)*dtit[i]);
             }
           }
         }
