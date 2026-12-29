@@ -61,7 +61,6 @@ struct FrozenSimpleArgs {
 /// preallocated buffers.
 struct MainScratchBuf {
   LnTLinInterpBuf logTlininterp_buf;
-  CoolHeatScratchBuf coolingheating_buf;
   ChemHeatingRates chemheatrates_buf;
   GrainSpeciesCollection grain_sigma_per_gas_mass;
 
@@ -84,7 +83,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
   int nelem = 1;
   MainScratchBuf out;
   out.logTlininterp_buf = new_LnTLinInterpBuf(nelem);
-  out.coolingheating_buf = new_CoolHeatScratchBuf(nelem);
   out.chemheatrates_buf = new_ChemHeatingRates(nelem);
   out.grain_sigma_per_gas_mass = new_GrainSpeciesCollection(nelem);
 
@@ -101,7 +99,6 @@ inline MainScratchBuf new_MainScratchBuf(int grain_opacity_table_size,
 
 inline void drop_MainScratchBuf(MainScratchBuf* ptr) {
   drop_LnTLinInterpBuf(&ptr->logTlininterp_buf);
-  drop_CoolHeatScratchBuf(&ptr->coolingheating_buf);
   drop_ChemHeatingRates(&ptr->chemheatrates_buf);
   drop_GrainSpeciesCollection(&ptr->grain_sigma_per_gas_mass);
 
@@ -498,8 +495,7 @@ inline void derivatives(
       pack.other_scratch_buf.itmask, &pack.local_itmask_metal, my_chemistry, my_rates, &pack.fields,
       sp_densities,
       my_uvb_rates, internalu, pack.idx_range_1_element,
-      pack.main_scratch_buf.logTlininterp_buf,
-      pack.main_scratch_buf.coolingheating_buf
+      pack.main_scratch_buf.logTlininterp_buf
     );
   }
 
