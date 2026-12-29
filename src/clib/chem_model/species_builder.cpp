@@ -221,10 +221,8 @@ Expected<SpInitializeInfo, Error> SpeciesBuilder::build() const {
     for (int i = 0; i < cur_spkind_count; i++) {
       Expected<void, Error> rslt = std::visit(record_, v[i]);
       if (!rslt.has_value()) {
-        const char* kind_name =
-            (kind == SpKind::PRIMORDIAL) ? "primordial" : "metal";
         return Unexpected(rslt.error().contextf(
-            "problem recording %s species number %d", kind_name, i));
+            "problem recording %s species number %d", stringify(kind), i));
       }
     }
 

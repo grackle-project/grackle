@@ -98,53 +98,12 @@ typedef struct
   gr_float *HDII_density;
   gr_float *HeHII_density;
 
-  // metal_chemistry = 1
-  gr_float *CI_density;
-  gr_float *CII_density;
-  gr_float *OI_density;
-  gr_float *OII_density;
-  gr_float *CHI_density;
-  gr_float *CH2I_density;
-  gr_float *COI_density;
-  gr_float *COII_density;
-  gr_float *CO2I_density;
-  gr_float *O2I_density;
-  gr_float *O2II_density;
-  gr_float *OHI_density;
-  gr_float *OHII_density;
-  gr_float *H2OI_density;
-  gr_float *H2OII_density;
-  gr_float *H3OII_density;
-  gr_float *SiI_density;
-  gr_float *SiOI_density;
-  gr_float *SiO2I_density;
 
-  // dust_species = 1
-  gr_float *Mg_density;
+  // tracks dynamically evolved metal species densities
+  gr_float* dyn_metalsp_density[GRIMPL_MAX_DYN_METALSP];
 
-  // dust_species = 2
-  gr_float *Al_density;
-  gr_float *S_density;
-  gr_float *Fe_density;
-
-  // dust_species = 1
-  gr_float *MgSiO3_dust_density; // enstatite
-  gr_float *AC_dust_density; // amorphous carbon
-
-  // dust_species = 2
-  gr_float *SiM_dust_density; // metallic silicon
-  gr_float *FeM_dust_density; // metallic iron
-  gr_float *Mg2SiO4_dust_density; // forsterite
-  gr_float *Fe3O4_dust_density; // magnetite
-  gr_float *SiO2_dust_density; // silica
-  gr_float *MgO_dust_density; // magnesia
-  gr_float *FeS_dust_density; // troilite
-  gr_float *Al2O3_dust_density; // alumina
-
-  // dust_species = 3
-  gr_float *ref_org_dust_density; // refractory organics
-  gr_float *vol_org_dust_density; // volatile organics
-  gr_float *H2O_ice_dust_density; // water ice
+  // tracks dynamically evolved dust species densities
+  gr_float* dyn_dustsp_density[GRIMPL_MAX_DYN_DUSTSP];
 
   // metal_chemistry = 1 && multi_metals = 1
   // -> the number and names of models are queried with the experimental
@@ -165,32 +124,8 @@ typedef struct
   // primordial_chemistry = 1
   gr_float *RT_heating_rate;
 
-  // use_HI_ionization > 1
-  gr_float *HI_ionization_rate;
-  // use_HeII_ionization > 1
-  gr_float *HeII_ionization_rate;
-  // use_HeI_ionization > 1
-  gr_float *HeI_ionization_rate;
-  // use_HM_detachment > 1
-  gr_float *HM_detachment_rate;
-  // use_H2II_dissociation > 1
-  gr_float *H2II_dissociation_rate;
-  // use_H2I_ionization > 1
-  gr_float *H2I_ionization_rate;
-  // use_H2II_dissociative_ionization > 1
-  gr_float *H2II_dissociative_ionization_rate;
-  // use_H2I_dissociation > 1
-  gr_float *H2I_dissociation_rate;
-  // use_CI_ionization > 1
-  gr_float *CI_ionization_rate;
-  // use_OI_ionization > 1
-  gr_float *OI_ionization_rate;
-  // use_COI_dissociation > 1
-  gr_float *COI_dissociation_rate;
-  // use_OHI_dissociation > 1
-  gr_float *OHI_dissociation_rate;
-  // use_H2OI_dissociation > 1
-  gr_float *H2OI_dissociation_rate;
+  // specifies radiative reaction rates
+  gr_float* radiative_rxn_rates[GRIMPL_MAX_EXT_RAD_RXN_RATES];
 
   // H2_self_shielding = 2
   gr_float *H2_self_shielding_length;

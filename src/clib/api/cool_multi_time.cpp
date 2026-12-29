@@ -47,7 +47,8 @@ void cool_multi_time(
     // each OMP thread separately initializes/allocates variables defined in
     // the current scope and then enters the for-loop
 
-    FieldAdaptorManager field_adaptor_mgr(my_fields);
+    FieldAdaptorManager field_adaptor_mgr(
+        my_fields, my_rates->opaque_storage->sp_kind_map);
 
     FortranView<gr_float***> cooltime(cooltime_data_, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
 
