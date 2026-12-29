@@ -27,7 +27,8 @@ gtest_discover_tests(runInterpolationTests)
 add_executable(runMathTests
   math/test_integrate.cpp
   math/test_linalg.cpp
-  math/test_cubic_eqn_root.cpp)
+  math/test_cubic_eqn_root.cpp
+  math/test_root_finding.cpp)
 target_link_libraries(runMathTests testdeps)
 gtest_discover_tests(runMathTests)
 
