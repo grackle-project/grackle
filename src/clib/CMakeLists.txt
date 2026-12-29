@@ -106,17 +106,16 @@ add_library(Grackle_Grackle
   cool/primordial_opac_table.cpp cool/primordial_opac_table.hpp
   cool/TabMDSpCooler.cpp cool/TabMDSpCooler.hpp
   collisional_rate_props.cpp collisional_rate_props.hpp
-  dust/calc_all_tdust_gasgr_1d.cpp dust/calc_all_tdust_gasgr_1d.hpp
   dust/calc_tdust_1d.hpp
   dust/calc_tdust_3d.cpp dust/calc_tdust_3d.hpp
+  dust/dustless/solver.hpp
   dust/gas_heat_cool.hpp
   dust/grain_species_info.cpp dust/grain_species_info.hpp
-  dust/multi_grain_species/calc_grain_size_increment_1d.hpp
-  dust/multi_grain_species/calc_grain_size_increment_species_1d.cpp dust/multi_grain_species/calc_grain_size_increment_species_1d.hpp
-  dust/multi_grain_species/dust_props.hpp
   dust/multi_grain_species/opac_calculator.hpp
-  dust/misc.hpp
+  dust/multi_grain_species/SizeIncrementCalc.cpp dust/multi_grain_species/SizeIncrementCalc.hpp
+  dust/multi_grain_species/solver.cpp dust/multi_grain_species/solver.hpp
   dust/passive/analytic_opac.hpp
+  dust/passive/solver.cpp dust/passive/solver.hpp
   dust/solver.cpp dust/solver.hpp
   dynamic_api.cpp
   enforce_species_floor.hpp

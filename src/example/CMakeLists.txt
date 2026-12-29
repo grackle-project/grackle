@@ -21,15 +21,21 @@ if("C" IN_LIST _languages)
   target_link_libraries(c_local_example Grackle::Grackle)
 endif()
 
-set(CMAKE_CXX_STANDARD 11) # needed by apple-clang compiler for some examples
-
 add_executable(cxx_example cxx_example.cpp)
 target_link_libraries(cxx_example Grackle::Grackle)
+target_compile_features(cxx_example PUBLIC cxx_std_11)
 
-if (GRACKLE_USE_OPENMP)
-  add_executable(cxx_omp_example cxx_omp_example.cpp)
-  target_link_libraries(cxx_omp_example Grackle::Grackle OpenMP::OpenMP_CXX)
-endif()
+# the following example is compiled even without OpenMP
+# -> without OpenMP, the capabilities are limited
+# -> however, it's still a useful exercise to always compile it in order to
+#    ensure that API tweaks are fully propagated (this has been a problem
+#    in the past)
+add_executable(cxx_omp_example cxx_omp_example.cpp)
+target_link_libraries(cxx_omp_example
+  Grackle::Grackle
+  $<$<BOOL:${GRACKLE_USE_OPENMP}>:OpenMP::OpenMP_CXX>
+)
+target_compile_features(cxx_omp_example PUBLIC cxx_std_20)
 
 if (GRACKLE_USE_DOUBLE AND "Fortran" IN_LIST _languages)
   # we don't really have a good reason for why this disabled. This should

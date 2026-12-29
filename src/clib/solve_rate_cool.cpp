@@ -745,18 +745,6 @@ int solve_rate_cool(
     SpeciesCollection species_tmpdens =
       new_SpeciesCollection(my_fields->grid_dimension[0]);
 
-    // at the time of writing, the following scratch buffer is **ONLY** used
-    // within lookup_cool_rates1d. In the future, we should really work on
-    // tracking this as a part of grackle::impl::SpeciesRateSolverScratchBuf
-    // (we can't do it right now since we need to pass in 2 arguments to the
-    // factory function)
-    grackle::impl::InternalDustPropBuf internal_dust_prop_scratch_buf =
-      grackle::impl::new_InternalDustPropBuf(
-          my_fields->grid_dimension[0],
-          grackle::impl::GrainMetalInjectPathways_get_n_log10Tdust_vals(
-              my_rates->opaque_storage->inject_pathway_props
-          )
-      );
 
     // holds buffers exclusively used for solving species rate equations
     // (i.e. in the future, we could have the constructor skip allocations of
@@ -1039,15 +1027,13 @@ int solve_rate_cool(
           // Solve rate equations with one linearly implicit Gauss-Seidel
           // sweep of a backward Euler method (for all cells specified by
           // itmask_nr)
-          grackle::impl::step_rate_newton_raphson(
+          step_rate_newton_raphson(
             idx_range, dom, chunit, dx_cgs, c_ljeans,
             dtit.data(), tgas.data(), tdust,
             metallicity.data(), dust2gas.data(), rhoH.data(), mmw.data(),
             nelec_times_mH.data(), edot.data(), anydust, spsolvbuf.itmask_nr,
             itmask_metal.data(), spsolvbuf.imp_eng, my_chemistry, my_rates,
-            my_fields, sp_densities, *my_uvb_rates, internalu,
-            logTlininterp_buf, coolingheating_buf,
-            spsolvbuf.chemheatrates_buf
+            my_fields, sp_densities, *my_uvb_rates, internalu
           );
 
         }
@@ -1134,7 +1120,6 @@ int solve_rate_cool(
     grackle::impl::drop_LnTLinInterpBuf(&logTlininterp_buf);
     grackle::impl::drop_CoolHeatScratchBuf(&coolingheating_buf);
     drop_SpeciesCollection(&species_tmpdens);
-    grackle::impl::drop_InternalDustPropBuf(&internal_dust_prop_scratch_buf);
 
     grackle::impl::drop_SpeciesRateSolverScratchBuf(&spsolvbuf);
 
