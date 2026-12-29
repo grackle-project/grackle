@@ -466,30 +466,60 @@ For all on/off integer flags, 0 is off and 1 is on.
    :c:data:`radiative_transfer_coupled_rate_solver` is set to 0, changing
    this parameter will have no effect. Default: 0.
 
+.. c:var:: int use_HI_ionization
+           int use_HeII_ionization
+           int use_HeI_ionization
+           int use_HM_detachment
+           int use_H2II_dissociation
+           int use_H2I_ionization
+           int use_H2II_dissociative_ionization
+           int use_H2I_dissociation
+           int use_CI_ionization
+           int use_OI_ionization
+           int use_COI_dissociation
+           int use_OHI_dissociation
+           int use_H2OI_dissociation
+
+   Each of these parameters express how the associated photo-ionization/detachment/dissociation reaction rate is modelled.
+   If a parameter isn't explicitly set, Grackle infers the value based on the values of :c:data:`UVBackground` and :c:data:`use_photo_fields`.
+
+   The meaning of each allowed parameter value is explained below:
+
+   * ``0``: associated reaction rate should be ``0``
+   * ``1``: associated reaction rate is taken from uvb table
+   * ``2``: associated reaction rate comes from externally provided field pointer
+   * ``3``: associated reaction rate is the sum of an externally provided field pointer and the value taken from the uvb table.
+
+   An external provided field pointer is passed to Grackle via the :c:data:`radiative_rxn_rates` member of the :c:data:`grackle_field_data` struct.
+
+   .. warning::
+
+      Explicitly setting a parameter to a non-zero value will introduce undefined behavior if the parameter is associated with a reaction that isn't modelled by the current grackle configuration.
+
+   .. versionadded:: 3.5
+
+.. c:var:: int use_photo_fields
+
+   Controls the default behavior method for computing radiative rates if one wasn't explicitly specified (e.g. if :c:data:`use_HeI_ionization` wasn't explicitly set, its default value is set by this parameter)
+
+   When this is:
+
+   * ``0``: the photo-rate behavior is set to ``0`` or ``1``, based on the value of :c:data:`UVbackground`
+   * ``1``: the photo-rate behavior is set to ``2`` (if :c:data:`UVbackground` is ``0``) or ``3`` (:c:data:`UVbackground` is ``1``)
+
+   Default: 0.
+
+   .. versionadded:: 3.5
+
 .. c:var:: int radiative_transfer_hydrogen_only
 
    Flag to only use hydrogen ionization and heating rates from the 
    radiative transfer solutions. Default: 0.
 
-.. c:var:: int radiative_transfer_HDI_dissociation
-
-   Flag to include a field representing the photo-dissociation rate of
-   HD using the :c:data:`RT_HDI_dissociation_rate` field
-   pointer. Default: 0.
-
-.. c:var:: int radiative_transfer_metal_ionization
-
-   Flag to include fields representing the photo-ionization rates of
-   CI and OI using the :c:data:`RT_CI_ionization_rate` and
-   :c:data:`RT_OI_ionization_rate` field pointers. Default: 0.
-
-.. c:var:: int radiative_transfer_metal_dissociation
-
-   Flag to include fields representing the photo-dissociation rates of
-   CO, OH, and H\ :sub:`2`:\ O using the
-   :c:data:`RT_CO_dissociation_rate`,
-   :c:data:`RT_OH_dissociation_rate`,
-   :c:data:`RT_H2O_dissociation_rate` field pointers. Default: 0.
+   .. versionremoved:: 3.5
+ 
+      This parameter was replaced by the ability to toggle individual external fields.
+      While removal of this feature is technically backwards incompatible, we're confident that Enzo is the only code affected by this change.
 
 .. c:var:: int H2_self_shielding
 

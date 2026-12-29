@@ -38,7 +38,7 @@ inline constexpr uint16_t INVALID_VAL = std::numeric_limits<uint16_t>::max();
 /// While the value may seem low, it's probably large enough. Restricting
 /// strings to 30 elements (including the terminator) allows for a hypothetical
 /// optimization (see the @ref FrozenKeyIdxBiMap docstring for info).
-inline constexpr uint16_t KEYLEN_MAX = 29;
+inline constexpr uint16_t KEYLEN_MAX = 33;
 
 /// the type used for indexing the rows of the BiMap's internal hash table
 ///

@@ -31,6 +31,7 @@ from query_version import query_version
 # Add any Sphinx extension module names here, as strings. They can be extensions
 # coming with Sphinx (named 'sphinx.ext.*') or your custom ones.
 extensions = ['sphinx.ext.extlinks',
+              'sphinx.ext.todo',
               'sphinx_tabs.tabs']
 
 # Add any paths that contain templates here, relative to this directory.
@@ -270,3 +271,7 @@ extlinks = {
 # for example :code-example-file:`c_local_example.c` should link to the GitHub
 # page for c_local_example.c
 
+# sphinx.ext.todo
+# ---------------
+# https://www.sphinx-doc.org/en/master/usage/extensions/todo.html
+todo_include_todos = True
