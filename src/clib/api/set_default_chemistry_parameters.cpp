@@ -12,8 +12,10 @@
 ************************************************************************/
 
 #include <cstdio>
+#include <utility>
 #include "grackle.h"
 #include "grackle_macros.h"
+#include "field_adaptor.hpp"
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 // set the global variables
@@ -54,23 +56,34 @@ extern "C" int gr_initialize_field_data(grackle_field_data *my_fields)
   my_fields->grid_end = nullptr;
   my_fields->grid_dx = -1.0;
 
-  // below, we use X-Macros to modify all members of my_fields, which are used
-  // to hold datafields, to have values of NULL
+  // the remainder of this function set each member of my_fields for tracking
+  // fields to be a nullptr
 
-  // part 1: modify species-field members that grackle can evolve
-  #define ENTRY(SPECIES_NAME, DUMMY_ARG) \
-      my_fields->SPECIES_NAME ## _density = nullptr;
-  #include "field_data_evolved_species.def"
-  #undef ENTRY
+  // part 1: modify each field member that can hold a density field for a
+  // primordial species members that grackle can evolve.
+  // ->  other kinds of dynamically evolved species are handled separately
+  //     because they are aggregated into arrays of pointers
+  GRIMPL_NS::for_each_primsp_dens(my_fields,
+                                  [](int i, gr_float*& ptr) {ptr = nullptr;});
 
-  // part 2: modify all other field members
+  // part 2: modify all other members that track an individual field
+  // -> we use X-macros for this purpose
   #define ENTRY(MEMBER_NAME) my_fields->MEMBER_NAME = nullptr;
   #include "field_data_misc_fdatamembers.def"
   #undef ENTRY
 
-  // Part 3: modify inject pathway density field slots
-  for (int i = 0; i < GRIMPL_MAX_INJ_PATHWAYS; i++) {
-    my_fields->inject_pathway_metal_density[i] = nullptr;
+  // Part 3: modify all members that track aggregated field slots
+  std::pair<gr_float**, int> pairs[] = {
+    {my_fields->dyn_metalsp_density, GRIMPL_MAX_DYN_METALSP},
+    {my_fields->dyn_dustsp_density, GRIMPL_MAX_DYN_DUSTSP},
+    {my_fields->inject_pathway_metal_density, GRIMPL_MAX_INJ_PATHWAYS},
+    {my_fields->radiative_rxn_rates, GRIMPL_MAX_EXT_RAD_RXN_RATES}
+  };
+  for (const std::pair<gr_float**, int>& pair: pairs) {
+    auto [ptr_arr, len] = pair;
+    for (int i = 0; i < len; i++) {
+      ptr_arr[i] = nullptr;
+    }
   }
 
   return GR_SUCCESS;

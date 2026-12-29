@@ -492,17 +492,21 @@ inline void calc_metallicity_and_electron_density(
 ///     @p lnT_lininterp_buf (the calculation includes the effect of damping).
 ///     Otherwise (i.e. when its a ``nullptr``), the filling of lnT_linterp_buf
 ///     uses undamped values
-inline void extended_gas_props(double* tgas, double* mmw, double* rhoH,
-                               double* metallicity, double* nelec_times_mH,
-                               LnTLinInterpBuf& lnT_lininterp_buf,
-                               const gr_mask_type* itmask,
-                               const chemistry_data* my_chemistry,
-                               const cloudy_data* primordial_cloudy_data,
-                               const grackle_field_data* my_fields,
-                               InternalGrUnits internalu, IndexRange idx_range,
-                               const LnTPreparer* lnT_preparer) {
+/// @param[in] du_kind Specifies whether densities (i.e. the provided fields
+///     and the computed @p rhoH & @p nelec_times_mH values) have proper code
+///     units (the default) or comoving code units. This only exists to make it
+///     easier to reuse this logic for implementing Grackle's API level
+///     functions.
+inline void extended_gas_props(
+    double* tgas, double* mmw, double* rhoH, double* metallicity,
+    double* nelec_times_mH, LnTLinInterpBuf& lnT_lininterp_buf,
+    const gr_mask_type* itmask, const chemistry_data* my_chemistry,
+    const cloudy_data* primordial_cloudy_data,
+    const grackle_field_data* my_fields, InternalGrUnits internalu,
+    IndexRange idx_range, const LnTPreparer* lnT_preparer,
+    DensityUnitKind du_kind = DensityUnitKind::PROPER) {
   basic_gas_props(tgas, mmw, rhoH, itmask, my_chemistry, primordial_cloudy_data,
-                  my_fields, internalu, idx_range);
+                  my_fields, internalu, idx_range, du_kind);
   calc_metallicity_and_electron_density(metallicity, nelec_times_mH, idx_range,
                                         itmask, mmw, my_chemistry, my_fields);
 

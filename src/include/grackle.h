@@ -97,15 +97,27 @@ int local_calculate_cooling_time(chemistry_data *my_chemistry,
                                  grackle_field_data *my_fields,
                                  gr_float *cooling_time);
 
-int calculate_dust_temperature(code_units *my_units,
-                               grackle_field_data *my_fields,
-                               gr_float *dust_temperature);
+int calculate_dust_temperature1(code_units *my_units,
+                                grackle_field_data *my_fields,
+                                gr_float *dust_temperature);
 
-int local_calculate_dust_temperature(chemistry_data *my_chemistry,
-                                     chemistry_data_storage *my_rates,
-                                     code_units *my_units,
-                                     grackle_field_data *my_fields,
-                                     gr_float *dust_temperature);
+int local_calculate_dust_temperature1(chemistry_data *my_chemistry,
+                                      chemistry_data_storage *my_rates,
+                                      code_units *my_units,
+                                      grackle_field_data *my_fields,
+                                      gr_float *dust_temperature);
+
+int calculate_dust_temperature2(code_units *my_units,
+                                grackle_field_data *my_fields,
+                                gr_float *dust_temperature,
+                                int Tdust_id);
+
+int local_calculate_dust_temperature2(chemistry_data *my_chemistry,
+                                      chemistry_data_storage *my_rates,
+                                      code_units *my_units,
+                                      grackle_field_data *my_fields,
+                                      gr_float *dust_temperature,
+                                      int Tdust_id);
 
 int calculate_gamma(code_units *my_units,
                     grackle_field_data *my_fields,
@@ -431,10 +443,11 @@ unsigned long long grunstable_ratequery_nrates(
 // -> while this not essential, it's considered a good practice to do this
 //    (people can't use the macros if they aren't defined)
 // -> note: these definitions will leak if external codes include deprecated
-//    (but that's probably ok)
+//    headers (but that's probably ok)
 
 #undef GRACKLE_CLOUDY_TABLE_MAX_DIMENSION
 #undef GRIMPL_MAX_INJ_PATHWAYS
+#undef GRIMPL_MAX_EXT_RAD_RXN_RATES
 #endif
 
 // this is important for letting us diagnose improper use of private headrs

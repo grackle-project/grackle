@@ -12,14 +12,15 @@
 
 #include <cfloat>  // DBL_MAX
 
-#include "dust/calc_tdust_1d.hpp"
+#include "dust/common/calc_tdust_1d.hpp"
+#include "dust/common/gas_heat_cool.hpp"
 #include "dust/common/misc.hpp"
-#include "dust/gas_heat_cool.hpp"
 #include "dust/multi_grain_species/opac_calculator.hpp"
 #include "dust/multi_grain_species/solver.hpp"
 #include "dust/multi_grain_species/SizeIncrementCalc.hpp"
 #include "grackle.h"
 #include "inject_model/grain_metal_inject_pathways.hpp"
+#include "internal_units.hpp"
 #include "interpolate.hpp"
 
 namespace GRIMPL_NAMESPACE_DECL {
@@ -76,6 +77,93 @@ static void fill_dust2gas_chiaki(
       my_fields.grid_dimension[1], my_fields.grid_dimension[2]);
   for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
     dust2gas[i] /= d(i, idx_range.j, idx_range.k);
+  }
+}
+
+/// update edot, in place, to account for energy transfer between gas and dust
+/// grains.
+///
+/// Each of the 1D arrays is only valid for the specified @p idx_range.
+///
+/// The rates of energy transfer are computed, from interpolation tables, at
+/// the same time that @p tdust is computed (the table was computed via the
+/// @ref gasGrain2_rate function)
+///
+/// @todo
+/// Consider refactoring so that the updates to @p edot are directly computed
+/// at the same time as the dust temperatures.
+///
+/// @param [in,out] edot 1D array being used to accumulate the net rate of
+///     change in internal energy of the gas
+/// @param[in] tgas 1D array of gas temperatures
+/// @param[in] tdust 2D view holding dust temperatures for each dust species.
+///    The value of `tdust.extent(0)` is the number of dust species.
+/// @param[in] rhoH 1D array holding the Hydrogen mass density
+/// @param[in] itmask_metal Specifies the iteration-mask of the @p idx_range
+///     for this calculation.
+/// @param[in] my_chemistry Holds various configuration parameters
+/// @param[in] idx_range Specifies the current index-range
+/// @param[in] d The 3D mass density array
+/// @param[in] gas_grainsp_heatrate Specifies gas-to-grain heat transfer
+///     rates for each modeled grain species.
+inline void update_edot_dust_cooling_rate_(
+    double* edot, const double* tgas, View<const double**> tdust,
+    const double* rhoH, const gr_mask_type* itmask_metal,
+    const chemistry_data* my_chemistry, IndexRange idx_range,
+    FortranView<const gr_float***> d,
+    const GrainSpeciesCollection& gas_grainsp_heatrate) {
+  // TODO(gold-standard): replace the remainder of the function with:
+  // > int n_grain_species = tdust.extent(0);
+  // > for (int gsp_idx = 0; gsp_idx < n_grain_species; gsp_idx++) {
+  // >   const double* coef = gas_grainsp_heatrate.data[gsp_idx];
+  // >   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+  // >     if (itmask_metal[i] != MASK_FALSE) {
+  // >       edot[i] -= coef[i] * (tgas[i] - tdust(gsp_idx, i)) *
+  // >                  d(i, idx_range.j, idx_range.k) * rhoH[i];
+  // >     }
+  // >   }
+  // > }
+
+  for (int i = idx_range.i_start; i <= idx_range.i_end; i++) {
+    if (itmask_metal[i] != MASK_FALSE) {
+      double Ldst = 0.;
+      if (my_chemistry->dust_species > 0) {
+        Ldst = -(gas_grainsp_heatrate.data[DustSpLUT::MgSiO3_dust][i] *
+                     (tgas[i] - tdust(DustSpLUT::MgSiO3_dust, i)) +
+                 gas_grainsp_heatrate.data[DustSpLUT::AC_dust][i] *
+                     (tgas[i] - tdust(DustSpLUT::AC_dust, i))) *
+               d(i, idx_range.j, idx_range.k) * rhoH[i];
+      }
+      if (my_chemistry->dust_species > 1) {
+        Ldst = Ldst - (gas_grainsp_heatrate.data[DustSpLUT::SiM_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::SiM_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::FeM_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::FeM_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::Mg2SiO4_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::Mg2SiO4_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::Fe3O4_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::Fe3O4_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::SiO2_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::SiO2_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::MgO_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::MgO_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::FeS_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::FeS_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::Al2O3_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::Al2O3_dust, i))) *
+                          d(i, idx_range.j, idx_range.k) * rhoH[i];
+      }
+      if (my_chemistry->dust_species > 2) {
+        Ldst = Ldst - (gas_grainsp_heatrate.data[DustSpLUT::ref_org_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::ref_org_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::vol_org_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::vol_org_dust, i)) +
+                       gas_grainsp_heatrate.data[DustSpLUT::H2O_ice_dust][i] *
+                           (tgas[i] - tdust(DustSpLUT::H2O_ice_dust, i))) *
+                          d(i, idx_range.j, idx_range.k) * rhoH[i];
+      }
+      edot[i] = edot[i] + Ldst;
+    }
   }
 }
 
@@ -143,7 +231,7 @@ struct SingleSpeciesScratchPack_ {
 /// this dust-model). This will involve breaking the gold-standard
 static void calc_single_tdust_gasgr_(
     int gsp_idx, double* tdust, double* gasgr, double* kappa_out,
-    double* sigma_per_gas_mass, const double* tgas, const double* nh,
+    double* sigma_per_gas_mass, const double* tgas, const double* rhoH,
     const gr_mask_type* itmask_metal, const double* myisrf,
     const chemistry_data& my_chemistry, const chemistry_data_storage& my_rates,
     const grackle_field_data* my_fields,
@@ -156,6 +244,7 @@ static void calc_single_tdust_gasgr_(
   // of the cost of this function
   const double trad = internalu_calc_Tcmb_(internalu);
   const double coolunit = internalu.coolunit;
+  double nHcgs_div_rhoH = internalu_calc_dom_(internalu);
 
   const int buf_len = my_fields->grid_dimension[0];
 
@@ -196,11 +285,7 @@ static void calc_single_tdust_gasgr_(
   double fac = coolunit / mh_local_var;
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_metal[i] != MASK_FALSE) {
-      double fv2k =
-          my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1] +
-          logTlininterp_buf.tdef[i] *
-              (my_rates.gas_grain2[logTlininterp_buf.indixe[i] + 1 - 1] -
-               my_rates.gas_grain2[logTlininterp_buf.indixe[i] - 1]);
+      double fv2k = logTlininterp_buf.interp(my_rates.gas_grain2, i);
 
       gasgr[i] = fv2k * sigma_per_gas_mass[i];
       scratch_pack.gasgr_tdust_sp[i] = gasgr[i] * fac;
@@ -221,7 +306,7 @@ static void calc_single_tdust_gasgr_(
                                            dlog10Tdust, log10Tdust_vals,
                                            scratch_pack.log10kappa.data());
 
-  calc_tdust_1d(tdust, tgas, nh, scratch_pack.gasgr_tdust_sp,
+  calc_tdust_1d(tdust, tgas, rhoH, nHcgs_div_rhoH, scratch_pack.gasgr_tdust_sp,
                 scratch_pack.mygisrf, myisrf, itmask_metal, trad, buf_len,
                 kappa_out, idx_range, opac_calculator);
 }
@@ -238,7 +323,7 @@ int Solver::num_scratch_buf_elem_Tdust(
 
 bool Solver::calc_target_Tdust(
     int Tdust_id, double* Tdust, const double* tgas, const double* metallicity,
-    const double* nH, const gr_mask_type* itmask,
+    const double* rhoH, const gr_mask_type* itmask,
     const InternalGrUnits& internalu, const chemistry_data& my_chemistry,
     const chemistry_data_storage& my_rates, const grackle_field_data& my_fields,
     SpeciesMultiView<const gr_float> sp_densities, const IndexRange& idx_range,
@@ -274,7 +359,7 @@ bool Solver::calc_target_Tdust(
   fill_isrf_buf(my_chemistry, my_fields, idx_range, myisrf);
 
   calc_single_tdust_gasgr_(
-      Tdust_id, Tdust, gasgr, kappa_out, sigma_per_gas_mass, tgas, nH, itmask,
+      Tdust_id, Tdust, gasgr, kappa_out, sigma_per_gas_mass, tgas, rhoH, itmask,
       myisrf, my_chemistry, my_rates, &my_fields, sp_densities, idx_range,
       logTlininterp_buf, internalu, size_incr_calculator, scratch_pack);
   return true;
@@ -537,22 +622,8 @@ void Solver::calc_Tdust_and_chem_contrib(
                              my_fields->grid_dimension[1],
                              my_fields->grid_dimension[2]);
 
-  // 1d array of Hydrogen number densities
-  // TODO(gold-standard): get rid of this buffer
-  // -> accessing this buffer vs recomputing the value each time has a very
-  //    small impact on rruntime
-  // -> Getting rid of the buffer reduces cache complexity and simplifies logic
-  //    (in fact, its plausible that getting rid of this could speed things up)
-  std::vector<double> nH(my_fields->grid_dimension[0]);
-  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-    if (itmask[i] != MASK_FALSE) {
-      nH[i] = rhoH[i] * dom;
-    }
-  }
-
   // declare unused dummy variables
   std::vector<double> kappa_tot(1);
-  std::vector<double> gasgr(1);
 
   // buffers of intermediate quantities used within dust-routines (for
   // calculating quantites related to heating/cooling)
@@ -594,7 +665,7 @@ void Solver::calc_Tdust_and_chem_contrib(
     calc_single_tdust_gasgr_(
         gsp_idx, tdust.contig1d_ptr(gsp_idx),
         gas_grainsp_heatrate.data[gsp_idx], grain_kappa.data[gsp_idx],
-        grain_sigma_per_gas_mass.data[gsp_idx], tgas, nH.data(), itmask_metal,
+        grain_sigma_per_gas_mass.data[gsp_idx], tgas, rhoH, itmask_metal,
         myisrf.data(), *my_chemistry, *my_rates, my_fields, sp_densities,
         idx_range, logTlininterp_buf, internalu, size_incr_calculator,
         scratch_pack);
@@ -626,9 +697,9 @@ void Solver::calc_Tdust_and_chem_contrib(
     // in the near-future, we're probably going to hoist the relevant logic
     // out of this function and update edot as we compute tdust for each
     // dust species
-    dust_gas_edot::update_edot_dust_cooling_rate(
-        edot, tgas, tdust, dust2gas, rhoH, itmask_metal, my_chemistry,
-        idx_range, d, gasgr.data(), gas_grainsp_heatrate);
+    update_edot_dust_cooling_rate_(edot, tgas, tdust, rhoH, itmask_metal,
+                                   my_chemistry, idx_range, d,
+                                   gas_grainsp_heatrate);
 
     dust_gas_edot::update_edot_dustsp_indepenent_rates(
         edot, dust2gas, tgas, rhoH, nelec_times_mH, itmask, my_chemistry,

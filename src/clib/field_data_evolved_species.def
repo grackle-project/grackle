@@ -1,17 +1,27 @@
 /***********************************************************************
 /
-/ this file holds a list with an entry for each member of the
-/ grackle_field_data struct that is intended to hold field data for a
-/ species that grackle dynamically evolves.
+/ this file holds a list with an entry for each of the species that Grackle
+/ knows how to evolve. They are all tracked by the grackle_field_data struct
+/ in one way or another
+/ - each primordial species has a dedicated member in `grackle_field_data`
+/   that tracks its density
+/ - all of the other species densities are specified through arrays of
+/   pointers.
 /
-/ This list is intended to be used with X-Macros in *.c files (to reduce
-/ the amount of code required to interact with these fields)
+/ (We currently group all of these together in order to help us implement
+/ `SpLUT`, but we're working on removing that construct from the codebase)
+/
+/ This list is intended to be used with X-Macros (to reduce the amount of
+/ code required to interact with these fields)
 /
 / Currently, we specify:
 /  - The name of each species. The corresponding entry in the grackle_field_data
 /    struct has an "_density" suffix
-/  - We also track whether the category of the species (i.e. is it Primordial,
-/    Metal, or (Dust)).
+/  - the category of the species (i.e. is it Primordial, Metal, or Dust?).
+/
+/ The last category is a short-term hack. Once we finish replacing SpLUT, I
+/ think we may be able to eliminate the AGGREGATED entries entirely from this
+/ file
 /
 / Copyright (c) 2013, Enzo/Grackle Development Team.
 /
@@ -43,6 +53,14 @@ ENTRY(HDI, Primordial)
 ENTRY(DM, Primordial)
 ENTRY(HDII, Primordial)
 ENTRY(HeHII, Primordial)
+
+// The remaining entries are DIFFERENT
+// -----------------------------------
+// - each of these entries is aggregated in arrays of pointers (in other words
+//   the `grackle_field_data` struct does NOT have a separate member for each
+//   of these entries)
+// - once we finish replacing `SpLUT` (with `{Primordial|Metal|Dust}SpLUT`), we
+//   can remove these from this file.
 
   // metal_chemistry = 1
 ENTRY(CI, Metal)

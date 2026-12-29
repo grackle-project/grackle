@@ -67,17 +67,14 @@ static void scale_dyn_sp_densities_(SpeciesMultiView<gr_float> sp_densities,
 /// @brief scale density fields that aren't handled by other helper functions
 static void scale_misc_density_fields_(const chemistry_data* my_chemistry,
                                        grackle_field_data* my_fields,
-                                       gr_float factor, IndexRange idx_range,
-                                       bool skip_standard_density = false) {
+                                       gr_float factor, IndexRange idx_range) {
   const int j = idx_range.j;
   const int k = idx_range.k;
-  if (!skip_standard_density) {
-    FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
-                               my_fields->grid_dimension[1],
-                               my_fields->grid_dimension[2]);
-    for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-      d(i, j, k) = d(i, j, k) * factor;
-    }
+  FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
+                             my_fields->grid_dimension[1],
+                             my_fields->grid_dimension[2]);
+  for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
+    d(i, j, k) = d(i, j, k) * factor;
   }
 
   if (my_chemistry->metal_cooling == 1) {
@@ -109,7 +106,7 @@ void scale_fields_dust(gr_float factor, IndexRange idx_range,
                        grackle_field_data* my_fields,
                        SpeciesMultiView<gr_float> sp_densities,
                        const chemistry_data_storage* my_rates) {
-  scale_misc_density_fields_(my_chemistry, my_fields, factor, idx_range, true);
+  scale_misc_density_fields_(my_chemistry, my_fields, factor, idx_range);
 
   // scale dynamically evolved dust species densities (if any)
   const PartMap<SpKind>& sp_kind_map = my_rates->opaque_storage->sp_kind_map;
@@ -128,7 +125,7 @@ void scale_fields(gr_float factor, IndexRange idx_range,
                   grackle_field_data* my_fields,
                   SpeciesMultiView<gr_float> sp_densities,
                   const chemistry_data_storage* my_rates) {
-  scale_misc_density_fields_(my_chemistry, my_fields, factor, idx_range, false);
+  scale_misc_density_fields_(my_chemistry, my_fields, factor, idx_range);
 
   // scale all dynamically evolved species fields
   const PartMap<SpKind>& sp_kind_map = my_rates->opaque_storage->sp_kind_map;
