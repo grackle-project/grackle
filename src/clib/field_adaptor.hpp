@@ -331,6 +331,16 @@ public:
     out.override_ptr_offset_and_ilen(ptr_offset, i_extent);
     return out;
   }
+
+  /// @brief retrieve pointer of the externally specified specific internal
+  ///     energy field data
+  gr_float* get_internal_energy(IndexRange idx_range) const {
+    // we intentionally use i = 0 so that we properly support loops from
+    // idx_range.i_start to idx_range.i_stop
+    int ptr_offset = layoutleft_3D_index_to_1D_(field_data_->grid_dimension, 0,
+                                                idx_range.j, idx_range.k);
+    return field_data_->internal_energy + ptr_offset;
+  }
 };
 
 }  // namespace GRIMPL_NAMESPACE_DECL
