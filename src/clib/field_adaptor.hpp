@@ -200,7 +200,7 @@ inline void copy_contigSpTable_fieldmember_ptrs_(
 /// We have explicitly chosen to create a type alias, rather than use
 /// @brief Multi1DView to make it easier to update the underlying type in the
 /// future. This might happen if we decide to copy the species data into a
-/// contiguous 2D array (there are tradeoffs to such a choice, but it seeks
+/// contiguous 2D array (there are tradeoffs to such a choice, but it seems
 /// like a net positive).
 ///
 /// Other Thoughts
