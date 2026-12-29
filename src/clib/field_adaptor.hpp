@@ -180,6 +180,89 @@ inline void copy_contigSpTable_fieldmember_ptrs_(
   }
 }
 
+/// @defgroup fadaptor_grp FieldAdaptorGroup
+///
+/// This group defines the "adaptor machinery" for providing access to
+/// externally specified field data (namely the @ref SpeciesMultiView &
+/// @ref MiscFieldAdaptor class templates). The basic premise is for Grackle's
+/// core calculation routines through instances of this type (rather than
+/// directly using @ref grackle_field_data).
+///
+/// At a high level:
+/// - @ref SpeciesMultiView provides a View-like interface for accessing all
+///   dynamically evolved species densities fields
+/// - @ref MiscFieldAdaptor provides access to all of the miscellaneous fields
+///   that are not dynamically evolved
+/// - @ref FieldAdaptorManager is an ugly class that currently takes
+///   responsibility for constructing @ref SpeciesMultiView and
+///   @ref MiscFieldAdaptor
+///
+/// Both @ref SpeciesMultiView and @ref MiscFieldAdaptor share 2 common traits:
+/// 1. Objects of these types are typically associated with a @ref IndexRange
+///    object. The intent is to directly use the ``i`` indices of the
+///    @ref IndexRange objects with the data accessed through these objects
+///    - in configurations where Grackle operates on 2D or 3D data, any pointer
+///      offsets from the `j` and `k` indices will already be baked into
+///      internal will already be "baked into" the field data pointers tracked
+///      by these objects
+///    - this not only produces simpler code (i.e. we no longer need to use
+///      multi-dimensional indices for field data and 1D indices for scratch
+///      space), but is also a step towards facillitating more efficient
+///      parallelism
+/// 2. They each have a template parameter that is used to express intent about
+///    whether accessed field data is mutable or not (and will produce a
+///    compiler error if code is written to mutate data that should be
+///    immutable).
+///    - this generally won't have a direct impact on performance (at least for
+///      our purposes), but is a very useful for authors to express intent about
+///      code (and is a useful signal for reviewers).
+///    - this is quite useful in a collaborative codebase. For example, if you
+///      see a function signature that takes an argument that only provides
+///      read-only access to field values, you can safely assume that the
+///      function won't mutate any field data accessed through that object.
+///      It's also a good signal for contributors (and reviewers) that if you
+///      need to change the argument type inside to start letting you mutate a
+///      field value in a given function may violate assumptions made in other
+///      parts of the codebase.
+///
+/// Why not directly use grackle_field_data?
+/// ========================================
+/// One could reasonably ask "wouldn't it be simpler to just directly use the
+/// @ref grackle_field_data type in all of grackle's core routines?"
+///
+/// Unfortunately, 2 properties of @ref grackle_field_data make it poorly
+/// suited for our needs within Grackle's internal functions. The properties
+/// include
+/// 1. the lack of a strong distinction betwen the fields that Grackle
+///    dynamically evolves and other fields (& a way to easily iterate over
+///    fields in these categories)
+/// 2. the fact that `grid_dimension`, `grid_start`, and `grid_end` data
+///    members of @ref grackle_field_data are all pointers (rather than
+///    3-element c-style arrays)
+/// The fact that @ref grackle_field_data is a C struct doesn't help. The use of
+/// constructors/destructors/other methods could be used to "paper over" the
+/// challenges posed by other properties)
+///
+/// These properties pose a challenge in cases where we want to be able to
+/// execute functions on either externally specified field data, on temporarily
+/// allocated memory, or on a combination of data from both sources. This comes
+/// up if we want to be able to implement implicit solvers. The only way to
+/// accomodate this while primarily using @ref grackle_field_data as the
+/// mechanism for aggregating data is to construct temporary internal
+/// @ref grackle_field_data objects, copy over any external field pointers we
+/// want to use, overwrite all relevant slots with temporary internal arrays,
+/// and keep track of local copies of `grid_dimension`, `grid_start`, and
+/// `grid_end` data members. All of this is significantly complicated if we
+/// start thinking about supporting calculations on GPUs.
+///
+/// From a high-level design perspective, it also makes sense to avoid
+/// internally passing around the @ref grackle_field_data struct since it
+/// is fundamentally an interface datatype, which carries around certain design
+/// requirements (namely backward compatibility and C compatibility), that we
+/// don't necessarily want to serve as constrains on the internal design of
+/// Grackle.
+/** @{ */
+
 /// @brief Acts as 2D view of all dynamically evolved species data.
 ///
 /// In more detail:
@@ -211,6 +294,220 @@ inline void copy_contigSpTable_fieldmember_ptrs_(
 /// (in the near future, it may contain density as we add better dust networks)
 template <typename T>
 using SpeciesMultiView = Multi1DView<T>;
+
+namespace fadapt_detail {
+
+// we may want to use xmacros for this?
+struct LUT_GrFlt {
+  enum {
+    density,
+    metal_density,
+    dust_density,
+    volumetric_heating_rate,
+    specific_heating_rate,
+    RT_heating_rate,
+    H2_self_shielding_length,
+    isrf_habing,
+    NUM_ENTRIES
+  };
+};
+
+enum struct AccessMode { Const, Mutable };
+
+}  // namespace fadapt_detail
+
+/// @brief Provides access to miscellaneous externally specified field data
+///        that are NOT dynamically evolved by grackle.
+///
+/// Objects of this type are used to provide access to externally provided
+/// individual field data pointers and @ref Multi1DView for externally provided
+/// arrays of pointers. This is indended to be used in tandem with the
+/// @ref SpeciesMultiView type (they provide access to unique subsets of all
+/// field data).
+///
+/// You should prefer to use the explicitly type-aliases
+/// @ref RdOnlyMiscFieldAdaptor and @ref MutableMiscFieldAdaptor
+///
+/// Just like  @ref SpeciesMultiView, object of this type are typically
+/// associated with an @ref IndexRange object:
+/// - for pointers accessed through this adaptor: index `i` of the pointer
+///   is corresponds to the spatial `i` index of the associated @ref IndexRange
+/// - for @ref Multi1DView objects accessed through this adaptor:
+///   - The first axis (i.e. the contiguous, fast axis), corresponds to the
+///     spatial `i` index of the associated @ref IndexRange
+///   - The second axis (i.e. the slow axis) has an index for each field
+///     specified in the associated array of pointers
+/// In grackle configurations that handling multidimensional grids, the index
+/// offset for the other spatial axes (i.e. the j-axis and k-axis) should
+/// already be baked into pointers and @ref Multi1DView objects accessed through
+/// this type.
+///
+/// Access Mode
+/// -----------
+///
+/// @tparam Mode This template parameter dictates whether objects of this type
+///      provide mutable or immutable access to the wrapped field data.
+///
+/// For more details see the docstrings for @ref RdOnlyMiscFieldAdaptor and
+/// @ref MutableMiscFieldAdaptor
+///
+/// Motivation
+/// ----------
+/// The main motivations for introducing this type are to:
+/// - "bake" spatial 2D/3D offsets of the associated @ref IndexRange into field
+///   access
+/// - to move away from passing passing a pair of arguments of types
+///   `grackle_field_data*` and `SpeciesMultiView`. That practice can be a
+///   little confusing to species density data could theoretically be
+///   accessed through either argument (there's no ambiguity if the types are
+///   `MiscFieldAdaptor` and `SpeciesMultiView`).
+/// - eliminate remaining internal usage of @ref grackle_field_data (this will
+///   simplify our newton raphson solver)
+template <fadapt_detail::AccessMode Mode>
+class MiscFieldAdaptor {
+  // a lot of this class template's design was influenced by the anticipated
+  // change that grackle_field_data start supplying at least one field with an
+  // integer dtype
+
+  // a useful compile-time constant
+  static constexpr bool IsConst_ = (Mode == fadapt_detail::AccessMode::Const);
+
+  // this is needed to call a private constructor
+  friend class FieldAdaptorManager;
+
+  // this is necessary to support implicit conversion from AccessMode::Mutable
+  // to AccessMode::Const
+  template <fadapt_detail::AccessMode M>
+  friend class MiscFieldAdaptor;
+
+public:
+  // declare some useful public typedefs
+  using Multi1DGrFltView =
+      std::conditional_t<IsConst_, Multi1DView<const gr_float>,
+                         Multi1DView<gr_float>>;
+  using GrFlt_Ptr_type =
+      std::conditional_t<IsConst_, const gr_float*, gr_float*>;
+
+private:
+  /// wraps the field slots tracked by
+  /// @ref grackle_field_data::inject_pathway_metal_density
+  Multi1DGrFltView inject_pathway_metal_density_;
+  /// wraps the field slots tracked by
+  /// @ref grackle_field_data::radiative_rxn_rates
+  Multi1DGrFltView radiative_rxn_rates_;
+  /// wraps the field slots indexed by @ref fadapt_detail::LUT_GrFlt
+  Multi1DGrFltView misc_fields_;
+
+  /// @brief Primary Constructor
+  ///
+  /// This is the only way to build a fresh object of this type. At the moment,
+  /// this is only allowed to be called by @ref FieldAdaptorManager
+  MiscFieldAdaptor(Multi1DView<gr_float> inject_pathway_metal_density,
+                   Multi1DView<gr_float> radiative_rxn_rates,
+                   Multi1DView<gr_float> misc_fields)
+      : inject_pathway_metal_density_(inject_pathway_metal_density),
+        radiative_rxn_rates_(radiative_rxn_rates),
+        misc_fields_(misc_fields_) {}
+
+public:
+  MiscFieldAdaptor() = default;
+  MiscFieldAdaptor(const MiscFieldAdaptor& other) = default;
+  MiscFieldAdaptor(MiscFieldAdaptor&& other) = default;
+  MiscFieldAdaptor& operator=(const MiscFieldAdaptor& other) = default;
+  MiscFieldAdaptor& operator=(MiscFieldAdaptor&& other) = default;
+
+  // NOLINTBEGIN(google-explicit-constructor)
+  // -> this lint is disabled because we explicitly want this constructor to
+  //    support an implicit cast
+
+  /// conversion constructor that facilitates implicit casts from an adaptor
+  /// providing mutable data access values to an adaptor providing read-only
+  /// data-access
+  ///
+  /// @note
+  /// This is only defined Mode == fadapt_detail::AccessMode::Const. If it were
+  /// defined in other cases, then it would duplicate the copy-constructor.
+  MiscFieldAdaptor(
+      const MiscFieldAdaptor<fadapt_detail::AccessMode::Mutable>& other)
+    requires(Mode == fadapt_detail::AccessMode::Const)
+      : inject_pathway_metal_density_(other.inject_pathway_metal_density_),
+        radiative_rxn_rates_(other.radiative_rxn_rates_),
+        misc_fields_(other.misc_fields_) {}
+
+  // NOLINTEND(google-explicit-constructor)
+
+  const Multi1DGrFltView& inject_pathway_metal_density() const {
+    return inject_pathway_metal_density_;
+  }
+
+  const Multi1DGrFltView& radiative_rxn_rates() const {
+    return radiative_rxn_rates_;
+  }
+
+#define GRIMPL_DEFINE_ACCESS_METHOD(NAME)                                      \
+  GrFlt_Ptr_type NAME() const {                                                \
+    return misc_fields_.contig_ptr1d(fadapt_detail::LUT_GrFlt::NAME);          \
+  }
+
+  GRIMPL_DEFINE_ACCESS_METHOD(density)
+  GRIMPL_DEFINE_ACCESS_METHOD(metal_density)
+  GRIMPL_DEFINE_ACCESS_METHOD(dust_density)
+  GRIMPL_DEFINE_ACCESS_METHOD(volumetric_heating_rate)
+  GRIMPL_DEFINE_ACCESS_METHOD(specific_heating_rate)
+  GRIMPL_DEFINE_ACCESS_METHOD(RT_heating_rate)
+  GRIMPL_DEFINE_ACCESS_METHOD(H2_self_shielding_length)
+  GRIMPL_DEFINE_ACCESS_METHOD(isrf_habing)
+
+#undef GRIMPL_DEFINE_ACCESS_METHOD
+};
+
+/// @brief Provides read-only access to unevolved externally specified field
+///     data.
+///
+/// Objects of this type should be treated as if they have the following
+/// interface:
+///
+/// @code{.cpp}
+/// class RdOnlyMiscFieldAdaptor {
+///
+///   const Multi1DView<const gr_float>& inject_pathway_metal_density() const;
+///   const Multi1DView<const gr_float>& external_rad_rxn_rate() const;
+///
+///   const gr_float* density() const;
+///   const gr_float* metal_density() const;
+///   const gr_float* dust_density() const;
+///   const gr_float* volumetric_heating_rate() const;
+///   // ...
+/// };
+/// @endcode
+///
+/// @note
+/// A @ref MutableMiscFieldAdaptor object can be implicitly converted to an
+/// object of this type.
+using RdOnlyMiscFieldAdaptor =
+    MiscFieldAdaptor<fadapt_detail::AccessMode::Const>;
+
+/// @brief Provides mutable access to unevolved externally specified field
+///     data.
+///
+/// Objects of this type should be treated as if they have the following
+/// interface:
+///
+/// @code{.cpp}
+/// class MutableMiscFieldAdaptor {
+///
+///   const Multi1DView<gr_float>& inject_pathway_metal_density() const;
+///   const Multi1DView<gr_float>& external_rad_rxn_rate() const;
+///
+///   gr_float* density() const;
+///   gr_float* metal_density() const;
+///   gr_float* dust_density() const;
+///   gr_float* volumetric_heating_rate() const;
+///   // ...
+/// };
+/// @endcode
+using MutableMiscFieldAdaptor =
+    MiscFieldAdaptor<fadapt_detail::AccessMode::Mutable>;
 
 /// @brief This manages logic (and data) associated with adapting the
 ///        information within @ref grackle_field_data to a more convenient
@@ -340,6 +637,12 @@ public:
     int ptr_offset = layoutleft_3D_index_to_1D_(field_data_->grid_dimension, 0,
                                                 idx_range.j, idx_range.k);
     return field_data_->internal_energy + ptr_offset;
+  }
+
+  /// @brief retrieve views of the miscellaneous unevolved field data
+  MutableMiscFieldAdaptor get_misc_field_data(IndexRange idx_range) const {
+    MutableMiscFieldAdaptor out;
+    return out;
   }
 };
 
