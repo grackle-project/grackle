@@ -298,7 +298,7 @@ using SpeciesMultiView = Multi1DView<T>;
 namespace fadapt_detail {
 
 // we may want to use xmacros for this?
-struct LUT_GrFlt {
+struct MiscLUT_GrFlt {
   enum {
     density,
     metal_density,
@@ -395,7 +395,7 @@ private:
   /// wraps the field slots tracked by
   /// @ref grackle_field_data::radiative_rxn_rates
   Multi1DGrFltView radiative_rxn_rates_;
-  /// wraps the field slots indexed by @ref fadapt_detail::LUT_GrFlt
+  /// wraps the field slots indexed by @ref fadapt_detail::MiscLUT_GrFlt
   Multi1DGrFltView misc_fields_;
 
   /// @brief Primary Constructor
@@ -446,7 +446,7 @@ public:
 
 #define GRIMPL_DEFINE_ACCESS_METHOD(NAME)                                      \
   GrFlt_Ptr_type NAME() const {                                                \
-    return misc_fields_.contig_ptr1d(fadapt_detail::LUT_GrFlt::NAME);          \
+    return misc_fields_.contig_ptr1d(fadapt_detail::MiscLUT_GrFlt::NAME);      \
   }
 
   GRIMPL_DEFINE_ACCESS_METHOD(density)
@@ -541,9 +541,12 @@ class FieldAdaptorManager {
   // tracks intervals of indices corresponding to different kinds of species
   PartMap<SpKind> sp_kind_map_;
 
+  // tracks number of radiative reaction rates and injection pathways
+  int n_radiative_rxn_rates_, n_inject_pathways_;
+
 public:
   /// Override the wrapped @ref grackle_field_data pointer (and associated
-  /// sp_kind_map).
+  /// @ref chemistry_data_storage pointer).
   ///
   /// This is pretty dangerous to use:
   /// - challenging, difficult-to-understand bugs will arise if you try to
@@ -558,52 +561,14 @@ public:
   /// If we remove the default constructor, we'll have the option to drop the
   /// @p sp_kind_map argument (and assume that value specified during
   /// construction doesn't change during this operation)
-  void unsafe_reset_wrapped_ptr(const grackle_field_data* field_data,
-                                const PartMap<SpKind>& sp_kind_map) {
-    // we are going to need to use a chemistry_data* pointer to carry out this
-    // work in the near future
-    GRIMPL_REQUIRE(field_data != nullptr, "field_data is a nullptr");
-    field_data_ = field_data;
-    sp_kind_map_ = sp_kind_map;
-
-    // the `assign` call overwrites the vector of pointers such that it has
-    // a length of `size` and each element is a nullptr
-    std::size_t size = MAX_EVOLVED_SPECIES_FIELDS;
-    sp_arr_of_ptrs_.assign(size, nullptr);
-
-    // handle primordial species (they get special treatment because the
-    // grackle_field_data struct stores a separate pointer for each member)
-    {
-      IndexInterval1D bounds = sp_kind_map.part_bounds(SpKind::PRIMORDIAL);
-      int n = bounds.size();
-      auto copy_to_table = [&](int id, gr_float* src) {
-        if (id < n) {
-          sp_arr_of_ptrs_[bounds.start + id] = src;
-        }
-      };
-
-      for_each_primsp_dens(field_data, copy_to_table);
-    }
-
-    // handle other kinds of species
-    std::pair<SpKind, gr_float* const*> pairs[] = {
-        {SpKind::METAL, field_data->dyn_metalsp_density},
-        {SpKind::DUST, field_data->dyn_dustsp_density}};
-    for (const std::pair<SpKind, gr_float* const*>& pair : pairs) {
-      auto [kind, src] = pair;
-      IndexInterval1D bounds = sp_kind_map_.part_bounds(kind);
-      int n = bounds.stop - bounds.start;
-      for (int id = 0; id < n; id++) {
-        sp_arr_of_ptrs_[bounds.start + id] = src[id];
-      }
-    }
-  }
+  void unsafe_reset_wrapped_ptr(const grackle_field_data& field_data,
+                                const chemistry_data_storage& my_rates);
 
   /// @brief Construct a new instance
-  FieldAdaptorManager(const grackle_field_data* field_data,
-                      const PartMap<SpKind>& sp_kind_map)
+  FieldAdaptorManager(const grackle_field_data& field_data,
+                      const chemistry_data_storage& my_rates)
       : field_data_(nullptr) {
-    unsafe_reset_wrapped_ptr(field_data, sp_kind_map);
+    unsafe_reset_wrapped_ptr(field_data, my_rates);
   }
 
   FieldAdaptorManager() = default;  // this exists to support move-operations

@@ -40,6 +40,7 @@ OBJS_CONFIG_LIB = \
         dust/passive/solver.lo \
         dust/solver.lo \
         dynamic_api.lo \
+        field_adaptor.lo \
         api/units.lo \
         initialize_chemistry_data.lo \
         tabulated/initialize_cloudy_data.lo \

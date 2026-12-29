@@ -119,7 +119,7 @@ add_library(Grackle_Grackle
   dust/solver.cpp dust/solver.hpp
   dynamic_api.cpp
   enforce_species_floor.hpp
-  field_adaptor.hpp
+  field_adaptor.cpp field_adaptor.hpp
   full_rxn_rate_buf.hpp
   gas_props.hpp
   initialize_chemistry_data.cpp
