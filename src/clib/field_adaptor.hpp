@@ -432,7 +432,12 @@ private:
                    Multi1DView<gr_float> misc_fields)
       : inject_pathway_metal_density_(inject_pathway_metal_density),
         radiative_rxn_rates_(radiative_rxn_rates),
-        misc_fields_(misc_fields) {}
+        misc_fields_(misc_fields) {
+    // if we don't do this, the linter will complain when accessing the members
+    // of this member that it is theoretically possible for us to be
+    // dereferencing a nullptr
+    GR_INTERNAL_REQUIRE(bool(misc_fields_), "sanity check failed");
+  }
 
 public:
   MiscFieldAdaptor() = default;
@@ -635,25 +640,26 @@ public:
   /// @brief retrieve views of the miscellaneous unevolved field data
   MutableMiscFieldAdaptor get_misc_field_data(IndexRange idx_range) const {
     int i_extent = field_data_->grid_dimension[0];
-
-    Multi1DView<gr_float> tmp[3] = {
-        Multi1DView<gr_float>(field_data_->inject_pathway_metal_density,
-                              n_inject_pathways_, i_extent),
-        Multi1DView<gr_float>(field_data_->radiative_rxn_rates,
-                              n_radiative_rxn_rates_, i_extent),
-        Multi1DView<gr_float>(misc_arr_of_ptrs_grflt_.data(),
-                              misc_arr_of_ptrs_grflt_.size(), i_extent),
-    };
-
     // we intentionally use i = 0 so that we properly support loops from
     // idx_range.i_start to idx_range.i_stop
     int ptr_offset = layoutleft_3D_index_to_1D_(field_data_->grid_dimension, 0,
                                                 idx_range.j, idx_range.k);
-    for (Multi1DView<gr_float>& multi_view : tmp) {
-      multi_view.override_ptr_offset_and_ilen(ptr_offset, i_extent);
-    }
 
-    return MutableMiscFieldAdaptor(tmp[0], tmp[1], tmp[2]);
+    auto mk_mview = [=](gr_float* const* ptr, int n) -> Multi1DView<gr_float> {
+      if (n == 0) {
+        return Multi1DView<gr_float>();
+      }
+      GR_INTERNAL_REQUIRE(ptr != nullptr, "sanity check failed");
+      Multi1DView<gr_float> tmp(ptr, n, i_extent);
+      tmp.override_ptr_offset_and_ilen(ptr_offset, i_extent);
+      return tmp;
+    };
+
+    return MutableMiscFieldAdaptor(
+        mk_mview(field_data_->inject_pathway_metal_density, n_inject_pathways_),
+        mk_mview(field_data_->radiative_rxn_rates, n_radiative_rxn_rates_),
+        mk_mview(misc_arr_of_ptrs_grflt_.data(),
+                 misc_arr_of_ptrs_grflt_.size()));
   }
 };
 
