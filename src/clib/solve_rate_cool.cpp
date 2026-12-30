@@ -36,6 +36,7 @@
 #include "step_rate_gauss_seidel.hpp"
 #include "step_rate_newton_raphson.hpp"
 #include "support/config.hpp"
+#include "support/status_reporting.hpp"
 #include "utils-cpp.hpp"
 #include "visitor/common.hpp"
 #include "visitor/memory.hpp"
@@ -511,7 +512,7 @@ static inline void coupled_rt_modify_itmask_(
   GRIMPL_NS::IndexRange idx_range,
   const chemistry_data* my_chemistry,
   const chemistry_data_storage* my_rates,
-  grackle_field_data* my_fields
+  const RdOnlyMiscFieldAdaptor& unevolved_fields
 )
 {
   int external_field_id =
@@ -523,15 +524,14 @@ static inline void coupled_rt_modify_itmask_(
   // (that has intermediate steps)
   if (has_external_HI_ionize_field &&
       my_chemistry->radiative_transfer_coupled_rate_solver == 1 )  {
-    FortranView<const gr_float***> kphHI(
-        my_fields->radiative_rxn_rates[external_field_id],
-        my_fields->grid_dimension[0], my_fields->grid_dimension[1],
-        my_fields->grid_dimension[2]);
+    const Multi1DView<const gr_float> radiative_rxn_rates =
+        unevolved_fields.radiative_rxn_rates();
+    // this is here to satisfy linter
+    GR_INTERNAL_REQUIRE(bool(radiative_rxn_rates), "sanity check failed");
+    const gr_float* kphHI = radiative_rxn_rates.contig1d_ptr(external_field_id);
+
     // we only define behavior for radiative_transfer_intermediate_step
     // values of 0 or 1
-
-    const int j = idx_range.j;
-    const int k = idx_range.k;
 
     if (my_chemistry->radiative_transfer_intermediate_step == 1) {
       // the caller has invoked this chemistry-energy solver as an
@@ -539,7 +539,7 @@ static inline void coupled_rt_modify_itmask_(
       // calculation and they only want the solver consider cells where
       // the radiation is non-zero
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        itmask[i] = (kphHI(i,j,k) > 0) ? MASK_TRUE : MASK_FALSE;
+        itmask[i] = (kphHI[i] > 0) ? MASK_TRUE : MASK_FALSE;
       }
     } else if (my_chemistry->radiative_transfer_intermediate_step == 0) {
       // the caller has invoked this chemistry-energy solver outside
@@ -547,7 +547,7 @@ static inline void coupled_rt_modify_itmask_(
       // They want to apply the solver to cells where radiation is 0 (i.e.
       // locations where skipped by the coupled calculation)
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        itmask[i] = (kphHI(i,j,k) > 0) ? MASK_FALSE : MASK_TRUE;
+        itmask[i] = (kphHI[i] > 0) ? MASK_FALSE : MASK_TRUE;
       }
     }
   }
@@ -809,7 +809,7 @@ int solve_rate_cool(
       // adjust iteration mask (but only if using Grackle in a coupled
       // radiative-transfer calculation)
       coupled_rt_modify_itmask_(itmask.data(), idx_range, my_chemistry,
-                                my_rates, my_fields);
+                                my_rates, unevolved_fields);
 
       // Set time elapsed to zero for each cell in 1D section
 
