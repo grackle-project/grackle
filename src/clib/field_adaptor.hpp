@@ -109,7 +109,7 @@ inline void copy_offset_fieldmember_ptrs_(grackle_field_data* dest,
 #undef ENTRY
 
 // part 2: modify all other field members
-#define ENTRY(MEMBER_NAME) GRIMPL_OFFSET_PTR_CPY(MEMBER_NAME)
+#define ENTRY(MEMBER_NAME, DUMMY_ARG) GRIMPL_OFFSET_PTR_CPY(MEMBER_NAME)
 #include "field_data_misc_fdatamembers.def"
 #undef ENTRY
 

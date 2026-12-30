@@ -68,7 +68,7 @@ extern "C" int gr_initialize_field_data(grackle_field_data *my_fields)
 
   // part 2: modify all other members that track an individual field
   // -> we use X-macros for this purpose
-  #define ENTRY(MEMBER_NAME) my_fields->MEMBER_NAME = nullptr;
+  #define ENTRY(MEMBER_NAME, DUMMY_ARG) my_fields->MEMBER_NAME = nullptr;
   #include "field_data_misc_fdatamembers.def"
   #undef ENTRY
 
