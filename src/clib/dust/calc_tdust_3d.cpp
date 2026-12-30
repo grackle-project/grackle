@@ -107,7 +107,7 @@ void calc_tdust_3d(
     // each OMP thread separately initializes/allocates variables defined in
     // the current scope and then enters the for-loop
 
-    FieldAdaptorManager field_adaptor_mgr(my_fields);
+    FieldAdaptorManager field_adaptor_mgr(*my_fields, *my_rates);
 
     FortranView<gr_float***> d(my_fields->density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);
     FortranView<gr_float***> HI(my_fields->HI_density, my_fields->grid_dimension[0], my_fields->grid_dimension[1], my_fields->grid_dimension[2]);

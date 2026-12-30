@@ -99,6 +99,13 @@ cdef extern from "grackle.h":
       double a_units
       double a_value
 
+    # these constants are implementation details (the name may change over time)
+    cdef enum GRIMPL_MAX_LENS:
+      GRIMPL_MAX_DYN_METALSP
+      GRIMPL_MAX_DYN_DUSTSP
+      GRIMPL_MAX_INJ_PATHWAYS
+      GRIMPL_MAX_EXT_RAD_RXN_RATES
+
     ctypedef struct c_field_data "grackle_field_data":
       int grid_rank;
       int *grid_dimension;
@@ -127,68 +134,18 @@ cdef extern from "grackle.h":
       gr_float *DM_density;
       gr_float *HDII_density;
       gr_float *HeHII_density;
-      gr_float *CI_density;
-      gr_float *CII_density;
-      gr_float *COI_density;
-      gr_float *CO2I_density;
-      gr_float *OI_density;
-      gr_float *OHI_density;
-      gr_float *H2OI_density;
-      gr_float *O2I_density;
-      gr_float *SiI_density;
-      gr_float *SiOI_density;
-      gr_float *SiO2I_density;
-      gr_float *CHI_density;
-      gr_float *CH2I_density;
-      gr_float *COII_density;
-      gr_float *OII_density;
-      gr_float *OHII_density;
-      gr_float *H2OII_density;
-      gr_float *H3OII_density;
-      gr_float *O2II_density;
-      gr_float *Mg_density;
-      gr_float *Al_density;
-      gr_float *S_density;
-      gr_float *Fe_density;
-      gr_float *MgSiO3_dust_density;
-      gr_float *AC_dust_density;
-      gr_float *SiM_dust_density;
-      gr_float *FeM_dust_density;
-      gr_float *Mg2SiO4_dust_density;
-      gr_float *Fe3O4_dust_density;
-      gr_float *SiO2_dust_density;
-      gr_float *MgO_dust_density;
-      gr_float *FeS_dust_density;
-      gr_float *Al2O3_dust_density;
-      gr_float *ref_org_dust_density;
-      gr_float *vol_org_dust_density;
-      gr_float *H2O_ice_dust_density;
 
-      # the array-length should be kept synchronized with the value of the
-      # GRIMPL_MAX_INJ_PATHWAYS macro
-      # -> cython prevents us from directly using GRIMPL_MAX_INJ_PATHWAYS
-      # -> unfortunately cython doesn't complain if the values differ
-      # -> I suspect the specified length may not actually matter, but that
-      #    is NOT confirmed by the documentation
-      gr_float *inject_pathway_metal_density[12];
+      gr_float *dyn_metalsp_density[GRIMPL_MAX_DYN_METALSP];
+      gr_float *dyn_dustsp_density[GRIMPL_MAX_DYN_DUSTSP];
+      gr_float *inject_pathway_metal_density[GRIMPL_MAX_INJ_PATHWAYS];
 
       gr_float *volumetric_heating_rate;
       gr_float *specific_heating_rate;
       gr_float *temperature_floor;
       gr_float *RT_heating_rate;
-      gr_float *HI_ionization_rate;
-      gr_float *HeII_ionization_rate;
-      gr_float *HeI_ionization_rate;
-      gr_float *HM_detachment_rate;
-      gr_float *H2II_dissociation_rate;
-      gr_float *H2I_ionization_rate;
-      gr_float *H2II_dissociative_ionization_rate;
-      gr_float *H2I_dissociation_rate;
-      gr_float *CI_ionization_rate;
-      gr_float *OI_ionization_rate;
-      gr_float *COI_dissociation_rate;
-      gr_float *OHI_dissociation_rate;
-      gr_float *H2OI_dissociation_rate;
+
+      gr_float *radiative_rxn_rates[GRIMPL_MAX_EXT_RAD_RXN_RATES];
+
       gr_float *H2_self_shielding_length;
       gr_float *isrf_habing;
       gr_float *SiM_dust_temperature;
@@ -298,9 +255,12 @@ cdef extern from "grackle.h":
     int gr_initialize_field_data(c_field_data *my_fields)
 
     # named constant(s) that are passed to gr_get_field_id & gr_get_field_name
-    # -> sinc these are declared as macros we just treat them as if they are
+    # -> since these are declared as macros, we just treat them as if they are
     #    global variables (as recommended by cython docs)
+    int GR_FIELD_CAT_DYN_METALSP_DENS
+    int GR_FIELD_CAT_DYN_DUSTSP_DENS
     int GR_FIELD_CAT_INJ_PATHWAY
+    int GR_FIELD_CAT_EXT_RAD_RXNRATE
 
     int gr_get_field_id(
         const c_chemistry_data_storage* my_rates,

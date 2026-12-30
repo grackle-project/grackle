@@ -30,6 +30,7 @@ from gracklepy.utilities.physical_constants import \
     mass_hydrogen_cgs
 
 # approximate masses of each "element" we follow
+# TODO: use values returned by my_chemistry._experimental_nuclide_mass_factors
 _element_masses = {
     "H": 1,
     "D": 2,
@@ -45,6 +46,8 @@ _element_masses = {
     "metal": 16,
 }
 
+# Each species's nuclide composition and total mass is computed internally by
+# grackle. It probably makes sense to try to provide that information directly
 _species_info = {
     "HI": {"H": 1},
     "HII": {"H": 1},
@@ -128,7 +131,25 @@ _calculated_fields = \
    "pressure",
    "temperature"]
 
-_indirectly_calculated_fields = {}
+# these are fields that are currently tracked inside of the grackle_field_data
+# struct that are computed as a side effect of invoking Grackle's functions.
+# -> in the near future, these fields will ALL be removed and will be directly
+#    computed by a grackle cease to function in this manner
+_indirectly_calculated_fields = {
+    "MgSiO3_dust_temperature" : "calculate_dust_temperature",
+    "AC_dust_temperature" : "calculate_dust_temperature",
+    "SiM_dust_temperature" : "calculate_dust_temperature",
+    "FeM_dust_temperature" : "calculate_dust_temperature",
+    "Mg2SiO4_dust_temperature" : "calculate_dust_temperature",
+    "Fe3O4_dust_temperature" : "calculate_dust_temperature",
+    "SiO2_dust_temperature" : "calculate_dust_temperature",
+    "MgO_dust_temperature" : "calculate_dust_temperature",
+    "FeS_dust_temperature" : "calculate_dust_temperature",
+    "Al2O3_dust_temperature" : "calculate_dust_temperature",
+    "ref_org_dust_temperature" : "calculate_dust_temperature",
+    "vol_org_dust_temperature" : "calculate_dust_temperature",
+    "H2O_ice_dust_temperature" : "calculate_dust_temperature"
+}
 
 # These are calculated by the FluidContainer as
 # combinations of other fields. They do not
@@ -163,77 +184,13 @@ _primordial_chemistry_densities[4] = \
    "HDII_density",
    "HeHII_density"]
 
-# controlled by metal_chemistry parameter
-_metal_chemistry_densities = {0: []}
-_metal_chemistry_densities[1] = \
-  ["CI_density",
-   "CII_density",
-   "COI_density",
-   "CO2I_density",
-   "OI_density",
-   "OHI_density",
-   "H2OI_density",
-   "O2I_density",
-   "SiI_density",
-   "SiOI_density",
-   "SiO2I_density",
-   "CHI_density",
-   "CH2I_density",
-   "COII_density",
-   "OII_density",
-   "OHII_density",
-   "H2OII_density",
-   "H3OII_density",
-   "O2II_density"]
-
-# controlled by dust_species parameter
-_dust_metal_densities = {0: []}
-_dust_metal_densities[1] = \
-  ["Mg_density"]
-_dust_metal_densities[2] = \
-  _dust_metal_densities[1] + \
-  ["Al_density",
-   "S_density",
-   "Fe_density"]
-_dust_metal_densities[3] = \
-  _dust_metal_densities[2]
-
-# controlled by dust_species parameter
-_dust_species = {0: []}
-_dust_species[1] = \
-  ["MgSiO3",
-   "AC"]
-_dust_species[2] = \
-  _dust_species[1] + \
-  ["SiM",
-   "FeM",
-   "Mg2SiO4",
-   "Fe3O4",
-   "SiO2",
-   "MgO",
-   "FeS",
-   "Al2O3"]
-_dust_species[3] = \
-  _dust_species[2] + \
-  ["ref_org",
-   "vol_org",
-   "H2O_ice"]
-_dust_densities = {idust: [f"{spec}_dust_density"
-                           for spec in _dust_species[idust]]
-                   for idust in _dust_species}
-_dust_temperatures = {idust: [f"{spec}_dust_temperature"
-                              for spec in _dust_species[idust]]
-                      for idust in _dust_species}
-_indirectly_calculated_fields.update(
-    {field: "calculate_dust_temperature"
-     for field in _dust_temperatures[max(_dust_temperatures.keys())]}
-)
 
 def _required_nuclides(my_chemistry):
     """
     Return the names of all the elements that we are following in an atomic
     state in some form, either as individual ions or as the entire element.
     """
+    # todo: it would be nice to directly query grackle for this information
     elements = ()
     if my_chemistry.primordial_chemistry > 0:
         elements += ("H", "He")
@@ -250,7 +207,7 @@ def _required_nuclides(my_chemistry):
 def _ordered_inject_pathway_yield_densities(my_chemistry):
     """
     Returns the names of metal yield density field names for each injection
-    pathway in the appropriate order
+    pathway (if any) in the appropriate order
     """
     inject_path_names = my_chemistry._inj_path_field_names()
 
@@ -267,21 +224,37 @@ def _ordered_inject_pathway_yield_densities(my_chemistry):
             )
     return inject_path_names
 
-_base_radiation_transfer_fields = \
-  ["RT_heating_rate"]
+_base_radiation_transfer_fields = ["RT_heating_rate"]
+
+def _ordered_dyn_metalsp_densities(my_chemistry):
+    """
+    Returns the names of dynamically evolved dust species density field names
+    (if any) in the appropriate order
+    """
+    return my_chemistry._dyn_metalsp_density_field_names()
+
+def _ordered_dyn_dustsp_densities(my_chemistry):
+    """
+    Returns the names of dynamically evolved dust species density field names
+    (if any) in the appropriate order
+    """
+    return my_chemistry._dyn_dustsp_density_field_names()
 
 def _required_density_fields(my_chemistry):
     my_fields = \
       _primordial_chemistry_densities[my_chemistry.primordial_chemistry].copy() + \
-      _metal_chemistry_densities[my_chemistry.metal_chemistry].copy()
+      _ordered_dyn_metalsp_densities(my_chemistry)
     if my_chemistry.metal_cooling == 1:
         my_fields.append("metal_density")
     if my_chemistry.use_dust_density_field == 1:
         my_fields.append("dust_density")
     if my_chemistry.dust_chemistry == 2:
-        my_fields.extend(_dust_metal_densities[my_chemistry.dust_species])
-        my_fields.extend(_dust_densities[my_chemistry.dust_species])
+        # todo: why does hoisting the next line out of the if-statement cause
+        #       causes test-failures?
+        # -> I think it's because metal_chemistry=1 currently uses inject
+        #    pathways (for make_consistent)
         my_fields.extend(_ordered_inject_pathway_yield_densities(my_chemistry))
+    my_fields.extend(_ordered_dyn_dustsp_densities(my_chemistry))
     return my_fields
 
 def _required_radiation_transfer_fields(my_chemistry):
@@ -289,34 +262,7 @@ def _required_radiation_transfer_fields(my_chemistry):
     return my_fields
 
 def _required_photo_rate_fields(my_chemistry):
-    my_fields = []
-    if my_chemistry.use_HI_ionization > 1:
-        my_fields.append("HI_ionization_rate")
-    if my_chemistry.use_HeII_ionization > 1:
-        my_fields.append("HeII_ionization_rate")
-    if my_chemistry.use_HeI_ionization > 1:
-        my_fields.append("HeI_ionization_rate")
-    if my_chemistry.use_HM_detachment > 1:
-        my_fields.append("HM_detachment_rate")
-    if my_chemistry.use_H2II_dissociation > 1:
-        my_fields.append("H2II_dissociation_rate")
-    if my_chemistry.use_H2I_ionization > 1:
-        my_fields.append("H2I_ionization_rate")
-    if my_chemistry.use_H2II_dissociative_ionization > 1:
-        my_fields.append("H2II_dissociative_ionization_rate")
-    if my_chemistry.use_H2I_dissociation > 1:
-        my_fields.append("H2I_dissociation_rate")
-    if my_chemistry.use_CI_ionization > 1:
-        my_fields.append("CI_ionization_rate")
-    if my_chemistry.use_OI_ionization > 1:
-        my_fields.append("OI_ionization_rate")
-    if my_chemistry.use_COI_dissociation > 1:
-        my_fields.append("COI_dissociation_rate")
-    if my_chemistry.use_OHI_dissociation > 1:
-        my_fields.append("OHI_dissociation_rate")
-    if my_chemistry.use_H2OI_dissociation > 1:
-        my_fields.append("H2OI_dissociation_rate")
-    return my_fields
+    return my_chemistry._external_rad_rxn_rate_field_names()
 
 def _required_extra_fields(my_chemistry):
     my_fields = _base_extra_fields.copy()
@@ -337,8 +283,15 @@ def _required_extra_fields(my_chemistry):
 
 def _required_calculated_fields(my_chemistry):
     my_fields = _calculated_fields.copy()
+    # todo: maybe we only conditionally include dust_temperature if
+    #       my_chemistry.dust_chemistry == 1? We certainly don't want it if
+    #       we have temperatures for each dust-species...
+
     if my_chemistry.dust_chemistry == 2 and my_chemistry.dust_species > 0:
-        my_fields.extend(_dust_temperatures[my_chemistry.dust_species])
+        my_fields.extend(
+            f"{dustsp_dens_name[:-13]}_dust_temperature"
+            for dustsp_dens_name in _ordered_dyn_dustsp_densities(my_chemistry)
+        )
     return my_fields
 
 def _photo_units(my_chemistry):
@@ -403,16 +356,30 @@ class FluidContainer(dict):
         else:
             self.n_vals = int(n_vals)
 
-        # first, allocate any injection pathway density fields so we can efficiently
-        # iterate over the fields' pointers in the order expected by the Grackle solver
-        # -> this works properly even when there are 0 injection pathways
-        inj_pathway_density_fields = self.inject_pathway_density_yield_fields
-        _shape = (len(inj_pathway_density_fields), self.n_vals)
-        self._inj_path_density_arrays = np.zeros(shape=_shape, dtype=self.dtype)
-        for i, field in enumerate(inj_pathway_density_fields):
-            self[field] = self._inj_path_density_arrays[i, :]
+        # first we'll allocate packs of fields that the grackle solver expects
+        # to be specified in a particular order
+        # -> the choice to allocate these fields in contiguous 2d numpy arrays
+        #    is purely done out of convenience (this is *NOT* a requirement of
+        #    the core grackle solver)
+        # -> care is taken so that this works even if there are 0 fields in a
+        #    field_pack
+        pairs = [
+            ("_dyn_metalsp_density_arrays",
+             _ordered_dyn_metalsp_densities(chemistry_data)),
+            ("_dyn_dustsp_density_arrays",
+             _ordered_dyn_dustsp_densities(chemistry_data)),
+            ("_inj_path_density_arrays",
+             self.inject_pathway_density_yield_fields),
+            ("_rad_rxn_rates", _required_photo_rate_fields(chemistry_data))
+        ]
+        for attr_name, fields_in_pack in pairs:
+            _shape = (len(fields_in_pack), self.n_vals)
+            arr = np.zeros(shape=_shape, dtype=self.dtype)
+            for i, field_name in enumerate(fields_in_pack):
+                self[field_name] = arr[i, :]
+            setattr(self, attr_name, arr)
 
-        # allocate all other fields
+        # now, we allocate all other fields
         for field in self.input_fields + _required_calculated_fields(chemistry_data):
             if field in self:
                 continue
