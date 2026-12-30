@@ -789,12 +789,6 @@ int solve_rate_cool(
     std::vector<double> tgasold_(my_fields->grid_dimension[0]);
     LnTPreparer lnT_preparer(tgasold_.data());
 
-    // create views of density field to support 3D access
-    FortranView<gr_float***> d(my_fields->density,
-                                       my_fields->grid_dimension[0],
-                                       my_fields->grid_dimension[1],
-                                       my_fields->grid_dimension[2]);
-
     // The following for-loop is a flattened loop over every k,j combination.
     // OpenMP divides this loop between all threads. Within the loop, we
     // complete calculations for the constructed index-range construct
@@ -803,8 +797,6 @@ int solve_rate_cool(
     for (int t = 0; t < idx_helper.outer_ind_size; t++) {
       // construct an index-range corresponding to "i-slice"
       const IndexRange idx_range = make_idx_range_(t, &idx_helper);
-      const int k = idx_range.k; // use 0-based index
-      const int j = idx_range.j; // use 0-based index
 
       SpeciesMultiView<gr_float> sp_densities
           = field_adaptor_mgr.get_species_data(idx_range);
@@ -816,9 +808,13 @@ int solve_rate_cool(
                      my_rates);
       }
 
-      // load pointer to the external specific internal energy for the current
-      // idx_range
+      // load pointer to the external specific internal energy and density for
+      // the current idx_range
       gr_float* eint = field_adaptor_mgr.get_internal_energy(idx_range);
+
+      RdOnlyMiscFieldAdaptor unevolved_fields =
+          field_adaptor_mgr.get_misc_field_data(idx_range);
+      const gr_float* d = unevolved_fields.density();
 
       // enforce the species floor on the index range
       enforce_species_floor(my_chemistry, my_fields, idx_range, sp_densities,
@@ -846,7 +842,7 @@ int solve_rate_cool(
       // A useful slice variable since we do this a lot
       // -> we don't need it for primordial_chemistry==0
       for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
-        spsolvbuf.ddom[i] = d(i,j,k) * dom;
+        spsolvbuf.ddom[i] = d[i] * dom;
       }
 
       // declare 2 variables (primarily used for subcycling, but also used in
@@ -993,7 +989,7 @@ int solve_rate_cool(
         if (my_chemistry->with_radiative_cooling == 1)  {
           for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
             if (energy_itmask[i] != MASK_FALSE) {
-              eint[i] = eint[i] + (gr_float)(edot[i]/d(i,j,k)*dtit[i]);
+              eint[i] = eint[i] + (gr_float)(edot[i]/d[i]*dtit[i]);
             }
           }
         }
