@@ -17,6 +17,8 @@
 #include <cstdlib> // std::malloc, std::free
 #include <cstring> // std::memcpy
 #include <vector>
+#include "LUT.hpp"
+#include "chem_model/species.hpp"
 #include "field_adaptor.hpp"
 #include "gas_props.hpp"
 #include "grackle.h"
@@ -367,6 +369,7 @@ static double calc_Heq_div_dHeqdt_(
 /// @param[in] ddom specifies precomputed product of mass density and the
 ///    `dom` quantity for each location in `idx_range`
 /// @param[in] tgas specifies the gas temperatures for the `idx_range`
+/// @param[in] eint holds specific internal energy for the @p idx_range
 /// @param[in] edot specifies the time derivative of the internal energy
 ///    density for the `idx_range`.
 /// @param[in] my_chemistry holds a number of configuration parameters
@@ -377,7 +380,10 @@ static double calc_Heq_div_dHeqdt_(
 ///    rate interpolation tables
 /// @param[in] logTlininterp_buf Specifies the information related to the
 ///    position in the logT interpolations (for a number of chemistry zones)
-/// @param[in] my_fields specifies the field data
+/// @param[in] unevolved_fields Provides access to unevolved fields.
+/// @param[in] sp_dens Specifies the densities of the various species that
+///    Grackle evolves in a format that allows the values to be accessed with
+///    the index lookup table.
 /// @param[in] rxn_rate_buf holds various pre-computed reaction rates for
 ///    each location in `idx_range`.
 ///
@@ -387,44 +393,29 @@ static double calc_Heq_div_dHeqdt_(
 /// logic for Newton-Raphson doesn't care about the chemistry-rates, instead
 /// it sets the timestep based on the energy evolution)
 static void set_subcycle_dt_from_chemistry_scheme_(
-  double* dtit, GRIMPL_NS::IndexRange idx_range, int iter, double dt,
+  double* dtit, const IndexRange& idx_range, int iter, double dt,
   const double* ttot,
   const gr_mask_type* itmask_gs, const gr_mask_type* itmask_nr,
   const int* imp_eng, double* dedot, double* HIdot,
   const double* dedot_prev, const double* HIdot_prev,
-  const double* ddom, const double* tgas, const double* edot,
+  const double* ddom, const double* tgas, const gr_float* eint,
+  const double* edot,
   const chemistry_data* my_chemistry, const chemistry_data_storage* my_rates,
   double dlogtem,
-  const grackle::impl::LnTLinInterpBuf logTlininterp_buf,
-  grackle_field_data* my_fields,
-  grackle::impl::FullRxnRateBuf rxn_rate_buf
+  const LnTLinInterpBuf logTlininterp_buf,
+  const RdOnlyMiscFieldAdaptor& unevolved_fields,
+  const SpeciesMultiView<const gr_float>& sp_dens,
+  const FullRxnRateBuf& rxn_rate_buf
 ) {
   const double* const* kcol_buf = FullRxnRateBuf_kcol_bufs(&rxn_rate_buf);
 
-  const int j = idx_range.j;
-  const int k = idx_range.k;
+  const PartMap<SpKind>& sp_kind_map = my_rates->opaque_storage->sp_kind_map;
+  int p_offset = sp_kind_map.part_bounds(SpKind::PRIMORDIAL).start;
+  const gr_float* de = sp_dens.contig1d_ptr(p_offset + PrimordialSpLUT::e);
+  const gr_float* HI = sp_dens.contig1d_ptr(p_offset + PrimordialSpLUT::HI);
+  const gr_float* HII = sp_dens.contig1d_ptr(p_offset + PrimordialSpLUT::HII);
 
-  FortranView<gr_float***> de(my_fields->e_density,
-                                      my_fields->grid_dimension[0],
-                                      my_fields->grid_dimension[1],
-                                      my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HI(my_fields->HI_density,
-                                      my_fields->grid_dimension[0],
-                                      my_fields->grid_dimension[1],
-                                      my_fields->grid_dimension[2]);
-  FortranView<gr_float***> HII(my_fields->HII_density,
-                                       my_fields->grid_dimension[0],
-                                       my_fields->grid_dimension[1],
-                                       my_fields->grid_dimension[2]);
-  FortranView<gr_float***> d(my_fields->density,
-                                     my_fields->grid_dimension[0],
-                                     my_fields->grid_dimension[1],
-                                     my_fields->grid_dimension[2]);
-  FortranView<gr_float***> e(my_fields->internal_energy,
-                                     my_fields->grid_dimension[0],
-                                     my_fields->grid_dimension[1],
-                                     my_fields->grid_dimension[2]);
-
+  const gr_float* d = unevolved_fields.density();
 
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
     if (itmask_gs[i] != MASK_FALSE) {
@@ -435,19 +426,19 @@ static void set_subcycle_dt_from_chemistry_scheme_(
 
       // Bound from below to prevent numerical errors
       if (std::fabs(dedot[i]) < tiny8) {
-        dedot[i] = std::fmin(tiny_fortran_val, de(i,j,k));
+        dedot[i] = std::fmin(tiny_fortran_val, de[i]);
       }
       if (std::fabs(HIdot[i]) < tiny8){
-        HIdot[i] = std::fmin(tiny_fortran_val, HI(i,j,k));
+        HIdot[i] = std::fmin(tiny_fortran_val, HI[i]);
       }
 
       // If the net rate is almost perfectly balanced then set
       //     it to zero (since it is zero to available precision)
       {
         double ion_rate = std::fabs(kcol_buf[CollisionalRxnLUT::k1][i] *
-                                    de(i,j,k) * HI(i,j,k));
+                                    de[i] * HI[i]);
         double recomb_rate = std::fabs(kcol_buf[CollisionalRxnLUT::k2][i] *
-                                       HII(i,j,k) * de(i,j,k));
+                                       HII[i] * de[i]);
         double ratio = (std::fmin(ion_rate, recomb_rate) /
                         std::fmax(std::fabs(dedot[i]), std::fabs(HIdot[i])));
         if (ratio > 1.0e6) {
@@ -470,10 +461,10 @@ static void set_subcycle_dt_from_chemistry_scheme_(
       // ------------------------------------------
 
       double olddtit = dtit[i];
-      dtit[i] = grackle::impl::fmin(std::fabs(0.1*de(i,j,k)/dedot[i]),
-                                    std::fabs(0.1*HI(i,j,k)/HIdot[i]),
-                                    dt-ttot[i],
-                                    0.5*dt);
+      dtit[i] = fmin(std::fabs(0.1*de[i]/dedot[i]),
+                     std::fabs(0.1*HI[i]/HIdot[i]),
+                     dt-ttot[i],
+                     0.5*dt);
 
       if (ddom[i] > 1.e8  && edot[i] > 0. &&
           my_chemistry->primordial_chemistry > 1)  {
@@ -483,8 +474,7 @@ static void set_subcycle_dt_from_chemistry_scheme_(
           my_chemistry, my_rates, dlogtem, logTlininterp_buf,
           kcol_buf[CollisionalRxnLUT::k13],
           kcol_buf[CollisionalRxnLUT::k22],
-          d(i,j,k), e(i,j,k), tgas, edot, i
-        );
+          d[i], eint[i], tgas, edot, i);
 
         dtit[i] = std::fmin(dtit[i], 0.1*Heq_div_dHeqdt);
       }
@@ -497,9 +487,9 @@ static void set_subcycle_dt_from_chemistry_scheme_(
       // we may want to handle this case and the next case in a separate
       // function (they determine the timestep using very different logic than
       // in the above case)
-      dtit[i] = grackle::impl::fmin(std::fabs(0.1*e(i,j,k)/edot[i]*d(i,j,k)),
-                                    dt-ttot[i],
-                                    0.5*dt);
+      dtit[i] = fmin(std::fabs(0.1*eint[i]/edot[i]*d[i]),
+                     dt-ttot[i],
+                     0.5*dt);
 
     } else if ((itmask_nr[i]!=MASK_FALSE) && (imp_eng[i]==1))  {
       dtit[i] = dt - ttot[i];
@@ -966,10 +956,9 @@ int solve_rate_cool(
             spsolvbuf.itmask_nr, spsolvbuf.imp_eng,
             spsolvbuf.dedot, spsolvbuf.HIdot,
             spsolvbuf.dedot_prev, spsolvbuf.HIdot_prev,
-            spsolvbuf.ddom, tgas.data(), edot.data(),
-            my_chemistry, my_rates, dlogtem, logTlininterp_buf, my_fields,
-            spsolvbuf.rxn_rate_buf
-          );
+            spsolvbuf.ddom, tgas.data(), eint, edot.data(),
+            my_chemistry, my_rates, dlogtem, logTlininterp_buf,
+            unevolved_fields, sp_densities, spsolvbuf.rxn_rate_buf);
         }
 
         const gr_mask_type* energy_itmask =
