@@ -62,38 +62,27 @@ namespace GRIMPL_NAMESPACE_DECL {
 /// @param[in]     itmask Specifies the `idx_range`'s iteration-mask for this
 ///    calculation
 /// @param[in]     tgas specifies the gas temperatures for the `idx_range`
+/// @param[in]     d, specific_eint specifies the mass density and specific
+///    internal energy for the current @p idx_range
 /// @param[in,out] edot specifies the time derivative of internal energy
 ///    density for each location in `idx_range`. This may be overwritten to
 ///    enforce the floor.
 /// @param[in] my_chemistry holds a number of configuration parameters
 /// @param[in] my_fields specifies the field data
 static void enforce_max_heatcool_subcycle_dt_(
-  double* dtit, GRIMPL_NS::IndexRange idx_range, double dt, const double* ttot,
-  const gr_mask_type* itmask, const double* tgas, double* edot,
-  const chemistry_data* my_chemistry, const grackle_field_data* my_fields
-) {
-
-  FortranView<const gr_float***> d(my_fields->density, my_fields->grid_dimension[0],
-                            my_fields->grid_dimension[1],
-                            my_fields->grid_dimension[2]);
-  FortranView<const gr_float***> specific_eint(my_fields->internal_energy,
-                                        my_fields->grid_dimension[0],
-                                        my_fields->grid_dimension[1],
-                                        my_fields->grid_dimension[2]);
-
-  const int j = idx_range.j;
-  const int k = idx_range.k;
+    double* dtit, const IndexRange& idx_range, double dt, const double* ttot,
+    const gr_mask_type* itmask, const double* tgas,
+    const gr_float* d, const gr_float* specific_eint, double* edot,
+    const chemistry_data* my_chemistry) {
 
   for (int i = idx_range.i_start; i < idx_range.i_stop; i++) {
 
     if (itmask[i] != MASK_FALSE) {
       // Calculate energy per unit volume
       // 
-      // TODO: start using following snippet (and update gold-standard)
-      // double energy = std::fmax(double{d(i, j, k) * specific_eint(i, j, k)},
-      //                           tiny8);
-      double p = calc_pressure(
-        my_chemistry->Gamma, d(i, j, k), specific_eint(i, j, k));
+      // TODO(gold-standard): start using following snippet
+      // double energy = std::fmax(double{d[i] * specific_eint[i]}, tiny8);
+      double p = calc_pressure(my_chemistry->Gamma, d[i], specific_eint[i]);
       double energy = std::fmax(p/(my_chemistry->Gamma-1.), tiny8);
 
       // If the temperature is at the bottom of the temperature look-up
@@ -106,9 +95,8 @@ static void enforce_max_heatcool_subcycle_dt_(
       if (std::fabs(edot[i]) < tiny8) { edot[i] = tiny8; }
 
       // Compute timestep for 10% change
-      dtit[i] = grackle::impl::fmin(
-        (double)(std::fabs(0.1 * energy / edot[i])), dt - ttot[i], dtit[i]
-      );
+      dtit[i] = fmin(
+          (double)(std::fabs(0.1 * energy / edot[i])), dt - ttot[i], dtit[i]);
 
       if (dtit[i] != dtit[i]) {
         OMP_PRAGMA_CRITICAL
@@ -969,9 +957,8 @@ int solve_rate_cool(
         // exceed the max timestep for cooling/heating
         // -> zones that will use Newton-Raphson scheme are ignored
         enforce_max_heatcool_subcycle_dt_(
-          dtit.data(), idx_range, dt, ttot.data(), energy_itmask, tgas.data(),
-          edot.data(), my_chemistry, my_fields
-        );
+            dtit.data(), idx_range, dt, ttot.data(), energy_itmask, tgas.data(),
+            d, eint, edot.data(), my_chemistry);
 
         // Update total and gas energy
         // -> zones that will use Newton-Raphson scheme are ignored
