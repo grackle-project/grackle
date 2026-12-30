@@ -297,17 +297,21 @@ using SpeciesMultiView = Multi1DView<T>;
 
 namespace fadapt_detail {
 
-// we may want to use xmacros for this?
+/// @brief A lookuptable used associated with each unevolved, "normal" field,
+///     tracked as an individual `gr_float*` pointer in @ref grackle_field_data
+///
+/// This LUT is **ONLY** intended as an implementation detail for implementing
+/// the field adaptor machinery (it shouldn't be used ANYWHERE else)
 struct MiscLUT_GrFlt {
   enum {
-    density,
-    metal_density,
-    dust_density,
-    volumetric_heating_rate,
-    specific_heating_rate,
-    RT_heating_rate,
-    H2_self_shielding_length,
-    isrf_habing,
+#define ENUMERATOR_NORMAL_UNEVOLVED(NAME) NAME,
+#define ENUMERATOR_OTHER(NAME) /* ... */
+#define ENTRY(NAME, KIND) ENUMERATOR_##KIND(NAME)
+#include "field_data_misc_fdatamembers.def"
+#undef ENUMERATOR_NORMAL_UNEVOLVED
+#undef ENUMERATOR_OTHER
+#undef ENTRY
+
     NUM_ENTRIES
   };
 };
@@ -325,14 +329,13 @@ struct MiscLUT_GrFlt {
 template <class Fn>
 inline void for_each_misc_GrFlt_ptr_(const grackle_field_data* fields, Fn f) {
   GR_INTERNAL_REQUIRE(fields != nullptr, "sanity check failed!");
-  f(MiscLUT_GrFlt::density, fields->density);
-  f(MiscLUT_GrFlt::metal_density, fields->metal_density);
-  f(MiscLUT_GrFlt::dust_density, fields->dust_density);
-  f(MiscLUT_GrFlt::volumetric_heating_rate, fields->volumetric_heating_rate);
-  f(MiscLUT_GrFlt::specific_heating_rate, fields->specific_heating_rate);
-  f(MiscLUT_GrFlt::RT_heating_rate, fields->RT_heating_rate);
-  f(MiscLUT_GrFlt::H2_self_shielding_length, fields->H2_self_shielding_length);
-  f(MiscLUT_GrFlt::isrf_habing, fields->isrf_habing);
+#define ENTRY_NORMAL_UNEVOLVED(NAME) f(MiscLUT_GrFlt::NAME, fields->NAME);
+#define ENTRY_OTHER(NAME) /* ... */
+#define ENTRY(NAME, KIND) ENTRY_##KIND(NAME)
+#include "field_data_misc_fdatamembers.def"
+#undef ENTRY_NORMAL_UNEVOLVED
+#undef ENTRY_OTHER
+#undef ENTRY
 }
 
 enum struct AccessMode { Const, Mutable };
